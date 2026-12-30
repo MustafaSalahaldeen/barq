@@ -106,6 +106,11 @@ int guard_main(DWORD pid) {
     }
     Sleep(300);
     restore_everything(pid); // does nothing if Barq has tidied up itself
+    // Explorer sometimes hides its taskbar once more while it settles. Stay until it is really there.
+    for (int n = 0; n < 20 && !FindWindowW(L"BarqHost", nullptr); ++n) {
+        each_bar([](HWND x) { if (!IsWindowVisible(x)) ShowWindowAsync(x, SW_SHOWNA); });
+        Sleep(250);
+    }
     return 0;
 }
 

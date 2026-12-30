@@ -29,7 +29,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-#define BARQ_VERSION L"0.1.0"
+#define BARQ_VERSION L"0.1.1"
 
 // ---------------------------------------------------------------- language
 extern bool ar; // the interface is Arabic
@@ -324,6 +324,7 @@ bool wins_refresh();                       // true if something changed
 void apps_scan();                          // fills all_apps in the background
 void pins_load();
 void pins_save();
+wstring app_key(const wstring& path, const wstring& args = L"");
 bool pinned(const wstring& key);
 void pin(const App& a, bool on);
 void launch(const App& a, bool admin = false);

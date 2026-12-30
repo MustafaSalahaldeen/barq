@@ -187,8 +187,7 @@ struct Start : Panel {
         text(a.name, {c.x + 6, c.y + 57, c.w - 12, 20}, 11.5f, mix(th.dim, th.text, .5f + o / 2), CENTER);
         hit(k, c, [this, a](const Ev& e) {
             if (e.kind == CLICK) return go(a);
-            App p = a;
-            if (a.args.size() > 2 && a.args[1] == L':') p.target = a.args, p.args.clear();
+            const App& p = a;
             bool on = pinned(p.key);
             int r = popup(h, e.screen, {{1, T(L"Open", L"فتح")}, {2, T(L"Run as administrator", L"تشغيل كمسؤول")}, {0, L""}, {3, on ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")}, {4, T(L"Uninstall...", L"إزالة البرنامج...")}});
             if (r == 1) go(a);

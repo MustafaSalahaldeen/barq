@@ -1,5 +1,6 @@
 // Open windows, pinned programs, installed programs and their icons.
 #include "core.h"
+#include <appmodel.h>
 #include <mutex>
 #include <propkey.h>
 #include <propvarutil.h>
@@ -16,6 +17,21 @@ static wstring stem(const wstring& p) {
     return p.substr(a, b != wstring::npos && b > a ? b - a : wstring::npos);
 }
 
+// What makes two things the same program. Some install every version into a folder of its own
+// (Discord\app-1.0.9\Discord.exe) and are started by Discord\Update.exe --processStart Discord.exe.
+wstring app_key(const wstring& path, const wstring& args) {
+    wstring p = lower(path), a = lower(args);
+    if (size_t v = p.find(L"\\app-"); v != wstring::npos && v + 5 < p.size() && iswdigit(p[v + 5]))
+        if (size_t e = p.find(L'\\', v + 1); e != wstring::npos) return p.substr(0, v) + p.substr(e);
+    if (p.ends_with(L"\\update.exe"))
+        if (size_t v = a.find(L"--processstart"); v != wstring::npos) {
+            wstring x = trim(a.substr(v + 14));
+            std::erase(x, L'"');
+            return p.substr(0, p.size() - 10) + x.substr(0, x.find(L' '));
+        }
+    return p;
+}
+
 // ---------------------------------------------------------------- windows
 static wstring window_id(HWND h) { // the AppUserModelID, if the window has one
     ComPtr<IPropertyStore> p;
@@ -26,12 +42,17 @@ static wstring window_id(HWND h) { // the AppUserModelID, if the window has one
     PropVariantClear(&v);
     return o;
 }
-static wstring window_exe(HWND h) {
+static wstring window_exe(HWND h, wstring& store) { // store: the id of a program from a package
     DWORD pid = 0;
     GetWindowThreadProcessId(h, &pid);
-    wchar_t b[MAX_PATH * 2]{};
+    wchar_t b[MAX_PATH * 2]{}, id_[256]{};
     DWORD n = _countof(b);
-    if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) QueryFullProcessImageNameW(p, 0, b, &n), CloseHandle(p);
+    UINT32 k = _countof(id_);
+    if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
+        QueryFullProcessImageNameW(p, 0, b, &n);
+        if (!GetApplicationUserModelId(p, &k, id_)) store = id_;
+        CloseHandle(p);
+    }
     return b;
 }
 static bool wanted(HWND h) {
@@ -67,11 +88,13 @@ bool wins_refresh() {
         if (std::any_of(next.begin(), next.end(), [&](auto& w) { return w.h == h; })) continue;
         wchar_t t[256]{};
         GetWindowTextW(h, t, 256);
-        Win w{h, t, L"", window_exe(h), MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), (bool)IsIconic(h), false};
+        wstring store;
+        Win w{h, t, L"", window_exe(h, store), MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), (bool)IsIconic(h), false};
         wstring who = window_id(h), p = lower(w.path);
+        if (who.empty()) who = store;
         // Store apps and installed web apps go by their id, everything else by its file.
         bool by_id = !who.empty() && (p.ends_with(L"applicationframehost.exe") || p.find(L"\\windowsapps\\") != wstring::npos || who.find(L"_crx_") != wstring::npos || p.empty());
-        w.key = by_id ? lower(who) : p;
+        w.key = by_id ? lower(who) : app_key(p);
         if (by_id) w.path = who;
         if (w.key.empty()) continue;
         next.push_back(w), changed = true;
@@ -127,32 +150,80 @@ void pins_load() {
     if (cfg.v.count("dock.pins")) {
         for (auto& p : split(cfg.s("dock.pins"), L'|')) {
             auto f = split(p, L'>');
-            if (f.size() >= 2) pins.push_back({f[0], f[1], f.size() > 2 ? f[2] : L"", lower(f[1]), lower(f[0])});
+            if (f.size() < 2) continue;
+            App a{f[0], f[1], L"", L"", lower(f[0])};
+            for (size_t i = 2; i < f.size(); ++i) (f[i][0] == L'#' ? a.key : a.args) = f[i][0] == L'#' ? f[i].substr(1) : f[i];
+            if (a.key.empty()) a.key = app_key(a.target, a.args);
+            pins.push_back(a);
         }
         return;
     }
-    // The first start: what was pinned to the taskbar comes along.
-    wchar_t dir[MAX_PATH];
-    SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, dir);
-    wstring at = wstring(dir) + L"\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\";
+    // The first start: what was pinned to the taskbar comes along, in the same order.
     wchar_t win[MAX_PATH];
     GetWindowsDirectoryW(win, MAX_PATH);
-    auto add = [&](const wstring& n, const wstring& t, const wstring& a) {
-        if (!pinned(lower(t))) pins.push_back({n, t, a, lower(t), lower(n)});
+    auto add = [&](const wstring& n, const wstring& t, const wstring& a, const wstring& key) {
+        if (pins.size() < 32 && !n.empty() && !pinned(key)) pins.push_back({n, t, a, key, lower(n)});
     };
-    add(T(L"File Explorer", L"الملفات"), wstring(win) + L"\\explorer.exe", L"");
-    WIN32_FIND_DATAW f;
-    HANDLE h = FindFirstFileW((at + L"*.lnk").c_str(), &f);
-    if (h != INVALID_HANDLE_VALUE) {
-        do {
-            ComPtr<IShellLinkW> l;
-            ComPtr<IPersistFile> pf;
-            wchar_t t[MAX_PATH]{}, a[1024]{};
-            if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&l))) || FAILED(l.As(&pf)) || FAILED(pf->Load((at + f.cFileName).c_str(), STGM_READ))) continue;
-            l->GetPath(t, MAX_PATH, nullptr, 0), l->GetArguments(a, 1024);
-            if (PathFileExistsW(t) && pins.size() < 14) add(stem(f.cFileName), t, a);
-        } while (FindNextFileW(h, &f));
-        FindClose(h);
+    auto add_link = [&](const wstring& file) {
+        if (file.find(L"\\Tombstones\\") != wstring::npos) return; // taken off the taskbar long ago
+        ComPtr<IShellLinkW> l;
+        ComPtr<IPersistFile> pf;
+        ComPtr<IPropertyStore> ps;
+        wchar_t t[MAX_PATH]{}, a[1024]{};
+        if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&l))) || FAILED(l.As(&pf)) || FAILED(pf->Load(file.c_str(), STGM_READ))) return;
+        l->GetPath(t, MAX_PATH, nullptr, 0), l->GetArguments(a, 1024);
+        PROPVARIANT v;
+        PropVariantInit(&v);
+        wstring app;
+        if (SUCCEEDED(l.As(&ps)) && SUCCEEDED(ps->GetValue(PKEY_AppUserModel_ID, &v)) && v.vt == VT_LPWSTR) app = v.pwszVal;
+        PropVariantClear(&v);
+        if (app.find(L"_crx_") != wstring::npos) { // a web app: only its id tells it from the browser
+            ComPtr<IShellItem> there;
+            bool ok = SUCCEEDED(SHCreateItemFromParsingName((L"shell:AppsFolder\\" + app).c_str(), nullptr, IID_PPV_ARGS(&there)));
+            add(stem(file), ok ? app : file, L"", lower(app));
+        } else if (!t[0] && lower(file).ends_with(L"\\file explorer.lnk")) add(T(L"File Explorer", L"الملفات"), wstring(win) + L"\\explorer.exe", L"", lower(wstring(win) + L"\\explorer.exe"));
+        else if (PathFileExistsW(t) && !PathIsDirectoryW(t)) add(stem(file), t, a, app_key(t, a));
+    };
+    // The taskbar keeps its list as shell items one after the other: a byte, a length, the item.
+    #define TASKBAND L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Taskband"
+    DWORD n = 0;
+    vector<BYTE> list;
+    if (!RegGetValueW(HKEY_CURRENT_USER, TASKBAND, L"Favorites", RRF_RT_REG_BINARY, nullptr, nullptr, &n) && n < (1 << 20)) {
+        list.resize(n);
+        if (RegGetValueW(HKEY_CURRENT_USER, TASKBAND, L"Favorites", RRF_RT_REG_BINARY, nullptr, list.data(), &n)) n = 0;
+        list.resize(n);
+    }
+    for (size_t at = 0; at + 7 < list.size() && list[at] != 0xff;) {
+        DWORD len;
+        memcpy(&len, &list[at + 1], 4);
+        at += 5;
+        if (len < 4 || len > list.size() - at) break;
+        vector<BYTE> one(list.begin() + at, list.begin() + at + len);
+        at += len;
+        size_t q = 0; // the item has to end inside its own bytes
+        for (USHORT cb = 0; q + 2 <= one.size(); q += cb) {
+            memcpy(&cb, &one[q], 2);
+            if (!cb || cb < 2) { q = cb ? one.size() : q; break; }
+        }
+        if (q + 2 > one.size()) continue;
+        ComPtr<IShellItem> it;
+        PWSTR file = nullptr, name = nullptr, id_ = nullptr;
+        if (FAILED(SHCreateItemFromIDList((PCIDLIST_ABSOLUTE)one.data(), IID_PPV_ARGS(&it)))) continue;
+        if (SUCCEEDED(it->GetDisplayName(SIGDN_FILESYSPATH, &file)) && file) add_link(file);
+        else if (SUCCEEDED(it->GetDisplayName(SIGDN_NORMALDISPLAY, &name)) && SUCCEEDED(it->GetDisplayName(SIGDN_PARENTRELATIVEPARSING, &id_)) && wcschr(id_, L'!')) add(name, id_, L"", lower(id_));
+        CoTaskMemFree(file), CoTaskMemFree(name), CoTaskMemFree(id_);
+    }
+    if (pins.empty()) { // an unknown format: at least the links in the folder
+        add(T(L"File Explorer", L"الملفات"), wstring(win) + L"\\explorer.exe", L"", lower(wstring(win) + L"\\explorer.exe"));
+        wchar_t dir[MAX_PATH];
+        SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, dir);
+        wstring at = wstring(dir) + L"\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar\\";
+        WIN32_FIND_DATAW f;
+        HANDLE h = FindFirstFileW((at + L"*.lnk").c_str(), &f);
+        if (h != INVALID_HANDLE_VALUE) {
+            do add_link(at + f.cFileName); while (FindNextFileW(h, &f));
+            FindClose(h);
+        }
     }
 }
 void pins_save() {
@@ -160,7 +231,7 @@ void pins_save() {
     for (auto& p : pins) {
         wstring n = p.name;
         for (auto& c : n) if (c == L'>' || c == L'|') c = L' ';
-        v.push_back(n + L">" + p.target + (p.args.empty() ? L"" : L">" + p.args));
+        v.push_back(n + L">" + p.target + (p.args.empty() ? L"" : L">" + p.args) + L">#" + p.key);
     }
     cfg.setlist("dock.pins", v, L'|');
     if (v.empty()) cfg.set("dock.pins", wstring(L"|"));
@@ -192,22 +263,21 @@ void apps_scan() {
         if (SUCCEEDED(SHGetKnownFolderItem(FOLDERID_AppsFolder, KF_FLAG_DEFAULT, nullptr, IID_PPV_ARGS(&dir))) && SUCCEEDED(dir->BindToHandler(nullptr, BHID_EnumItems, IID_PPV_ARGS(&en)))) {
             ComPtr<IShellItem> it;
             while (en->Next(1, it.ReleaseAndGetAddressOf(), nullptr) == S_OK) {
-                PWSTR n = nullptr, p = nullptr, t = nullptr;
+                PWSTR n = nullptr, p = nullptr, t = nullptr, g = nullptr;
                 ComPtr<IShellItem2> i2;
                 it->GetDisplayName(SIGDN_NORMALDISPLAY, &n), it->GetDisplayName(SIGDN_PARENTRELATIVEPARSING, &p);
-                if (SUCCEEDED(it.As(&i2))) i2->GetString(PKEY_Link_TargetParsingPath, &t);
+                if (SUCCEEDED(it.As(&i2))) i2->GetString(PKEY_Link_TargetParsingPath, &t), i2->GetString(PKEY_Link_Arguments, &g);
                 if (n && p) {
                     App a;
                     a.name = n;
                     wstring tp = t ? t : L"";
                     bool exe = lower(tp).ends_with(L".exe") && is_path(tp);
                     a.target = p;                     // opens everything, arguments included
-                    a.key = lower(exe ? tp : p), a.low = lower(a.name);
-                    if (exe) a.args = tp;             // the file itself, to pin it by
+                    a.key = exe && !wcsstr(p, L"_crx_") ? app_key(tp, g ? g : L"") : lower(p), a.low = lower(a.name);
                     bool skip = a.low.find(L"uninstall") != wstring::npos || (t && (lower(tp).ends_with(L".url") || lower(tp).ends_with(L".chm") || lower(tp).ends_with(L".txt")));
                     if (!skip) v.push_back(a);
                 }
-                CoTaskMemFree(n), CoTaskMemFree(p), CoTaskMemFree(t);
+                CoTaskMemFree(n), CoTaskMemFree(p), CoTaskMemFree(t), CoTaskMemFree(g);
             }
         }
         std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return CompareStringEx(LOCALE_NAME_USER_DEFAULT, NORM_IGNORECASE, a.name.c_str(), -1, b.name.c_str(), -1, nullptr, nullptr, 0) == CSTR_LESS_THAN; });

@@ -437,7 +437,9 @@ bool frame() {
 void touch_all() { for (auto* s : surfaces) s->touch(); }
 
 void Surface::event(int kind, int wheel_) {
-    uint64_t want = held && (kind & (DRAG | UP)) ? held : 0;
+    // Pressing belongs to what is on top, even if it only waits for the whole click. Otherwise the
+    // part of the window behind a button starts to drag, and the click never arrives.
+    uint64_t want = held && (kind & (DOWN | DRAG | UP)) ? held : 0;
     for (size_t n = hits.size(); n-- > 0;) {
         Hit& t = hits[n];
         if (want ? t.id != want : !t.r.has(mx, my)) continue;

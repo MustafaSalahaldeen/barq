@@ -7,7 +7,7 @@ int startup_main(int folder, int wow, int on, const wstring& name);
 void settings_language();
 void taskbar_again();
 
-enum { T_TICK = 1, T_WINS, T_WALL, T_BUILD, T_SAVE, T_TRIM, T_EXPLORER, T_CARDS, T_GLASS };
+enum { T_TICK = 1, T_WINS, T_WALL, T_BUILD, T_SAVE, T_TRIM, T_EXPLORER, T_CARDS, T_GLASS, T_ALL };
 static UINT shell_msg, taskbar_msg;
 static bool locked = false, ready = false;
 
@@ -41,6 +41,7 @@ void config_changed(const string& k) {
         SetTimer(host, T_GLASS, 150, nullptr);
     }
     if (is("bar.replace")) replace(cfg.b("bar.replace", true));
+    if (is("bar.join")) shell_full_screen();
     for (const char* p : {"bar.on", "bar.h", "bar.screens", "dock.on", "dock.size", "dock.mode", "dock.screens", "dock.mag", "island.on"})
         if (is(p)) { SetTimer(host, T_BUILD, 180, nullptr); break; }
     if (is("dock.")) shell_update(true);
@@ -49,7 +50,11 @@ void config_changed(const string& k) {
     if (is("overlay.")) overlay_build();
     if (is("weather.unit")) weather_load();
     if (is("keys.win")) cfg.b("keys.win", true) && !try_mode ? keys_start() : keys_stop();
-    touch_all();
+    // A slider sends sixty changes a second. The window it is in follows at once, all others a few times a second.
+    settings_touch(), panels_touch();
+    static ULONGLONG at = 0;
+    ULONGLONG t = GetTickCount64();
+    if (t - at > 110) at = t, SetTimer(host, T_ALL, 100, nullptr);
 }
 
 static void windows_changed() {
@@ -111,7 +116,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == shell_msg && shell_msg) {
         int c = (int)(w & 0x7fff);
         if (w == HSHELL_FLASH) for (auto& x : wins) if (x.h == (HWND)l && x.h != fg) x.flash = true, shell_update(true);
-        if (c == HSHELL_WINDOWACTIVATED || c == HSHELL_WINDOWCREATED || c == HSHELL_WINDOWDESTROYED || c == HSHELL_REDRAW || c == 16) SetTimer(h, T_WINS, c == HSHELL_REDRAW ? 250 : 40, nullptr);
+        if (c == HSHELL_WINDOWACTIVATED || c == HSHELL_WINDOWCREATED || c == HSHELL_WINDOWDESTROYED || c == HSHELL_REDRAW || c == HSHELL_GETMINRECT || c == 16) SetTimer(h, T_WINS, c == HSHELL_REDRAW ? 250 : 40, nullptr);
         return 0;
     }
     if (m == taskbar_msg && taskbar_msg) { SetTimer(h, T_EXPLORER, 1500, nullptr); return 0; }
@@ -126,6 +131,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == T_TICK) tick();
         else if (w == T_WINS) windows_changed();
         else if (w == T_WALL) wall_load(), touch_all(), glass_refresh();
+        else if (w == T_ALL) touch_all();
         else if (w == T_BUILD) shell_build();
         else if (w == T_SAVE) cfg.save();
         else if (w == T_TRIM) trim();

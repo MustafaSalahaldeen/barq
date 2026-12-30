@@ -157,6 +157,7 @@ struct Settings : Surface {
         pick(T(L"Form", L"القالب"), L"", "bar.shape", L"islands", {{L"islands", T(L"Islands", L"جزر")}, {L"pills", T(L"Pills", L"كبسولات")}, {L"full", T(L"Full width", L"عرض كامل")}});
         num(T(L"Height", L"الارتفاع"), L"", "bar.h", 26, 48, 34, L"%.0f", 1);
         pick(T(L"Screens", L"الشاشات"), L"", "bar.screens", L"all", where());
+        sw(T(L"Join maximised windows", L"التحم مع النوافذ المكبّرة"), T(L"The bar fills its strip, so no wallpaper shows around it", L"البار بيعبّي مكانه كامل، وما بيبيّن فراغ حواليه"), "bar.join", true);
         sw(T(L"Window title", L"عنوان النافذة"), T(L"Beside the name of the program", L"جنب اسم البرنامج"), "bar.titles", false);
         vector<std::pair<const wchar_t*, const wchar_t*>> d;
         static wchar_t names[8][4], keys[8][2];
@@ -168,7 +169,7 @@ struct Settings : Surface {
         sw(T(L"Show the dock", L"إظهار الدوك"), L"", "dock.on", true);
         num(T(L"Size", L"الحجم"), L"", "dock.size", 28, 72, 44, L"%.0f", 2);
         num(T(L"Magnification", L"التكبير تحت الماوس"), L"", "dock.mag", 0, 1, .45f, L"%.0f%%", .05f, 100);
-        pick(T(L"Hiding", L"الإخفاء"), T(L"Smart: only while a window needs the room", L"الذكي: بس لما نافذة تحتاج المساحة"), "dock.mode", L"always", {{L"always", T(L"Never", L"ظاهر دايماً")}, {L"smart", T(L"Smart", L"ذكي")}, {L"auto", T(L"Always", L"مخفي دايماً")}}, 320);
+        pick(T(L"Hiding", L"الإخفاء"), T(L"Smart: only while a window needs the room", L"الذكي: بس لما نافذة تحتاج المساحة"), "dock.mode", L"smart", {{L"always", T(L"Never", L"ظاهر دايماً")}, {L"smart", T(L"Smart", L"ذكي")}, {L"auto", T(L"Always", L"مخفي دايماً")}}, 320);
         pick(T(L"Screens", L"الشاشات"), L"", "dock.screens", L"all", where());
         sw(T(L"Only windows of the same screen", L"نوافذ نفس الشاشة فقط"), T(L"Each dock shows what is open on its own screen", L"كل دوك بيعرض المفتوح على شاشته"), "dock.here", true);
         sw(T(L"Preview windows", L"معاينة النوافذ"), T(L"Live pictures when you point at a program", L"صورة حية لما توقف على البرنامج"), "dock.peek", true);
@@ -186,7 +187,7 @@ struct Settings : Surface {
             o.lpstrFilter = L"*.exe\0*.exe\0", o.lpstrFile = f, o.nMaxFile = MAX_PATH, o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
             if (!GetOpenFileNameW(&o)) return;
             Win q{nullptr, L"", lower(f), f};
-            pin({app_name(q), f, L"", lower(f), L""}, true), shell_update(true);
+            pin({app_name(q), f, L"", app_key(f), L""}, true), shell_update(true);
         }, true);
         text(T(L"or right-click any program in Start", L"أو كليك يمين على أي برنامج بقائمة ابدأ"), {x + 204, y, w - 210, 38}, 12.5f, th.dim);
         y += 48;
@@ -407,7 +408,6 @@ struct Settings : Surface {
             hit(k, c, [this, n = wstring(p.k)](const Ev&) { go(n); });
             sy += 38;
         }
-        iconbtn(id("x"), {r.r() - 48, r.y + 14, 34, 34}, 0xE711, [this] { hide(true); }, L"", 12);
         // the page
         Rc c{r.x + SW + 32, r.y + 22, r.w - SW - 32 - 30, r.h - 40};
         size_t from = hits.size();
@@ -432,7 +432,7 @@ struct Settings : Surface {
         if (scroll > most) scroll = most;
         unclip();
         trim_hits(from, {c.x - 4, r.y + 1, c.w + 12, r.h - 2});
-        if (page != L"clean") iconbtn(id("x"), {r.r() - 48, r.y + 14, 34, 34}, 0xE711, [this] { hide(true); }, L"", 12);
+        iconbtn(id("x"), {r.r() - 48, r.y + 14, 34, 34}, 0xE711, [this] { hide(true); }, L"", 12);
         if (most > 0) { // where we are
             float hh = c.h * c.h / (c.h + most);
             fill({r.r() - 12, c.y + (c.h - hh) * (at / std::max(1.f, most)), 4, hh}, 2, th.fill2);

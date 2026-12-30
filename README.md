@@ -26,16 +26,16 @@ Everything can be added, removed, sorted and changed in the settings, in English
 
 ## How light it is
 
-Measured on a Ryzen 5 3600 with three screens, the bar and dock on all of them and two cards, half a minute after the start, nobody touching it:
+Measured on a Ryzen 5 3600 with three screens, the bar and dock on all of them and two cards, half a minute after the start:
 
 | | |
 |---|---|
-| Memory (private working set) | about 6 MB, plus 0.1 MB for the guard |
-| Committed memory | about 33 MB |
-| Processor | 0.01 to 0.03 % |
+| Memory (private working set) | 8 to 9 MB, plus 0.1 MB for the guard |
+| Committed memory | about 34 MB |
+| Processor | 0.08 to 0.14 % |
 | Program | 0.9 MB, one file |
 
-These were taken on an empty desktop. With many windows open and titles that keep changing it takes more: an earlier build, next to a starting game, used 13 MB and 0.4 %. An open panel takes up to about 30 MB, which is given back when it closes.
+That was in everyday use, with a game running and browser, chat and file windows open. On an empty desktop it is about 6 MB and 0.03 %. An open panel takes up to about 30 MB, which is given back when it closes, and while you move sliders or run the mouse along the dock it works harder for that moment.
 
 It stays light because it only paints when something changes, lets the processor draw so that no graphics driver is loaded, and blurs the wallpaper once instead of all the time.
 
@@ -99,7 +99,7 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 
 ![الإعدادات](docs/settings-ar.png)
 
-- **خفيف:** حوالي 6 ميجا رام و 0.01 إلى 0.03% معالج وهو واقف، على 3 شاشات وسطح مكتب فاضي. مع نوافذ كثيرة بياخذ أكثر.
+- **خفيف:** 8 إلى 9 ميجا رام و 0.08 إلى 0.14% معالج، على 3 شاشات ولعبة شغالة ونوافذ مفتوحة.
 - **التثبيت:** نزّل **Barq-Setup.exe** من [آخر إصدار](../../releases/latest) وافتحه. ما بده صلاحية مسؤول.
 - **بدك تجرّب بس؟** شغّل <code dir="ltr">Barq.exe --try</code>، بيشتغل جنب شريط الويندوز وما بخبي إشي.
 - **بدك ترجع لشريط الويندوز؟** <code dir="ltr">Ctrl+Alt+B</code> بأي وقت. ولو البرنامج وقع، في عملية صغيرة بترجّعه لحالها.

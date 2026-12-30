@@ -43,6 +43,7 @@ struct Item {
 
 struct Bar : Surface {
     wstring sig;
+    bool joined = false; // a maximised window begins right below
     static const Win* front(HMONITOR m) {
         for (auto& w : wins) if (w.h == fg && (w.mon == m || demo)) return &w;
         return nullptr;
@@ -172,6 +173,8 @@ struct Bar : Surface {
         auto l = zone(false, room), r = zone(true, room);
         bool own = shape == L"pills";
         if (shape == L"full") glass({-20, -20, W() + 40, h_ + 20 + gap_top}, 0);
+        float jn = shape == L"full" ? 0 : to(id("join"), joined ? 1.f : 0.f, 22), strip = h_ + 1.5f * gap_top;
+        if (jn > .01f) glass({-20, -20 - (1 - jn) * strip, W() + 40, strip + 20}, 0, .55f);
         hit(id("barback"), {0, 0, W(), H()}, [](const Ev& e) { if (e.kind == RCLICK) menu_shell(e.screen, L"", 0); }, RCLICK);
         for (int z = 0; z < 2; ++z) {
             auto& v = z ? r : l;
@@ -179,7 +182,7 @@ struct Bar : Surface {
             for (auto& i : v) sum += i.w + gap;
             sum -= gap;
             float x = z ? W() - 10 - sum : 10, y = shape == L"full" ? 3 : gap_top;
-            if (shape == L"islands" && !v.empty()) {
+            if (shape == L"islands" && !v.empty() && jn < .99f) {
                 float gx = glide(id("zx", z), x), gw = glide(id("zw", z), sum);
                 glass({gx, y, gw, h_}, h_ / 2 * th.radius);
             }
@@ -363,9 +366,9 @@ struct Dock : Surface {
         touch();
     }
     bool covered() {
-        wstring m = cfg.s("dock.mode", L"always");
+        wstring m = cfg.s("dock.mode", L"smart");
         if (m == L"auto") return true;
-        if (m != L"smart" || !fg) return false;
+        if (m != L"smart") return false;
         RECT r, me{px, strip.bottom - (int)(bar() * s) - 8, px + pw, strip.bottom}, x;
         for (auto& w : wins) if (w.mon == mon && !w.min && GetWindowRect(w.h, &r) && IntersectRect(&x, &r, &me)) return true;
         return false;
@@ -426,7 +429,10 @@ struct Dock : Surface {
             v.push_back({1, n}), any = true;
         }
         if (cfg.b("dock.bin", true)) v.push_back({2, 1}), v.push_back({3, 0});
-        float all = 0;
+        float all = 0, bars = 0; // smaller icons rather than some beyond the edge of the screen
+        for (auto& q : v) q.kind == 2 ? bars += 9 : all += 1;
+        if (all > 0) I = std::clamp((W() - bars - 2 * pad() - 24) / all - G, 18.f, I);
+        all = 0;
         for (auto& q : v) q.w = q.kind == 2 ? 9 : I + G, q.x = all, all += q.w;
         float x0 = W() / 2 - all / 2, grown = 0;
         for (auto& q : v) {
@@ -451,7 +457,7 @@ struct Dock : Surface {
             }
             uint64_t k = q.kind == 1 ? idw("dock", items[q.n].app.key) : id("dockfix", q.kind);
             float px_ = to(k ^ 77, x, 26), lift = 0;
-            Rc r{px_ + (w - z) / 2, by + B - pad() - 4 - z, z, z};
+            Rc r{px_ + (w - z) / 2, by + B - pad() - 4 - (size() - I) / 2 - z, z, z};
             if (q.kind == 0) {
                 Rc g = r.in(z * .06f);
                 fill(g, g.h * .28f * th.radius, mix(th.accent, rgb(0xffffff), .10f * hov(k)));
@@ -642,7 +648,7 @@ void shell_build() {
             sc.dock->mon = m, sc.dock->s = s;
             sc.dock->create(true);
             sc.dock->strip = r;
-            if (cfg.s("dock.mode", L"always") == L"always") {
+            if (cfg.s("dock.mode", L"smart") == L"always") {
                 RECT got = r;
                 reserve(sc.dock->h, m, ABE_BOTTOM, (int)((Dock::bar() + 10) * s), &got);
                 sc.dock->strip.bottom = got.bottom;
@@ -662,7 +668,12 @@ void shell_update(bool layout) {
     }
 }
 void shell_full_screen() {
+    bool join = cfg.b("bar.join", true);
     for (auto& s : screens) {
+        if (s.bar) {
+            bool j = join && std::any_of(wins.begin(), wins.end(), [&](auto& w) { return w.mon == s.m && !w.min && IsZoomed(w.h); });
+            if (j != s.bar->joined) s.bar->joined = j, s.bar->touch();
+        }
         if (s.dock) if (bool v = s.dock->covered(); v != s.dock->veil) s.dock->veil = v, s.dock->touch();
         bool f = calm_on || full_screen(s.m);
         if (f == s.full) continue;
