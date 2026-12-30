@@ -690,7 +690,8 @@ LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         s->held = 0;
         ReleaseCapture();
         Hit* f = find();
-        if (f && f->id == was) s->event(CLICK);
+        // what is pressed and dragged, like a slider, keeps the click to itself: it is not for what lies behind
+        if (f && f->id == was && ((f->want & CLICK) || !(f->want & DOWN))) s->event(CLICK);
         return 0;
     }
     case WM_CAPTURECHANGED: s->held = 0; return 0;
