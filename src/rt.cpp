@@ -105,7 +105,8 @@ static bool from_web(const wstring& app) {
     return std::any_of(std::begin(w), std::end(w), [&](auto* x) { return a.find(x) != wstring::npos; });
 }
 struct Herald {
-    std::map<wstring, ULONGLONG> last; // when each program came with its latest title
+    struct Last { ULONGLONG at = 0; bool quick = false; };
+    std::map<wstring, Last> last; // when each program came with its latest title
     bool begun = false;
     ULONGLONG quiet = 0;
     // The key of what is worth telling. "look": in how many ms to ask again
@@ -116,7 +117,8 @@ struct Herald {
             if (p != was.end() && p->title == t.title && p->artist == t.artist) t.told = p->told, t.quick = p->quick, t.since = p->since;
             else {
                 auto& l = last[t.app];
-                t.told = !begun, t.quick = l && now - l < 45000, t.since = l = now;
+                if (now - l.at > 1000) l.quick = l.at && now - l.at < 45000; // sooner it is the same one: title, name and picture come one after the other
+                t.told = !begun, t.quick = l.quick, t.since = l.at = now;
             }
             if (!t.playing || t.told) continue; // often the title comes first and the sound later
             if (clips || !from_web(t.app)) { t.told = true, o = t.key; continue; }
@@ -298,13 +300,13 @@ bool selftest_clips() { // somebody flicks through reels, then hears a song in t
     Media shown;
     ULONGLONG now = 1000000;
     int said = 0, jumps = 0;
-    auto step = [&](const wchar_t* app, wstring title, double dur, int ms, bool clips = false) { // what Windows says for so many ms, asked ten times a second
+    auto step = [&](const wchar_t* app, wstring title, double dur, int ms, bool clips = false, const wchar_t* who = L"Somebody") { // what Windows says for so many ms, asked ten times a second
         for (int i = 0; i < ms; i += 100, now += 100) {
             vector<Media> v;
             Media idle, m;
             idle.any = true, idle.app = idle.key = L"Spotify", idle.title = L"Paused"; // it waits all the time
             v.push_back(idle);
-            if (app) m.any = m.playing = true, m.app = m.key = app, m.title = title, m.dur = dur, v.push_back(m);
+            if (app) m.any = m.playing = true, m.app = m.key = app, m.title = title, m.artist = who, m.dur = dur, v.push_back(m);
             int look = 0;
             said += !h.news(v, was, now, clips, look).empty();
             Media next = v.back();
@@ -317,7 +319,7 @@ bool selftest_clips() { // somebody flicks through reels, then hears a song in t
     for (int i = 0; i < 40; ++i) step(L"Chrome._crx_x", fmt(L"Reel %d", i), i % 7 != 3 ? 6. + i : 170., i % 5 ? 1500 + 100 * i : 9000), step(nullptr, L"", 0, i % 3 ? 300 : 0);
     bool ok = said == 0 && jumps == 0;
     step(nullptr, L"", 0, 60000), ok &= jumps == 1; // now it is really over
-    step(L"Chrome", L"A long song", 240, 3900), ok &= said == 0;
+    step(L"Chrome", L"youtube.com", 0, 200, false, L""), step(L"Chrome", L"A long song", 0, 300, false, L""), step(L"Chrome", L"A long song", 240, 3900), ok &= said == 0;
     step(L"Chrome", L"A long song", 240, 30000), ok &= said == 1;
     said = 0;
     for (int i = 0; i < 5; ++i) step(L"player.exe", fmt(L"Song %d", i), 200, 300), ok &= said == i + 1; // at once, however fast

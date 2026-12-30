@@ -1,6 +1,7 @@
 ## 0.2.2
 
 - The island stays quiet while you flick through reels and short clips. From a browser it tells only about something long that has stayed for a moment. Players like Spotify are told at once, as before. A switch brings the clips back.
+- The first thing the island had to tell after a start was lost. Not any more.
 - The dock can show the windows of its own screen or the same ones on every screen: in the dock settings, or by right-clicking the dock.
 
 الجزيرة بتضل هادية وأنت بتقلب ريلز، وبتطلع بس لأغنية طويلة من المتصفح أو لأي أغنية من مشغّل زي سبوتيفاي. والدوك صار بخيارين: كل شاشة ونوافذها، أو نفس النوافذ على كل الشاشات.

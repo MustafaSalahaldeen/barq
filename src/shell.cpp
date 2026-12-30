@@ -815,11 +815,11 @@ void note_say(const Note& n, int ms, bool all) {
         for (auto& s : screens) if (s.isl) s.isl->touch();
     });
 }
+static const ULONGLONG born = GetTickCount64(); // when Barq started
 void island_say(int what) {
     if (what == 4 && GetTickCount64() < note_until) return; // the note says more than "copied"
     static const char* sw[] = {"island.volume", "island.track", "island.timer", "island.lang", "island.copy"};
     if (!cfg.b(sw[what], true) || demo) return;
-    static ULONGLONG born = GetTickCount64();
     if (GetTickCount64() - born < 3000) return; // the first look at everything is not news
     static const int ms[] = {1500, 3200, 8000, 1300, 1100};
     POINT p;

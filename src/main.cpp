@@ -197,7 +197,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 12) test_hold = l != 0;
         if (w == 13) {
             string o;
-            for (auto& t : tunes) o += (t.key == media.key ? "* " : "  ") + utf8(t.key + L" | " + t.title) + (t.playing ? " | plays\n" : " | waits\n");
+            for (auto& t : tunes) o += (t.key == media.key ? "* " : "  ") + utf8(t.key + L" | " + t.title) + (t.playing ? " | plays" : " | waits") + utf8(fmt(L" | %.0f s long, told %d, quick %d, here for %d ms\n", t.dur, t.told, t.quick, (int)(GetTickCount64() - t.since)));
             write_file(data_dir() + L"\\tunes.txt", o);
         }
         extern bool is_game(const wstring&);
