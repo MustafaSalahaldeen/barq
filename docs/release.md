@@ -1,8 +1,11 @@
-## 0.2.1
+## 0.2.2
 
-Memory that Barq no longer needs goes back to Windows every few minutes and when a game starts, not only when a panel closes. Everything else is new since 0.2.0:
+- The island stays quiet while you flick through reels and short clips. From a browser it tells only about something long that has stayed for a moment. Players like Spotify are told at once, as before. A switch brings the clips back.
+- The dock can show the windows of its own screen or the same ones on every screen: in the dock settings, or by right-clicking the dock.
 
-الذاكرة اللي برق ما عاد محتاجها بترجع لويندوز كل كم دقيقة ولما تبدأ لعبة. والباقي كله جديد من 0.2.0:
+الجزيرة بتضل هادية وأنت بتقلب ريلز، وبتطلع بس لأغنية طويلة من المتصفح أو لأي أغنية من مشغّل زي سبوتيفاي. والدوك صار بخيارين: كل شاشة ونوافذها، أو نفس النوافذ على كل الشاشات.
+
+New since 0.1.1, with 0.2.0 and 0.2.1:
 
 **Prayer and days**
 - The five prayer times on a desktop card, in the bar and in the home panel, worked out on your PC from your town. The method follows your region and can be changed, and every time can be moved by minutes.
@@ -25,6 +28,7 @@ Memory that Barq no longer needs goes back to Windows every few minutes and when
 **Fixed**
 - Barq could stop when a program that plays sound opened or closed at the wrong moment. The Windows taskbar came back by itself, but Barq was gone.
 - The settings window used far too much of the processor while it was open.
+- Memory that Barq no longer needs goes back to Windows every few minutes and when a game starts.
 
 مواقيت الصلاة على كرت وبالبار وبلوحة البيت، مع تذكير قبل الأذان وتوقيف الأغاني، والتنبيه بيطلع حتى فوق اللعبة. التاريخ الهجري، أذكار ومسبحة، وعد تنازلي لرمضان والعيد ومناسباتك. ولما يكون أكثر من صوت شغّال، اسكرول على الجزيرة وبتتنقل بينهم. نسخ نص من الشاشة، لاقط ألوان، حفظ أماكن النوافذ، صوت لكل برنامج، بطارية أجهزة البلوتوث، وورقة ملاحظات على سطح المكتب. وضع لعب بيهدّي برق وأنت بتلعب، وفاتح وغامق وألوان حسب الوقت.
 

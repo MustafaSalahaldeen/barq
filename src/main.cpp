@@ -315,6 +315,7 @@ bool selftest_dates();
 bool selftest_handy();
 bool selftest_read();
 bool selftest_tunes();
+bool selftest_clips();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -329,6 +330,7 @@ static int selftest() {
     check(selftest_handy(), "colours, places of windows, games");
     check(selftest_read(), "text in a picture");
     check(selftest_tunes(), "which of several songs is shown");
+    check(selftest_clips(), "reels do not move the island, songs do");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");

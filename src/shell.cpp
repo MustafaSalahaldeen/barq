@@ -863,7 +863,10 @@ void menu_shell(POINT p, const wstring& item, int zone) {
     v.push_back({11, T(L"All settings", L"كل الإعدادات")}), v.push_back({12, T(L"Task Manager", L"مدير المهام")}), v.push_back({0, L""});
     if (!try_mode) v.push_back({13, cfg.b("bar.replace", true) ? T(L"Bring the Windows taskbar back", L"رجّع شريط مهام الويندوز") : T(L"Hide the Windows taskbar", L"إخفاء شريط مهام الويندوز")});
     v.push_back({14, T(L"Quit Barq", L"إغلاق برق")});
-    int c = popup(host, p, v);
+    bool all = !cfg.b("dock.here", true);
+    if (zone == 1 && screens.size() > 1) v.insert(v.begin(), {{16, T(L"The same windows on every screen", L"نفس النوافذ على كل الشاشات")}, {0, L""}});
+    int c = popup(host, p, v, all ? 16 : -1);
+    if (c == 16) cfg.set("dock.here", all);
     auto& from = L_ ? l : r;
     auto& to_ = L_ ? r : l;
     int at = L_ ? (int)(il - l.begin()) : (int)(ir - r.begin());

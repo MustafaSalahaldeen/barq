@@ -208,7 +208,7 @@ struct Settings : Surface {
         num(T(L"Magnification", L"التكبير تحت الماوس"), L"", "dock.mag", 0, 1, .45f, L"%.0f%%", .05f, 100);
         pick(T(L"Hiding", L"الإخفاء"), T(L"Smart: only while a window needs the room", L"الذكي: بس لما نافذة تحتاج المساحة"), "dock.mode", L"smart", {{L"always", T(L"Never", L"ظاهر دايماً")}, {L"smart", T(L"Smart", L"ذكي")}, {L"auto", T(L"Always", L"مخفي دايماً")}}, 320);
         pick(T(L"Screens", L"الشاشات"), L"", "dock.screens", L"all", where());
-        sw(T(L"Only windows of the same screen", L"نوافذ نفس الشاشة فقط"), T(L"Each dock shows what is open on its own screen", L"كل دوك بيعرض المفتوح على شاشته"), "dock.here", true);
+        pick(T(L"Open windows", L"النوافذ المفتوحة"), T(L"What the dock on each screen shows", L"شو بيعرض الدوك على كل شاشة"), "dock.here", L"1", {{L"1", T(L"Its own screen", L"تبعت شاشته بس")}, {L"0", T(L"All, the same everywhere", L"الكل، نفس الإشي")}}, 330);
         sw(T(L"Preview windows", L"معاينة النوافذ"), T(L"Live pictures when you point at a program", L"صورة حية لما توقف على البرنامج"), "dock.peek", true);
         sw(T(L"Start button", L"زر ابدأ"), L"", "dock.start", true);
         sw(T(L"Recycle Bin", L"سلة المحذوفات"), L"", "dock.bin", true);
@@ -241,7 +241,8 @@ struct Settings : Surface {
         if (hijri_on()) sw(T(L"Hijri date beside the clock", L"التاريخ الهجري جنب الساعة"), L"", "island.hijri", true);
         head(T(L"What it tells you", L"شو بتخبرك"));
         sw(T(L"Volume", L"مستوى الصوت"), L"", "island.volume", true);
-        sw(T(L"New song", L"أغنية جديدة"), L"", "island.track", true);
+        sw(T(L"New song", L"أغنية جديدة"), T(L"In a browser only long ones, so reels stay quiet", L"من المتصفح بس الطويلة، عشان الريلز ما تحرّكها"), "island.track", true);
+        if (cfg.b("island.track", true)) sw(T(L"Reels and short clips as well", L"الريلز والمقاطع القصيرة كمان"), T(L"It moves with every clip you flick to", L"بتتحرك مع كل مقطع بتقلب عليه"), "island.clips", false);
         sw(T(L"Keyboard language", L"لغة الكيبورد"), T(L"Arabic or English, the moment you switch", L"عربي أو إنجليزي، لحظة ما تبدّل"), "island.lang", true);
         sw(T(L"Copied", L"تم النسخ"), L"", "island.copy", true);
         sw(T(L"Timer is over", L"انتهاء المؤقت"), L"", "island.timer", true);

@@ -10,8 +10,8 @@
 | | |
 |---|---|
 | **Bar** | Window in front, music, network speed, processor, memory, disk, weather, language, sound, background apps. Three shapes, on every screen or only some. |
-| **Dock** | Your programs with magnification, live previews and unread marks. Each screen shows its own windows. Hides never, always, or only when a window needs the room. |
-| **Island** | The time in a pill that grows for a song, the volume, a timer, the keyboard language. When several things play, scroll on it to go from one to the next: songs with their buttons, calls and games with their own volume. |
+| **Dock** | Your programs with magnification, live previews and unread marks. Each screen shows its own windows, or all of them the same. Hides never, always, or only when a window needs the room. |
+| **Island** | The time in a pill that grows for a song, the volume, a timer, the keyboard language. When several things play, scroll on it to go from one to the next: songs with their buttons, calls and games with their own volume. Reels and short clips do not move it. |
 | **Panels** | Start with search and a calculator, quick settings, a home panel with player, to-dos and calendar, and a clipboard history. |
 | **Prayer** | The five times on a card, in the bar and in the home panel, worked out on your PC. A reminder before, music pauses when it is time, also shown over games. Hijri date, remembrance and beads, a countdown to Ramadan, both Eids and days of your own. |
 | **Desktop** | Cards you drag where you like, notes you type straight onto the desktop, blurred glass behind the programs you choose, and a calm screen while you are away. |
@@ -114,6 +114,7 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 
 - **الصلاة:** المواقيت الخمسة على كرت وبالبار وبلوحة البيت، محسوبة على جهازك. تذكير قبل الأذان، وبتوقف الأغاني لما يحين الوقت، والتنبيه بيطلع حتى فوق اللعبة. ومعها التاريخ الهجري، أذكار ومسبحة، وعد تنازلي لرمضان والعيد ولأي مناسبة بتضيفها.
 - **أكثر من صوت شغّال؟** اسكرول على الجزيرة وبتتنقل بينهم: كل أغنية بأزرارها، والمكالمات والألعاب بصوتها وكتمها.
+- **الدوك:** كل شاشة بتعرض نوافذها، أو كلهم نفس الإشي. والجزيرة بتضل هادية وأنت بتقلب ريلز.
 - **أدوات سريعة:** نسخ نص من أي إشي على الشاشة <code dir="ltr">Ctrl+Alt+T</code>، لاقط ألوان <code dir="ltr">Ctrl+Alt+C</code>، حفظ أماكن النوافذ على كل الشاشات وترجيعها <code dir="ltr">Ctrl+Alt+W</code>، صوت لكل برنامج، وبطارية أجهزة البلوتوث.
 - **لحاله:** فاتح بالنهار وغامق بالليل، ألوان بتتغير مع الوقت، ووضع لعب بيهدّي برق وأنت بتلعب وبيحكيلك بعدها كم لعبت.
 - **ورقة ملاحظات** بتكتب عليها مباشرة على سطح المكتب.

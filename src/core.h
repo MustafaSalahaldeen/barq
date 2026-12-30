@@ -29,7 +29,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-#define BARQ_VERSION L"0.2.1"
+#define BARQ_VERSION L"0.2.2"
 
 // ---------------------------------------------------------------- language
 extern bool ar; // the interface is Arabic
@@ -275,7 +275,9 @@ struct Media {
     bool any = false, playing = false;
     wstring title, artist, app, key; // key: which one of several
     size_t pic = 0;
-    bool told = false; // the island has said that it plays
+    bool told = false; // the island has said that it plays, or decided not to
+    bool quick = false; // the title before it was left after a moment: somebody is flicking through clips
+    ULONGLONG since = 0; // when this title came
     double pos = 0, dur = 0;
     ULONGLONG at = 0;
     ComPtr<ID2D1Bitmap> art;

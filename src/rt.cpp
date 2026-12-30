@@ -97,6 +97,46 @@ static size_t tune_choose(const vector<Media>& v, wstring& pick, const wstring& 
     if (i == v.size()) i = find([&](auto& t) { return t.playing; });
     return i == v.size() ? 0 : i;
 }
+// Reels and other clips come from the browser like songs do, a new one every few seconds. The island tells
+// about a song at once, but about what plays in a browser only when it is long and has stayed for a moment.
+static bool from_web(const wstring& app) {
+    static const wchar_t* w[] = {L"chrom", L"msedge", L"firefox", L"308046b0af4a39cb", L"brave", L"opera", L"vivaldi", L"thebrowsercompany", L"librewolf", L"waterfox", L"yandex", L"duckduckgo", L"instagram", L"facebook", L"tiktok"};
+    wstring a = lower(app);
+    return std::any_of(std::begin(w), std::end(w), [&](auto* x) { return a.find(x) != wstring::npos; });
+}
+struct Herald {
+    std::map<wstring, ULONGLONG> last; // when each program came with its latest title
+    bool begun = false;
+    ULONGLONG quiet = 0;
+    // The key of what is worth telling. "look": in how many ms to ask again
+    wstring news(vector<Media>& v, const vector<Media>& was, ULONGLONG now, bool clips, int& look) {
+        wstring o;
+        for (auto& t : v) {
+            auto p = std::find_if(was.begin(), was.end(), [&](auto& x) { return x.key == t.key; });
+            if (p != was.end() && p->title == t.title && p->artist == t.artist) t.told = p->told, t.quick = p->quick, t.since = p->since;
+            else {
+                auto& l = last[t.app];
+                t.told = !begun, t.quick = l && now - l < 45000, t.since = l = now;
+            }
+            if (!t.playing || t.told) continue; // often the title comes first and the sound later
+            if (clips || !from_web(t.app)) { t.told = true, o = t.key; continue; }
+            if (int left = 4000 - (int)(now - t.since); left > 0) { look = look ? std::min(look, left + 50) : left + 50; continue; }
+            t.told = true;
+            if (!t.quick && t.dur >= 100) o = t.key;
+        }
+        begun = true;
+        return o;
+    }
+    // Between two clips there is nothing for an instant. What was shown stays that long, so nothing jumps
+    bool wait(const Media& shown, const Media& next, ULONGLONG now, int& look) {
+        if (!shown.any || !shown.playing || next.playing || !from_web(shown.app)) { quiet = 0; return false; }
+        if (!quiet) quiet = now;
+        int left = 1500 - (int)(now - quiet);
+        if (left <= 0) { quiet = 0; return false; }
+        look = look ? std::min(look, left + 50) : left + 50;
+        return true;
+    }
+};
 static void media_show() { shell_update(), island_touch(), panels_touch(), cards_tick(false); }
 static void media_list() { // a program came or went. Called where Windows tells about it, see above
     int n = ++lists;
@@ -156,7 +196,10 @@ static void media_read() {
     }
     ui([got, now]() mutable {
         vector<Media> was = std::move(tunes);
-        wstring started, news;
+        static Herald herald;
+        ULONGLONG at = GetTickCount64();
+        int look = 0;
+        wstring started;
         tunes.clear();
         for (auto& g : got) {
             auto o = std::find_if(was.begin(), was.end(), [&](auto& t) { return t.key == g.m.key; });
@@ -165,14 +208,15 @@ static void media_read() {
             if (had && o->art && o->pic == g.m.pic) g.m.art = o->art, g.m.tint = o->tint;
             else if (!g.pic.empty()) g.m.art = decode_image(g.pic, 160, &g.m.tint);
             if (g.m.playing && !(had && o->playing)) started = g.m.key;
-            g.m.told = had && o->told && o->title == g.m.title && o->artist == g.m.artist; // often the title comes first and the sound later
-            if (g.m.playing && !g.m.told) news = g.m.key, g.m.told = true;
             tunes.push_back(std::move(g.m));
         }
+        wstring news = herald.news(tunes, was, at, cfg.b("island.clips", false), look);
         Media m;
         if (!tunes.empty()) m = tunes[tune_choose(tunes, picked, started, now)];
+        if (herald.wait(media, m, at, look)) m = media;
+        if (look) SetTimer(host, 94, look, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), media_soon(); });
         bool other = m.title != media.title || m.artist != media.artist, flip = m.playing != media.playing || tunes.size() != was.size();
-        if (news.empty() && other && m.playing) news = m.key;
+        if (news.empty() && other && m.playing && !from_web(m.app)) news = m.key;
         media = m;
         for (auto& t : tunes) if (t.key == news) tune_said = t, island_say(1);
         if (other || flip) shell_update();
@@ -247,6 +291,39 @@ bool selftest_tunes() {
     p = L"a", ok &= tune_choose(v, p, L"c", L"c") == 0 && p == L"a";    // but one that plays is not pushed away
     p = L"gone", ok &= tune_choose(v, p, L"", L"c") == 2 && p.empty();
     return ok;
+}
+bool selftest_clips() { // somebody flicks through reels, then hears a song in the browser, then in a player
+    Herald h;
+    vector<Media> was;
+    Media shown;
+    ULONGLONG now = 1000000;
+    int said = 0, jumps = 0;
+    auto step = [&](const wchar_t* app, wstring title, double dur, int ms, bool clips = false) { // what Windows says for so many ms, asked ten times a second
+        for (int i = 0; i < ms; i += 100, now += 100) {
+            vector<Media> v;
+            Media idle, m;
+            idle.any = true, idle.app = idle.key = L"Spotify", idle.title = L"Paused"; // it waits all the time
+            v.push_back(idle);
+            if (app) m.any = m.playing = true, m.app = m.key = app, m.title = title, m.dur = dur, v.push_back(m);
+            int look = 0;
+            said += !h.news(v, was, now, clips, look).empty();
+            Media next = v.back();
+            if (h.wait(shown, next, now, look)) next = shown;
+            jumps += shown.playing && !next.playing;
+            shown = next, was = v;
+        }
+    };
+    step(nullptr, L"", 0, 5000);
+    for (int i = 0; i < 40; ++i) step(L"Chrome._crx_x", fmt(L"Reel %d", i), i % 7 != 3 ? 6. + i : 170., i % 5 ? 1500 + 100 * i : 9000), step(nullptr, L"", 0, i % 3 ? 300 : 0);
+    bool ok = said == 0 && jumps == 0;
+    step(nullptr, L"", 0, 60000), ok &= jumps == 1; // now it is really over
+    step(L"Chrome", L"A long song", 240, 3900), ok &= said == 0;
+    step(L"Chrome", L"A long song", 240, 30000), ok &= said == 1;
+    said = 0;
+    for (int i = 0; i < 5; ++i) step(L"player.exe", fmt(L"Song %d", i), 200, 300), ok &= said == i + 1; // at once, however fast
+    said = 0;
+    for (int i = 0; i < 5; ++i) step(L"Chrome", fmt(L"Clip %d", i), 9, 2000, true); // if they want to see them all
+    return ok && said == 5;
 }
 
 // ---------------------------------------------------------------- text in a picture, read by Windows itself
