@@ -1,0 +1,36 @@
+# Builds Barq from this source, runs its checks, and attaches Barq.exe to a release when a tag is pushed.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and check
+        shell: pwsh
+        run: ./build.ps1
+      - name: Checksum
+        shell: pwsh
+        run: |
+          Copy-Item dist/Barq.exe dist/Barq-Setup.exe # the same file: by this name it installs itself
+          $h = (Get-FileHash dist/Barq.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  Barq.exe", "$h  Barq-Setup.exe" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          Get-Content dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Barq
+          path: dist/
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME dist/Barq-Setup.exe dist/Barq.exe dist/SHA256SUMS.txt --title "Barq $($env:GITHUB_REF_NAME)" --notes-file docs/release.md --verify-tag

@@ -1,0 +1,365 @@
+// Start, the hidden window everything reports to, and the one slow heartbeat.
+#include "core.h"
+#include <psapi.h>
+#include <wtsapi32.h>
+
+int startup_main(int folder, int wow, int on, const wstring& name);
+void settings_language();
+void taskbar_again();
+
+enum { T_TICK = 1, T_WINS, T_WALL, T_BUILD, T_SAVE, T_TRIM, T_EXPLORER, T_CARDS, T_GLASS };
+static UINT shell_msg, taskbar_msg;
+static bool locked = false, ready = false;
+
+static void language() {
+    wstring l = cfg.s("general.lang", L"auto");
+    ar = l == L"ar" || (l != L"en" && PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ARABIC);
+}
+static bool on_bar(const wchar_t* k) {
+    for (const char* z : {"bar.left", "bar.right"})
+        for (auto& i : cfg.list(z, z[4] == 'l' ? bar_left : bar_right)) if (i == k) return true;
+    return false;
+}
+static void replace(bool on) { // our bar instead of the one of Windows
+    if (try_mode) return;
+    if (on) taskbar_hide(true), tray_start();
+    else tray_stop(), taskbar_hide(false);
+}
+static void trim() { // what a panel or a page needed goes back to Windows
+    HeapCompact(GetProcessHeap(), 0);
+    SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+}
+
+void config_changed(const string& k) {
+    if (!ready) return;
+    auto is = [&](const char* p) { return k.empty() || k.rfind(p, 0) == 0; };
+    SetTimer(host, T_SAVE, 600, nullptr);
+    if (is("general.lang")) language(), settings_language(), SetTimer(host, T_CARDS, 10, nullptr), weather_load();
+    if (is("look.")) {
+        if (is("look.blur")) SetTimer(host, T_WALL, 120, nullptr);
+        theme_update();
+        SetTimer(host, T_GLASS, 150, nullptr);
+    }
+    if (is("bar.replace")) replace(cfg.b("bar.replace", true));
+    for (const char* p : {"bar.on", "bar.h", "bar.screens", "dock.on", "dock.size", "dock.mode", "dock.screens", "dock.mag", "island.on"})
+        if (is(p)) { SetTimer(host, T_BUILD, 180, nullptr); break; }
+    if (is("dock.")) shell_update(true);
+    if (is("cards")) SetTimer(host, T_CARDS, 30, nullptr);
+    if (is("glass.")) SetTimer(host, T_GLASS, 100, nullptr);
+    if (is("overlay.")) overlay_build();
+    if (is("weather.unit")) weather_load();
+    if (is("keys.win")) cfg.b("keys.win", true) && !try_mode ? keys_start() : keys_stop();
+    touch_all();
+}
+
+static void windows_changed() {
+    PROF("windows");
+    if (wins_refresh()) shell_update(true), glass_refresh(), panels_touch();
+    shell_full_screen();
+}
+static void tick() {
+    static unsigned n = 0;
+    static wstring last;
+    ++n;
+    PROF("tick");
+    if (locked) return; // nobody is looking
+    bool two = n % 2 == 0;
+    if (two && !calm_on) {
+        { PROF("stats"); stats_tick(cfg.b("overlay.on", false) || on_bar(L"gpu")); }
+        overlay_tick();
+        windows_changed();
+    }
+    HWND f = GetForegroundWindow();
+    wchar_t loc[LOCALE_NAME_MAX_LENGTH]{};
+    HKL kb = GetKeyboardLayout(GetWindowThreadProcessId(f, nullptr));
+    if (f && kb && LCIDToLocaleName(MAKELCID(LOWORD(kb), SORT_DEFAULT), loc, LOCALE_NAME_MAX_LENGTH, 0) && lang_now != loc) {
+        bool first = lang_now.empty();
+        lang_now = loc;
+        if (!first) island_say(3);
+    }
+    if (timer_.on && !timer_.paused && timer_.now() <= 0) {
+        timer_.on = false;
+        MessageBeep(MB_ICONASTERISK);
+        island_say(2), panels_touch();
+    }
+    wstring now = time_text();
+    bool minute = now != last;
+    last = now;
+    taskbar_keep(), tray_keep();
+    calm_tick();
+    cards_tick(minute);
+    { PROF("shell_tick"); shell_tick(); }
+    if (panel_is(L"home")) panels_touch();
+    if (n % 1800 == 0) weather_load();
+    if (!weather.ok && n % 60 == 30) weather_load(); // there was no internet yet
+}
+static void quit() {
+    ready = false;
+    if (cfg.dirty) cfg.save();
+    glass_end(), keys_stop(), tray_stop();
+    for (auto* s : surfaces) if (s->h) unreserve(s->h), ShowWindow(s->h, SW_HIDE);
+    taskbar_hide(false), icons_desktop(true);
+#ifdef BARQ_PROF
+    string o;
+    for (auto& [k, v] : Prof::all) o += k + "  x" + std::to_string(v.first) + "  " + std::to_string(v.second) + " ms\n";
+    write_file(data_dir() + L"\\prof.txt", o);
+#endif
+    PostQuitMessage(0);
+}
+
+static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == shell_msg && shell_msg) {
+        int c = (int)(w & 0x7fff);
+        if (w == HSHELL_FLASH) for (auto& x : wins) if (x.h == (HWND)l && x.h != fg) x.flash = true, shell_update(true);
+        if (c == HSHELL_WINDOWACTIVATED || c == HSHELL_WINDOWCREATED || c == HSHELL_WINDOWDESTROYED || c == HSHELL_REDRAW || c == 16) SetTimer(h, T_WINS, c == HSHELL_REDRAW ? 250 : 40, nullptr);
+        return 0;
+    }
+    if (m == taskbar_msg && taskbar_msg) { SetTimer(h, T_EXPLORER, 1500, nullptr); return 0; }
+    switch (m) {
+    case WM_UICALL: {
+        std::unique_ptr<std::function<void()>> f((std::function<void()>*)l);
+        (*f)();
+        return 0;
+    }
+    case WM_TIMER:
+        if (w != T_TICK) KillTimer(h, w);
+        if (w == T_TICK) tick();
+        else if (w == T_WINS) windows_changed();
+        else if (w == T_WALL) wall_load(), touch_all(), glass_refresh();
+        else if (w == T_BUILD) shell_build();
+        else if (w == T_SAVE) cfg.save();
+        else if (w == T_TRIM) trim();
+        else if (w == T_EXPLORER) taskbar_again();
+        else if (w == T_CARDS) cards_build();
+        else if (w == T_GLASS) glass_apply();
+        return 0;
+    case WM_HOOKKEY: panel_toggle_key(w ? L"clip" : L"start"); return 0;
+    case WM_HOTKEY:
+        if (w == 1 && !try_mode) cfg.set("bar.replace", !cfg.b("bar.replace", true));
+        if (w == 2) cfg.set("overlay.on", !cfg.b("overlay.on", false));
+        return 0;
+    case WM_CLIPBOARDUPDATE: clip_changed(); return 0;
+    case WM_SETTINGCHANGE:
+        if (w == SPI_SETDESKWALLPAPER || (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet"))) SetTimer(h, T_WALL, 700, nullptr);
+        return 0;
+    case WM_DISPLAYCHANGE: SetTimer(h, T_WALL, 500, nullptr), SetTimer(h, T_BUILD, 900, nullptr), SetTimer(h, T_CARDS, 1000, nullptr); return 0;
+    case WM_WTSSESSION_CHANGE:
+        if (w == WTS_SESSION_LOCK) locked = true, calm_end();
+        if (w == WTS_SESSION_UNLOCK) locked = false, touch_all();
+        return 0;
+    case WM_POWERBROADCAST:
+        if (w == PBT_APMRESUMEAUTOMATIC) weather_load(), touch_all();
+        return TRUE;
+    case WM_COPYDATA: {
+        auto* c = (COPYDATASTRUCT*)l;
+        if (c->dwData != 0xBA59 || c->cbData < 2 || c->cbData > 200) return 0;
+        wstring s((PCWSTR)c->lpData, c->cbData / 2);
+        ui([s] { s[0] == L'+' ? panel_toggle_key(s.c_str() + 1) : settings_open(s.c_str()); });
+        return TRUE;
+    }
+    case WM_ENDSESSION: if (w) quit(); return 0;
+    case WM_CLOSE: quit(); return 0;
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+// ---------------------------------------------------------------- pictures for the README
+static void demo_data() {
+    demo = true;
+    stats.cpu = .23f, stats.ram = .46f, stats.ram_used = 11.0e9, stats.ram_total = 25.6e9, stats.down = 3.4e6, stats.up = 212e3;
+    for (int i = 0; i < 36; ++i) stats.hist[i] = .3f + .22f * sinf(i * .55f) + .1f * sinf(i * 1.7f);
+    stats.disks = {{L'C', 182e9, 512e9}, {L'D', 640e9, 1000e9}};
+    weather = {true, true, 19, 18, 1, T(L"Amman", L"عمّان")};
+    const wchar_t *de[] = {L"Thu", L"Fri", L"Sat", L"Sun", L"Mon", L"Tue"}, *da[] = {L"الخميس", L"الجمعة", L"السبت", L"الأحد", L"الاثنين", L"الثلاثاء"};
+    int code[] = {1, 0, 0, 2, 61, 3};
+    for (int i = 0; i < 6; ++i) weather.days.push_back({T(de[i], da[i]), code[i], 20.f - i % 3, 9.f + i % 2});
+    media.any = media.playing = true, media.title = T(L"Golden Hour", L"ساعة الغروب"), media.artist = T(L"The Quiet Hills", L"فرقة التلال"), media.dur = 214, media.pos = 83, media.at = GetTickCount64(), media.tint = rgb(0xe0885a);
+    vector<uint32_t> px(160 * 160);
+    for (int y = 0; y < 160; ++y)
+        for (int x = 0; x < 160; ++x) {
+            float d = sqrtf((x - 80.f) * (x - 80) + (y - 66.f) * (y - 66));
+            Col c = d < 34 ? rgb(0xfff0c2) : mix(rgb(0xff9d5c), rgb(0x6a2f8f), std::clamp(y / 160.f + d / 500, 0.f, 1.f));
+            if (y > 108 + 10 * sinf(x * .05f)) c = rgb(0x2c1a4d);
+            px[y * 160 + x] = 0xff000000 | (unsigned)(c.r * 255) << 16 | (unsigned)(c.g * 255) << 8 | (unsigned)(c.b * 255);
+        }
+    media.art = make_bitmap(px.data(), 160, 160);
+    sound = {.62f, false, T(L"Speakers", L"السماعات"), L"a", {{L"a", T(L"Speakers", L"السماعات")}, {L"b", T(L"Headphones", L"سماعة الرأس")}}};
+    radios = {1, 1, L"Home", false, true};
+    lang_now = ar ? L"ar-JO" : L"en-US";
+    todos = {{T(L"Send the design", L"أبعت التصميم"), false}, {T(L"Water the plants", L"أسقي الزرع"), true}, {T(L"Book the dentist", L"أحجز موعد الأسنان"), false}};
+    clips = {{T(L"Meet at the north gate at 6", L"نلتقي عند البوابة الشمالية الساعة 6"), true}, {L"https://github.com"}, {T(L"Shopping: bread, olives, mint", L"المشتريات: خبز، زيتون، نعنع")}};
+    wchar_t win[MAX_PATH];
+    GetWindowsDirectoryW(win, MAX_PATH);
+    wstring s = win;
+    struct { const wchar_t *n, *a, *f; } ap[] = {{L"File Explorer", L"الملفات", L"\\explorer.exe"}, {L"Notepad", L"المفكرة", L"\\System32\\notepad.exe"}, {L"Character Map", L"خريطة الأحرف", L"\\System32\\charmap.exe"}, {L"Task Manager", L"مدير المهام", L"\\System32\\taskmgr.exe"},
+        {L"Command Prompt", L"موجه الأوامر", L"\\System32\\cmd.exe"}, {L"Registry Editor", L"محرر السجل", L"\\regedit.exe"}, {L"Magnifier", L"المكبر", L"\\System32\\magnify.exe"}, {L"Resource Monitor", L"مراقب الموارد", L"\\System32\\perfmon.exe"}};
+    pins.clear();
+    for (auto& a : ap) pins.push_back({T(a.n, a.a), s + a.f, L"", lower(s + a.f), L""});
+    all_apps = pins;
+    for (int i = 0; i < 3; ++i) for (auto& p : pins) all_apps.push_back(p);
+    wins = {{(HWND)1, L"Documents", pins[0].key, pins[0].target, nullptr, false, false}, {(HWND)2, L"notes.txt", pins[1].key, pins[1].target, nullptr, false, false}, {(HWND)3, L"", pins[4].key, pins[4].target, nullptr, false, true}};
+    fg = (HWND)1;
+}
+static int shots(const wstring& dir) {
+    demo_data();
+    wall_load();
+    SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr);
+    auto done = [&](const wchar_t* name, vector<Surface*> v) {
+        for (auto* p : surfaces) if (std::find(v.begin(), v.end(), p) == v.end()) v.push_back(p); // panels made on the way
+        save_shot(dir + L"\\" + name, v, 1920, 1080);
+        while (!surfaces.empty()) delete surfaces.back();
+    };
+    auto base = [&](const wchar_t* isl) { return vector<Surface*>{demo_surface(L"bar", 0, 0), demo_surface(isl, 730, 0), demo_surface(L"dock", 860, 0)}; };
+    auto open = [&](const wchar_t* w, int x, bool low) { panel_open(w, low ? RECT{x - 10, 1010, x + 10, 1080} : RECT{x - 10, 0, x + 10, 40}, nullptr); for (auto* s : surfaces) if (s->panel) s->panel = false; };
+    { auto v = base(L"11"); v.insert(v.begin(), {demo_card(L"clock", 60, 120, 1.25f), demo_card(L"weather", 60, 350, 1.25f), demo_card(L"system", 60, 605, 1.25f), demo_card(L"date", 1640, 120, 1.15f), demo_card(L"todo", 1515, 360, 1.15f)}); done(L"desktop.png", v); }
+    { auto v = base(L"10"); open(L"start", 960, true), open(L"quick", 1760, false), open(L"home", 260, false), done(L"panels.png", v); }
+    { auto v = base(L"10"); open(L"clip", 1500, false), v.push_back(demo_settings(L"bar", 460, 130)), done(L"settings.png", v); }
+    { auto v = base(L"10"); v.push_back(demo_settings(L"look", 460, 130)), done(L"look.png", v); }
+    { auto v = base(L"10"); v.push_back(demo_settings(L"light", 460, 130)), done(L"quieter.png", v); }
+    done(L"calm.png", {demo_calm()});
+    for (const wchar_t* st : {L"black", L"light", L"neon"}) {
+        cfg.v["look.style"] = st, cfg.v["bar.shape"] = !wcscmp(st, L"neon") ? L"pills" : !wcscmp(st, L"light") ? L"full" : L"islands";
+        theme_update();
+        auto v = base(L"10");
+        open(L"home", 260, false), open(L"quick", 1760, false), done((wstring(st) + L".png").c_str(), v);
+    }
+    return 0;
+}
+
+// ---------------------------------------------------------------- checks, also run by GitHub for every change
+bool selftest_panels();
+bool tweak_apply(const Tweak& t, bool on);
+static int selftest() {
+    int bad = 0;
+    auto check = [&](bool ok, const char* what) { if (!ok) ++bad; string s = string(ok ? "ok    " : "FAILED ") + what + "\n"; DWORD n; WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), s.data(), (DWORD)s.size(), &n, nullptr); };
+    wchar_t t[MAX_PATH];
+    GetTempPathW(MAX_PATH, t);
+    wstring d = wstring(t) + L"barq-selftest-" + std::to_wstring(GetCurrentProcessId());
+    set_data_dir(d + L"\\data");
+    check(selftest_panels(), "sums and search");
+    cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
+    check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
+    check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");
+    // a switch must bring back exactly what was there: a value of its own, and no value at all
+    #define TESTKEY L"Software\\BarqSelfTest"
+    DWORD five = 5;
+    RegSetKeyValueW(HKEY_CURRENT_USER, TESTKEY, L"had", REG_DWORD, &five, 4);
+    Tweak tw{"selftest", L"", L"", L"", L"", false, {{TESTKEY, L"had", 0}, {TESTKEY, L"hadnt", 1}}};
+    check(tweak_apply(tw, true) && reg_dw(HKEY_CURRENT_USER, TESTKEY, L"had", 99) == 0 && reg_dw(HKEY_CURRENT_USER, TESTKEY, L"hadnt", 99) == 1, "a switch changes Windows");
+    check(tweak_apply(tw, false) && reg_dw(HKEY_CURRENT_USER, TESTKEY, L"had", 99) == 5 && reg_dw(HKEY_CURRENT_USER, TESTKEY, L"hadnt", 99) == 99, "and brings the old values back");
+    RegDeleteTreeW(HKEY_CURRENT_USER, TESTKEY);
+    DeleteFileW((d + L"\\data\\tweaks-before.txt").c_str());
+    // cleaning must stay inside its folder
+    wstring j = d + L"\\junk", o = d + L"\\outside";
+    SHCreateDirectoryExW(nullptr, (j + L"\\sub").c_str(), nullptr), SHCreateDirectoryExW(nullptr, o.c_str(), nullptr);
+    write_file(j + L"\\old.tmp", string(1000, 'x')), write_file(j + L"\\sub\\two.tmp", string(500, 'x')), write_file(o + L"\\keep.txt", "keep");
+    wstring link = L"cmd.exe /d /c mklink /J \"" + j + L"\\link\" \"" + o + L"\" >nul";
+    STARTUPINFOW si{sizeof si};
+    PROCESS_INFORMATION pi{};
+    if (CreateProcessW(nullptr, link.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) WaitForSingleObject(pi.hProcess, 5000), CloseHandle(pi.hProcess), CloseHandle(pi.hThread);
+    int n = 0;
+    check(PathFileExistsW((j + L"\\link\\keep.txt").c_str()), "the link for the next check is there");
+    check(junk_sweep(j, 1, true, n) == 0 && n == 0, "young files stay");
+    check(junk_sweep(j, 0, false, n) == 1500 && n == 2 && PathFileExistsW((j + L"\\old.tmp").c_str()), "looking deletes nothing");
+    n = 0;
+    check(junk_sweep(j, 0, true, n) == 1500 && !PathFileExistsW((j + L"\\sub").c_str()), "cleaning cleans");
+    check(PathFileExistsW((o + L"\\keep.txt").c_str()), "links are not followed");
+    for (auto& f : {j + L"\\link", j}) RemoveDirectoryW(f.c_str());
+    DeleteFileW((o + L"\\keep.txt").c_str()), RemoveDirectoryW(o.c_str());
+    DeleteFileW((d + L"\\data\\barq.ini").c_str()), RemoveDirectoryW((d + L"\\data").c_str()), RemoveDirectoryW(d.c_str());
+    return bad;
+}
+
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+    int argc = 0;
+    PWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    vector<wstring> a(argv + 1, argv + argc);
+    LocalFree(argv);
+    auto has = [&](const wchar_t* f) { return std::find(a.begin(), a.end(), f) != a.end(); };
+    auto arg = [&](const wchar_t* f, int n = 1) { auto i = std::find(a.begin(), a.end(), f); return i != a.end() && a.end() - i > n ? *(i + n) : wstring(); };
+    if (auto d = arg(L"--data"); !d.empty()) set_data_dir(d);
+    if (has(L"--guard")) return guard_main((DWORD)_wtoi(arg(L"--guard").c_str()));
+    if (has(L"--tweak")) return tweak_main(arg(L"--tweak"), arg(L"--tweak", 2) == L"on");
+    if (has(L"--startup")) return startup_main(_wtoi(arg(L"--startup", 1).c_str()), _wtoi(arg(L"--startup", 2).c_str()), _wtoi(arg(L"--startup", 3).c_str()), arg(L"--startup", 4));
+
+    HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    (void)co;
+    if (has(L"--selftest")) return selftest();
+    if (!has(L"--shots")) cfg.load();
+    if (auto l = arg(L"--lang"); !l.empty()) cfg.v["general.lang"] = l;
+    language();
+    if (has(L"--restore")) { restore_everything(); return 0; }
+    if (has(L"--install") || lower(exe_path()).find(L"setup", exe_path().find_last_of(L'\\')) != wstring::npos) return install(has(L"--quiet"));
+    if (has(L"--uninstall")) return uninstall();
+    if (has(L"--shots")) { gfx_init(); return shots(arg(L"--shots")); }
+
+    if (HWND other = FindWindowW(L"BarqHost", nullptr)) { // already running
+        if (has(L"--quit")) { PostMessageW(other, WM_CLOSE, 0, 0); return 0; }
+        wstring p = has(L"--settings") ? arg(L"--settings") : L"look";
+        if (p.empty()) p = L"look";
+        if (auto o = arg(L"--open"); !o.empty()) p = L"+" + o; // start, quick, home, clip, tray: for shortcuts of your own
+        COPYDATASTRUCT c{0xBA59, (DWORD)p.size() * 2, p.data()};
+        DWORD pid;
+        GetWindowThreadProcessId(other, &pid), AllowSetForegroundWindow(pid);
+        SendMessageTimeoutW(other, WM_COPYDATA, 0, (LPARAM)&c, SMTO_ABORTIFHUNG, 2000, nullptr);
+        return 0;
+    }
+    if (has(L"--quit")) return 0;
+    try_mode = has(L"--try");
+    restore_everything(); // left over from a crash
+
+    // menus in the colours of the bar
+    if (HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+        using F = int(WINAPI*)(int);
+        if (auto f = (F)GetProcAddress(ux, MAKEINTRESOURCEA(135))) f(cfg.s("look.style", L"glass") == L"light" ? 3 : 2);
+    }
+    WNDCLASSW c{};
+    c.lpfnWndProc = host_proc, c.hInstance = inst, c.lpszClassName = L"BarqHost";
+    RegisterClassW(&c);
+    host = CreateWindowExW(WS_EX_TOOLWINDOW, L"BarqHost", L"Barq", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, inst, nullptr);
+    gfx_init();
+    wall_load();
+    sys_init();
+    apps_init();
+    shell_msg = RegisterWindowMessageW(L"SHELLHOOK"), taskbar_msg = RegisterWindowMessageW(L"TaskbarCreated");
+    ready = true;
+    if (!cfg.v.count("cards")) { // the first start: a clock and the weather on the desktop
+        RECT r;
+        SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
+        cfg.v["cards"] = fmt(L"clock:%d:%d:1.00;weather:%d:%d:1.00", r.right - 380, r.top + 70, r.right - 380, r.top + 260), cfg.dirty = true;
+        SetTimer(host, T_SAVE, 1000, nullptr);
+    }
+    if (cfg.b("bar.replace", true)) replace(true);
+    shell_build();
+    cards_build();
+    overlay_build();
+    RegisterShellHookWindow(host);
+    AddClipboardFormatListener(host);
+    WTSRegisterSessionNotification(host, NOTIFY_FOR_THIS_SESSION);
+    RegisterHotKey(host, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'B');
+    RegisterHotKey(host, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'O');
+    if (cfg.b("keys.win", true) && !try_mode) keys_start();
+    media_init(), radios_get(), weather_load();
+    glass_refresh();
+    SetCoalescableTimer(host, T_TICK, 1000, nullptr, 150);
+    SetTimer(host, T_TRIM, 6000, nullptr);
+    if (has(L"--settings")) settings_open(arg(L"--settings").c_str());
+
+    MSG m;
+    size_t had = 0;
+    for (;;) {
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) {
+            if (m.message == WM_QUIT) {
+                while (!surfaces.empty()) delete surfaces.back();
+                return 0;
+            }
+            TranslateMessage(&m), DispatchMessageW(&m);
+        }
+        if (frame()) DwmFlush(); // one picture per refresh of the screen, while something moves
+        else {
+            if (surfaces.size() < had) SetTimer(host, T_TRIM, 1500, nullptr); // something was closed
+            had = surfaces.size();
+            WaitMessage();
+        }
+    }
+}

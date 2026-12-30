@@ -1,0 +1,421 @@
+// Barq - shared types. One process, one UI thread, no browser engine, no GPU context.
+#pragma once
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#define _WIN32_WINNT 0x0A00
+#include <winsock2.h>
+#include <windows.h>
+#include <windowsx.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <shlwapi.h>
+#include <dwmapi.h>
+#include <d2d1.h>
+#include <dwrite.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+using Microsoft::WRL::ComPtr;
+using std::string;
+using std::vector;
+using std::wstring;
+
+#define BARQ_VERSION L"0.1.0"
+
+// ---------------------------------------------------------------- language
+extern bool ar; // the interface is Arabic
+inline const wchar_t* T(const wchar_t* en, const wchar_t* arabic) { return ar ? arabic : en; }
+
+// ---------------------------------------------------------------- settings
+// A flat "key=value" file. Everything the user can change is one key in it.
+struct Config {
+    std::map<string, wstring> v;
+    bool dirty = false;
+    wstring s(const char* k, const wchar_t* def = L"") const;
+    bool b(const char* k, bool def) const;
+    float f(const char* k, float def) const;
+    vector<wstring> list(const char* k, const wchar_t* def = L"", wchar_t sep = L',') const;
+    void set(const char* k, const wstring& value); // applies at once, saves shortly after
+    void set(const char* k, bool value) { set(k, wstring(value ? L"1" : L"0")); }
+    void set(const char* k, float value);
+    void setlist(const char* k, const vector<wstring>& items, wchar_t sep = L',');
+    void erase(const char* prefix);
+    void load();
+    void save();
+};
+extern Config cfg;
+void config_changed(const string& key); // main.cpp
+
+// ---------------------------------------------------------------- helpers
+wstring wide(const string& s);
+string utf8(const wstring& s);
+wstring lower(wstring s);
+wstring trim(const wstring& s);
+vector<wstring> split(const wstring& s, wchar_t sep);
+wstring fmt(const wchar_t* f, ...);
+wstring data_dir();                       // where settings live
+void set_data_dir(const wstring& d);
+string read_file(const wstring& path);
+bool write_file(const wstring& path, const string& data); // atomic
+string http_get(const wstring& url);      // https only; call it from bg()
+wstring url_encode(const wstring& s);
+wstring exe_path();
+wstring size_text(double bytes);
+wstring reg_str(HKEY root, const wchar_t* key, const wchar_t* name);
+DWORD reg_dw(HKEY root, const wchar_t* key, const wchar_t* name, DWORD def);
+void run(const wstring& file, const wstring& args = L"", const wchar_t* verb = nullptr);
+void send_keys(std::initializer_list<WORD> keys); // pressed together
+
+void bg(std::function<void()> f);         // on a thread of its own
+void ui(std::function<void()> f);         // back on the UI thread
+extern HWND host;                         // hidden window of the UI thread
+extern bool demo;                         // painting sample pictures, touch nothing
+extern bool try_mode;                     // beside the Windows taskbar, nothing is hidden
+
+enum { WM_UICALL = WM_APP + 1, WM_HOOKKEY, WM_COMMANDLINE, WM_APPBAR };
+
+constexpr uint64_t id(const char* s, uint64_t n = 0) {
+    uint64_t h = 1469598103934665603ull;
+    for (; *s; ++s) h = (h ^ (uint8_t)*s) * 1099511628211ull;
+    return (h ^ (n + 0x9e3779b97f4a7c15ull)) * 1099511628211ull;
+}
+uint64_t idw(const char* s, const wstring& w);
+
+// ---------------------------------------------------------------- drawing
+struct Col { float r, g, b, a; };
+inline Col rgb(unsigned hex, float a = 1) {
+    return {((hex >> 16) & 255) / 255.f, ((hex >> 8) & 255) / 255.f, (hex & 255) / 255.f, a};
+}
+inline Col fade(Col c, float a) { c.a *= a; return c; }
+inline Col mix(Col a, Col b, float t) {
+    return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
+}
+struct Rc {
+    float x = 0, y = 0, w = 0, h = 0;
+    float r() const { return x + w; }
+    float b() const { return y + h; }
+    float cx() const { return x + w / 2; }
+    float cy() const { return y + h / 2; }
+    Rc in(float d) const { return {x + d, y + d, w - 2 * d, h - 2 * d}; }
+    Rc in(float dx, float dy) const { return {x + dx, y + dy, w - 2 * dx, h - 2 * dy}; }
+    bool has(float px, float py) const { return px >= x && py >= y && px < r() && py < b(); }
+};
+struct Theme {
+    bool light = false, neon = false, blur = true;
+    Col accent = rgb(0x7c8cff), on_accent = rgb(0x101014);
+    Col text, dim, line, fill, fill2, tint;
+    float radius = 1; // multiplies every corner
+};
+extern Theme th;
+void theme_update();
+
+enum { LEFT, CENTER, RIGHT };
+enum { TF_WRAP = 1, TF_TOP = 2 };
+enum { CLICK = 1, RCLICK = 2, MCLICK = 4, DOWN = 8, DRAG = 16, UP = 32, WHEEL = 64 };
+
+struct Ev {
+    int kind = 0;
+    float fx = 0, fy = 0; // 0..1 inside the thing
+    float x = 0, y = 0;   // inside the surface
+    int wheel = 0;
+    POINT screen{};
+    RECT rect{};          // the thing, in screen pixels
+};
+using Fn = std::function<void(const Ev&)>;
+struct Hit { uint64_t id; Rc r; Fn fn; int want; wstring tip; };
+
+struct Edit {
+    wstring t;
+    size_t c = 0;
+    std::function<void()> changed, enter;
+    void put(const wstring& s) { t = s; c = s.size(); }
+};
+
+struct Spring { float x = 0, v = 0; };
+
+// A window that paints itself into a small bitmap and hands that to Windows. It is painted
+// only when something changed; while nothing moves the program sleeps.
+struct Surface {
+    HWND h = nullptr;
+    HMONITOR mon = nullptr;
+    int px = 0, py = 0, pw = 0, ph = 0;
+    float s = 1;
+    float alpha = 1, offy = 0;
+    bool dirty = true, moving = false, shown = false, dead = false;
+    bool rtl = false, focusable = false, through = false, panel = false;
+    bool closing = false;
+    Spring open;
+    float mx = -1e6f, my = -1e6f;
+    uint64_t hot = 0, held = 0;
+    vector<Hit> hits;
+    Edit* focus = nullptr;
+
+    virtual ~Surface();
+    virtual void paint() = 0;
+    virtual bool key(WPARAM) { return false; }
+    virtual void wheel(int) {}
+    virtual void left() {}
+    virtual void closed() {}
+    virtual LRESULT message(UINT, WPARAM, LPARAM, bool&) { return 0; }
+
+    void create(bool topmost, const wchar_t* title = L"Barq");
+    void place(int x, int y, int w, int h_); // screen pixels
+    void show(bool animated = false);
+    void hide(bool animated = false);
+    void touch() { dirty = true; }
+    void render();
+    void push();
+    bool step(float dt); // true while it wants more frames
+    void event(int kind, int wheel_ = 0);
+
+    float W() const { return pw / s; }
+    float H() const { return ph / s; }
+    float to(uint64_t key, float target, float speed = 20, float damp = 1); // springs there
+    void set_to(uint64_t key, float value) { springs[key] = {value, 0}; }
+    float glide(uint64_t key, float x) { // a number that got one digit longer is not worth an animation, a new widget is
+        if (auto i = springs.find(key); i != springs.end() && std::abs(i->second.x - x) < 14 && std::abs(i->second.v) < 1) set_to(key, x);
+        return to(key, x, 24);
+    }
+    bool over(uint64_t i) const { return hot == i; }
+    float hov(uint64_t i) { return to(i ^ 0x5bd1e995, hot == i ? 1.f : 0.f, 26); }
+
+    void fill(Rc r, float rad, Col c);
+    void stroke(Rc r, float rad, Col c, float w = 1);
+    void glass(Rc r, float rad, float solid = 0);
+    void shadow(Rc r, float rad, float size, float a);
+    void text(const wstring& t, Rc r, float size, Col c, int align = LEFT, int weight = 400, int flags = 0);
+    float tw(const wstring& t, float size, int weight = 400);
+    void glyph(wchar_t g, Rc r, float size, Col c);
+    void emoji(const wchar_t* e, Rc r, float size);
+    void img(ID2D1Bitmap* b, Rc r, float rad = 0, float a = 1);
+    void ring(float cx, float cy, float rad, float w, float v, Col c, Col back);
+    void line(float x1, float y1, float x2, float y2, Col c, float w = 1);
+    void spark(Rc r, const float* v, int n, Col c);
+    void clip(Rc r);
+    void unclip();
+    void trim_hits(size_t from, Rc area); // what is scrolled away can not be clicked
+
+    void hit(uint64_t i, Rc r, Fn fn, int want = CLICK, const wstring& tip = L"");
+    void toggle(uint64_t i, Rc r, bool on, std::function<void(bool)> fn);
+    void slider(uint64_t i, Rc r, float v, std::function<void(float)> fn, wchar_t icon = 0);
+    void button(uint64_t i, Rc r, wchar_t icon, const wstring& label, std::function<void()> fn, bool primary = false);
+    void iconbtn(uint64_t i, Rc r, wchar_t icon, std::function<void()> fn, const wstring& tip = L"", float size = 14);
+    void segs(uint64_t i, Rc r, const vector<wstring>& labels, int cur, std::function<void(int)> fn);
+    void field(uint64_t i, Rc r, Edit& e, const wstring& hint, wchar_t icon = 0);
+
+private:
+    Rc m(Rc r) const { if (rtl) r.x = W() - r.x - r.w; return r; }
+    std::unordered_map<uint64_t, Spring> springs;
+    HDC mem = nullptr;
+    HBITMAP bmp = nullptr;
+    int bw = 0, bh = 0;
+    ULONGLONG last = 0;
+    float dt = 0;
+    bool wants = false, tracking = false;
+    friend void save_shot(const wstring&, vector<Surface*>, int, int);
+    friend bool frame();
+    static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
+};
+extern vector<Surface*> surfaces;
+void gfx_init();
+bool frame();             // paints what needs it; true while something moves
+void touch_all();
+ComPtr<ID2D1Bitmap> make_bitmap(const void* bgra, int w, int h);
+ComPtr<ID2D1Bitmap> decode_image(const string& bytes, int max_size, Col* mean = nullptr);
+extern ComPtr<IWICImagingFactory> wic;
+void save_shot(const wstring& file, vector<Surface*> list, int w, int h);
+void tip_show(const wstring& t, RECT near_, bool above);
+void tip_hide();
+float dpi_of(HMONITOR m);
+
+// ---------------------------------------------------------------- wallpaper
+struct Wall {
+    HMONITOR mon = nullptr;
+    int w = 0, h = 0;
+    vector<uint32_t> px;       // small and blurred
+    ComPtr<ID2D1Bitmap> bmp;
+};
+Wall* wall_of(HMONITOR m);
+void wall_load();              // reads the pictures and the accent colour again
+extern Col wall_accent;
+
+// ---------------------------------------------------------------- what the system says
+struct Disk { wchar_t letter; double free_, total; };
+struct Stats {
+    float cpu = 0, ram = 0, gpu = -1, gpu_temp = -1, vram = -1;
+    double ram_used = 0, ram_total = 0, down = 0, up = 0;
+    float hist[36]{};
+    vector<Disk> disks;
+};
+struct Day { wstring name; int code; float hi, lo; };
+struct Weather { bool ok = false, day = true; float t = 0, feels = 0; int code = 0; wstring city; vector<Day> days; };
+struct Media {
+    bool any = false, playing = false;
+    wstring title, artist, app;
+    double pos = 0, dur = 0;
+    ULONGLONG at = 0;
+    ComPtr<ID2D1Bitmap> art;
+    Col tint = rgb(0x888888);
+    double now() const { double p = pos + (playing ? (GetTickCount64() - at) / 1000.0 : 0); return dur > 0 && p > dur ? dur : p; }
+};
+struct Sound { float vol = 0; bool mute = false; wstring name, dev; vector<std::pair<wstring, wstring>> outs; };
+struct Radios { int wifi = -1, bt = -1; wstring net; bool wired = false, online = false; };
+struct Timer_ { bool on = false, paused = false, focus = false; double total = 0, left = 0; ULONGLONG at = 0;
+    double now() const { double l = left - (on && !paused ? (GetTickCount64() - at) / 1000.0 : 0); return l < 0 ? 0 : l; } };
+struct Todo { wstring t; bool done; };
+struct Clip { wstring t; bool pinned = false; ULONGLONG at = 0; };
+
+extern Stats stats;
+extern Weather weather;
+extern Media media;
+extern Sound sound;
+extern Radios radios;
+extern Timer_ timer_;
+extern vector<Todo> todos;
+extern vector<Clip> clips;
+extern wstring lang_now; // keyboard language of the window in use
+
+void sys_init();
+void stats_tick(bool gpu);
+void set_volume(float v);
+void set_mute(bool m);
+void set_output(const wstring& dev);
+void brightness_get(std::function<void(float)> done); // -1: no screen answers
+void brightness_set(float v);
+void media_init();
+void media_cmd(int c);                     // -1 back, 0 play or pause, 1 next
+void media_seek(double sec);
+void radios_get();
+void radio_set(bool bluetooth, bool on);
+void weather_load();
+struct City { wstring name; float lat, lon; };
+void city_find(const wstring& q, std::function<void(vector<City>)> done);
+const wchar_t* weather_emoji(int code, bool day);
+wstring weather_text(int code);
+bool dark_mode();
+void set_dark_mode(bool on);
+void power(int what);                      // 0 lock 1 sleep 2 restart 3 off 4 sign out
+wstring time_text(bool seconds = false);
+wstring date_text(const wchar_t* f);
+wstring mmss(double sec);
+void todos_save();
+void clip_changed();
+void clip_use(const wstring& t, bool paste);
+void timer_start(double sec, bool focus);
+bool full_screen(HMONITOR m);
+
+// ---------------------------------------------------------------- programs
+struct Win { HWND h; wstring title, key, path; HMONITOR mon; bool min, flash; };
+struct App { wstring name, target, args, key, low; };
+extern vector<Win> wins;
+extern vector<App> all_apps, pins;
+extern HWND fg;                            // the window in use, never one of ours
+void apps_init();
+bool wins_refresh();                       // true if something changed
+void apps_scan();                          // fills all_apps in the background
+void pins_load();
+void pins_save();
+bool pinned(const wstring& key);
+void pin(const App& a, bool on);
+void launch(const App& a, bool admin = false);
+void activate(HWND h);
+ID2D1Bitmap* icon(const wstring& target);  // null until it is there
+void icons_trim();
+wstring app_name(const Win& w);
+
+// ---------------------------------------------------------------- the taskbar of Windows
+struct TrayIcon { HWND h; UINT uid, msg, ver; GUID guid; bool has_guid, hidden; wstring tip; ComPtr<ID2D1Bitmap> bmp; HICON hi; };
+extern vector<TrayIcon> tray;
+void tray_start();
+void tray_stop();
+void tray_click(const TrayIcon& t, bool right);
+void taskbar_hide(bool hide);
+void taskbar_keep();                       // Explorer likes to bring it back
+void restore_everything(DWORD by = 0);                 // also run by the guard when we are gone
+int guard_main(DWORD pid);
+void icons_desktop(bool show);
+void mark_restore();
+void reserve(HWND h, HMONITOR m, UINT edge, int size, RECT* got);
+void unreserve(HWND h);
+void keys_start();
+void keys_stop();
+
+// ---------------------------------------------------------------- the pieces
+void shell_build();                        // bars, docks, islands for all screens
+void shell_tick();
+void shell_update(bool layout = false);
+void shell_full_screen();
+void island_say(int what);                 // 0 volume 1 track 2 timer 3 language 4 copied
+void panel_open(const wchar_t* which, RECT anchor, HMONITOR m);
+void panel_toggle_key(const wchar_t* which);
+void panels_close();
+void panels_touch();
+bool panel_is(const wchar_t* which);
+void menu_shell(POINT p, const wstring& item, int zone);
+void settings_open(const wchar_t* page = L"");
+void settings_touch();
+void cards_build();
+void cards_tick(bool minute);
+void calm_tick();
+void calm_end();
+extern bool calm_on;
+void glass_apply();                        // glass behind other programs
+void glass_refresh();
+void glass_end();
+void overlay_build();
+void overlay_tick();
+int popup(HWND owner, POINT p, const vector<std::pair<int, wstring>>& items, int checked = -1); // id 0: line
+
+// ---------------------------------------------------------------- tools
+struct Junk { wstring name, sub; vector<wstring> dirs; double bytes = -1; int files = 0; bool on = true; bool bin = false; int days = 0; };
+extern vector<Junk> junk;
+extern bool junk_busy;
+extern double junk_freed;
+void junk_scan();
+void junk_clean();
+double junk_sweep(const wstring& dir, int days, bool remove, int& files); // one folder
+struct Tweak { const char* key; const wchar_t *en, *en2, *arb, *arb2; bool admin; struct Val { const wchar_t *path, *name; int on; } vals[4]; };
+extern const vector<Tweak> tweaks;
+bool tweak_on(const Tweak& t);
+void tweak_set(const Tweak& t, bool on);
+int tweak_main(const wstring& key, bool on);
+struct Startup { wstring name, cmd; HKEY root; bool folder, wow, on; };
+vector<Startup> startup_list();
+bool startup_set(const Startup& s, bool on);
+bool self_start();
+void set_self_start(bool on);
+bool installed_copy();
+int install(bool quiet);
+int uninstall();
+
+// ---------------------------------------------------------------- what can be added and removed
+#ifdef BARQ_PROF // where the time goes: set CL=/DBARQ_PROF before building, then read prof.txt after quitting
+struct Prof {
+    static inline std::map<string, std::pair<int, double>> all;
+    string n;
+    LARGE_INTEGER a;
+    Prof(string n_) : n(n_) { QueryPerformanceCounter(&a); }
+    ~Prof() { LARGE_INTEGER b, f; QueryPerformanceCounter(&b), QueryPerformanceFrequency(&f); auto& p = all[n]; ++p.first, p.second += (b.QuadPart - a.QuadPart) * 1000. / f.QuadPart; }
+};
+#define PROF(n) Prof prof_(n)
+#else
+#define PROF(n) (void)0
+#endif
+struct Kind { const wchar_t *id, *en, *arb; wchar_t icon; };
+extern const vector<Kind> bar_kinds, card_kinds;
+extern const wchar_t *bar_left, *bar_right; // the defaults
+void tray_keep();
+vector<HWND> glass_windows();
+Surface* demo_surface(const wchar_t* which, int x, int y); // for the sample pictures
+Surface* demo_card(const wchar_t* kind, int x, int y, float zoom);
+Surface* demo_calm();
+Surface* demo_settings(const wchar_t* page, int x, int y);

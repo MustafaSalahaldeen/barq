@@ -1,0 +1,601 @@
+// What opens from the bar: Start, quick settings, home, clipboard, background apps.
+// A panel exists only while it is open. Closing it gives all of its memory back.
+#include "core.h"
+#include <lmcons.h>
+#define SECURITY_WIN32
+#include <security.h>
+
+static constexpr float SH = 20; // room for the shadow around a panel
+
+struct Panel : Surface {
+    wstring which;
+    float scroll = 0, max_scroll = 0;
+    int armed = 0; // restart and shut down want a second click
+    Panel() { panel = focusable = true, rtl = ar; }
+    virtual SIZE size() = 0;
+    RECT anchor{};
+    void put() {
+        SIZE z = size();
+        MONITORINFO mi{sizeof mi};
+        GetMonitorInfoW(mon, &mi);
+        if (demo) mi.rcMonitor = {0, 0, 1920, 1080};
+        RECT& r = mi.rcMonitor;
+        bool top = anchor.top + anchor.bottom < r.top + r.bottom;
+        int room = (int)((top ? r.bottom - anchor.bottom : anchor.top - r.top) / s) - 24;
+        int w = (int)((z.cx + 2 * SH) * s), h_ = (int)((std::min((int)z.cy, room) + 2 * SH) * s), e = (int)((SH - 8) * s);
+        int x = std::clamp((int)(anchor.left + anchor.right - w) / 2, (int)r.left - e, std::max((int)r.left - e, (int)r.right - w + e));
+        place(x, top ? anchor.bottom - e : anchor.top - h_ + e, w, h_);
+    }
+    void grow() { // the content got longer or shorter
+        SIZE z = size();
+        if (std::abs((z.cy + 2 * SH) * s - ph) > 2) put();
+    }
+    void wheel(int d) override { scroll = std::clamp(scroll - d * 72.f, 0.f, max_scroll); }
+    void closed() override { dead = true; }
+    void back(Rc r) { shadow(r, 24 * th.radius, SH, .10f), glass(r, 24 * th.radius, .22f), hit(id("panelback"), r, [this](const Ev&) { focus = nullptr; }); }
+    void head(const wstring& t, float x, float y) { text(t, {x, y, 300, 20}, 12.5f, th.dim, LEFT, 600); }
+    void footer_power(float x, float y) { // from the end of the line
+        static const wchar_t ic[] = {0xE7E8, 0xE777, 0xE708, 0xE72E};
+        const wchar_t* n[] = {T(L"Shut down", L"إيقاف التشغيل"), T(L"Restart", L"إعادة تشغيل"), T(L"Sleep", L"سكون"), T(L"Lock", L"قفل")};
+        static const int what[] = {3, 2, 1, 0};
+        for (int i = 0; i < 4; ++i) {
+            Rc b{x - 36 * (i + 1.f), y, 34, 34};
+            if (armed == i + 1) {
+                wstring q = T(L"Sure?", L"أكيد؟");
+                float w = tw(q, 12.5f, 600) + 24;
+                Rc c{x - 36 * 4 - w - 8, y + 2, w, 30};
+                fill(c, 15 * th.radius, rgb(0xff5c5c));
+                text(q, c, 12.5f, rgb(0xffffff), CENTER, 600);
+                hit(id("sure"), c, [i](const Ev&) { panels_close(), power(what[i]); });
+            }
+            iconbtn(id("pow", i), b, ic[i], [this, i] {
+                if (what[i] >= 2 && armed != i + 1) { armed = i + 1; return; }
+                panels_close(), power(what[i]);
+            }, n[i], 15);
+        }
+    }
+};
+static vector<Panel*> open_panels() {
+    vector<Panel*> v;
+    for (auto* s : surfaces) if (s->panel) if (auto* p = dynamic_cast<Panel*>(s)) v.push_back(p);
+    return v;
+}
+
+// ================================================================ Start
+static wstring norm(const wstring& s) { // Arabic letters people mix up count as the same
+    wstring o;
+    for (wchar_t c : lower(s)) {
+        if (c == L'أ' || c == L'إ' || c == L'آ') c = L'ا';
+        if (c == L'ة') c = L'ه';
+        if (c == L'ى') c = L'ي';
+        if (c < 0x64B || c > 0x652) o += c;
+    }
+    return o;
+}
+static int score(const wstring& name, const wstring& q) {
+    wstring n = norm(name);
+    size_t at = n.find(q);
+    if (at == 0) return n.size() == q.size() ? 120 : 100;
+    if (at != wstring::npos) return n[at - 1] == L' ' ? 80 : 40;
+    wstring ini;
+    for (size_t i = 0; i < n.size(); ++i) if (!i || n[i - 1] == L' ') ini += n[i];
+    if (ini.find(q) == 0) return 70;
+    size_t k = 0;
+    for (wchar_t c : n) if (k < q.size() && c == q[k]) ++k;
+    return q.size() > 2 && k == q.size() ? 12 : 0;
+}
+struct Calc { // 2*(3+4)^2, 15% , and so on
+    const wchar_t* p;
+    bool ok = true, op = false;
+    void sp() { while (*p == L' ') ++p; }
+    double atom() {
+        sp();
+        if (*p == L'(') { ++p; double v = sum(); sp(); if (*p == L')') ++p; else ok = false; return v; }
+        if (*p == L'-') { ++p; return -atom(); }
+        wchar_t* e;
+        double v = wcstod(p, &e);
+        if (e == p || iswalpha(*p)) { ok = false; return 0; }
+        p = e, sp();
+        if (*p == L'%') ++p, v /= 100, op = true;
+        return v;
+    }
+    double pow_() { double v = atom(); sp(); if (*p == L'^') ++p, op = true, v = pow(v, pow_()); return v; }
+    double mul() { double v = pow_(); for (;;) { sp(); if (*p == L'*' || *p == L'×' || *p == L'x') ++p, op = true, v *= pow_(); else if (*p == L'/' || *p == L'÷') ++p, op = true, v /= pow_(); else return v; } }
+    double sum() { double v = mul(); for (;;) { sp(); if (*p == L'+') ++p, op = true, v += mul(); else if (*p == L'-') ++p, op = true, v -= mul(); else return v; } }
+    static bool eval(const wstring& s, double& v) { Calc c{s.c_str()}; v = c.sum(); c.sp(); return c.ok && c.op && !*c.p && std::isfinite(v); }
+};
+struct Page { const wchar_t *uri, *en, *arb; };
+static const Page pages[] = {
+    {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
+    {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
+    {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
+    {L"ms-settings:personalization-background", L"Change wallpaper", L"تغيير الخلفية"}, {L"ms-settings:colors", L"Colours", L"الألوان"},
+    {L"ms-settings:appsfeatures", L"Installed apps, uninstall", L"التطبيقات المثبتة وإزالة البرامج"}, {L"ms-settings:startupapps", L"Startup apps", L"برامج بدء التشغيل"},
+    {L"ms-settings:defaultapps", L"Default apps", L"التطبيقات الافتراضية"}, {L"ms-settings:storagesense", L"Storage", L"التخزين"},
+    {L"ms-settings:windowsupdate", L"Windows Update", L"تحديث ويندوز"}, {L"ms-settings:regionlanguage", L"Language and keyboard", L"اللغة والكيبورد"},
+    {L"ms-settings:dateandtime", L"Date and time", L"التاريخ والوقت"}, {L"ms-settings:mousetouchpad", L"Mouse", L"الماوس"},
+    {L"ms-settings:notifications", L"Notification settings", L"إعدادات الإشعارات"}, {L"ms-settings:powersleep", L"Power and sleep", L"الطاقة والسكون"},
+    {L"ms-settings:about", L"About this PC", L"حول هذا الجهاز"}, {L"ms-settings:printers", L"Printers", L"الطابعات"},
+    {L"ms-settings:privacy", L"Privacy", L"الخصوصية"}, {L"control", L"Control Panel", L"لوحة التحكم"},
+};
+static std::unordered_map<wstring, int> used;
+static void used_load() {
+    if (!used.empty() || demo) return;
+    for (auto& l : split(wide(read_file(data_dir() + L"\\used.txt")), L'\n')) {
+        size_t a = l.find(L' ');
+        if (a != wstring::npos) used[trim(l.substr(a + 1))] = _wtoi(l.c_str());
+    }
+}
+static void used_add(const wstring& k) {
+    ++used[k];
+    string o;
+    for (auto& [a, n] : used) o += std::to_string(n) + " " + utf8(a) + "\n";
+    write_file(data_dir() + L"\\used.txt", o);
+}
+
+struct Start : Panel {
+    Edit q;
+    struct Res { App a; wstring sub; wchar_t icon = 0; int sc = 0; };
+    vector<Res> res;
+    int sel = 0;
+    Start() {
+        which = L"start", focus = &q;
+        q.changed = [this] { find(); };
+        q.enter = [this] { if (!res.empty()) go(res[sel].a); };
+        used_load();
+        if (all_apps.empty()) apps_scan();
+    }
+    ~Start() { ui([] { icons_trim(); }); }
+    SIZE size() override { return {640, 600}; }
+    void go(const App& a, bool admin = false) {
+        if (a.target.rfind(L"copy:", 0) == 0) clip_use(a.target.substr(5), false);
+        else if (a.target == L"control") run(L"control.exe");
+        else launch(a, admin), used_add(a.key);
+        panels_close();
+    }
+    void find() {
+        res.clear(), sel = 0, scroll = 0;
+        wstring s_ = norm(trim(q.t));
+        if (s_.empty()) return;
+        double v;
+        if (Calc::eval(q.t, v)) {
+            wstring n = fmt(L"%.10g", v);
+            res.push_back({{n, L"copy:" + n, L"", L"", L""}, T(L"Press Enter to copy", L"اكبس Enter للنسخ"), 0xE8EF, 1000});
+        }
+        for (auto& a : all_apps)
+            if (int k = score(a.name, s_)) res.push_back({a, T(L"App", L"برنامج"), 0, k + std::min(25, used.count(a.key) ? used[a.key] * 3 : 0)});
+        for (auto& p : pages)
+            if (int k = std::max(score(p.en, s_), score(p.arb, s_)); k > 12) res.push_back({{T(p.en, p.arb), p.uri, L"", p.uri, L""}, T(L"Windows settings", L"إعدادات ويندوز"), 0xE713, k - 15});
+        std::stable_sort(res.begin(), res.end(), [](auto& a, auto& b) { return a.sc > b.sc; });
+        if (res.size() > 8) res.resize(8);
+        res.push_back({{q.t, L"search-ms:query=" + url_encode(q.t), L"", L"files", L""}, T(L"Search in files", L"ابحث بالملفات"), 0xE8B7});
+        res.push_back({{q.t, cfg.s("start.web", L"https://www.google.com/search?q=") + url_encode(q.t), L"", L"web", L""}, T(L"Search the web", L"ابحث بالإنترنت"), 0xE774});
+    }
+    bool key(WPARAM w) override {
+        if (w == VK_DOWN) sel = std::min(sel + 1, (int)res.size() - 1);
+        else if (w == VK_UP) sel = std::max(sel - 1, 0);
+        else return false;
+        sel = std::max(sel, 0);
+        return true;
+    }
+    void tile(const App& a, Rc c, uint64_t k) {
+        float o = hov(k), z = 40 + 3 * o;
+        fill(c.in(3), 13 * th.radius, fade(th.fill2, o));
+        Rc i{c.cx() - z / 2, c.y + 32 - z / 2, z, z};
+        if (auto* b = icon(a.target)) img(b, i);
+        else fill(i, 11, th.fill), text(a.name.substr(0, 1), i, 17, th.dim, CENTER, 600);
+        text(a.name, {c.x + 6, c.y + 57, c.w - 12, 20}, 11.5f, mix(th.dim, th.text, .5f + o / 2), CENTER);
+        hit(k, c, [this, a](const Ev& e) {
+            if (e.kind == CLICK) return go(a);
+            App p = a;
+            if (a.args.size() > 2 && a.args[1] == L':') p.target = a.args, p.args.clear();
+            bool on = pinned(p.key);
+            int r = popup(h, e.screen, {{1, T(L"Open", L"فتح")}, {2, T(L"Run as administrator", L"تشغيل كمسؤول")}, {0, L""}, {3, on ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")}, {4, T(L"Uninstall...", L"إزالة البرنامج...")}});
+            if (r == 1) go(a);
+            if (r == 2) go(a, true);
+            if (r == 3) pin(p, !on), shell_update(true);
+            if (r == 4) run(L"ms-settings:appsfeatures"), panels_close();
+        }, CLICK | RCLICK, a.name.size() > 14 ? a.name : L"");
+    }
+    void paint() override {
+        Rc r = Rc{0, 0, W(), H()}.in(SH);
+        back(r);
+        field(id("q"), {r.x + 18, r.y + 18, r.w - 36, 46}, q, T(L"Search apps, settings and the web, or do sums", L"دوّر على برنامج أو إعداد، أو احسب"), 0xE721);
+        Rc b{r.x + 14, r.y + 74, r.w - 28, r.h - 74 - 56};
+        clip(b);
+        float y = b.y - to(id("scroll"), scroll, 24);
+        const int N = 7;
+        size_t from = hits.size();
+        float cw = b.w / N;
+        if (!trim(q.t).empty()) {
+            max_scroll = 0;
+            for (int i = 0; i < (int)res.size(); ++i) {
+                auto& x = res[i];
+                Rc c{b.x, y, b.w, 46};
+                uint64_t k = id("res", i);
+                float o = to(id("sel", i), sel == i ? 1.f : 0.f, 30);
+                fill(c.in(2), 12 * th.radius, fade(th.fill2, std::max(o, hov(k) * .6f)));
+                if (o > .02f) fill({c.x + 4, c.cy() - 9 * o, 3, 18 * o}, 2, th.accent);
+                Rc ic{c.x + 16, c.y + 8, 30, 30};
+                if (x.icon) glyph(x.icon, ic, 17, x.sc == 1000 ? th.accent : th.dim);
+                else if (auto* bm = icon(x.a.target)) img(bm, ic);
+                float sw = tw(x.sub, 12);
+                text(x.a.name, {c.x + 60, c.y, c.w - sw - 90, c.h - 1}, x.sc == 1000 ? 18.f : 14.f, th.text, LEFT, i == sel ? 600 : 400);
+                text(x.sub, {c.r() - sw - 16, c.y, sw + 2, c.h}, 12, th.dim, RIGHT);
+                hit(k, c, [this, a = x.a](const Ev&) { go(a); });
+                y += 46;
+            }
+        } else {
+            float y0 = y;
+            if (!pins.empty()) {
+                head(T(L"Pinned", L"المثبتة"), b.x + 8, y), y += 26;
+                int n = 0;
+                for (auto& p : pins) {
+                    if (n >= 2 * N) break;
+                    float yy = y + (n / N) * 82.f;
+                    if (yy < b.b() && yy > b.y - 82) tile(p, {b.x + (n % N) * cw, yy, cw, 82}, id("pin", n));
+                    ++n;
+                }
+                y += ((n + N - 1) / N) * 82.f + 10;
+            }
+            head(all_apps.empty() ? T(L"Looking for your apps...", L"بدوّر على برامجك...") : T(L"All apps", L"كل البرامج"), b.x + 8, y), y += 26;
+            for (int n = 0; n < (int)all_apps.size(); ++n) {
+                float yy = y + (n / N) * 82.f;
+                if (yy < b.b() && yy > b.y - 82) tile(all_apps[n], {b.x + (n % N) * cw, yy, cw, 82}, id("all", n));
+            }
+            y += ((int)all_apps.size() + N - 1) / N * 82.f;
+            max_scroll = std::max(0.f, y - y0 - b.h);
+        }
+        unclip(), trim_hits(from, b);
+        float fy = r.b() - 48;
+        line(r.x + 18, fy - 4, r.r() - 18, fy - 4, th.line);
+        static wstring me;
+        if (me.empty()) {
+            wchar_t n[256]{};
+            ULONG z = 256;
+            if (!GetUserNameExW(NameDisplay, n, &z) || !n[0]) z = 256, GetUserNameW(n, &z);
+            me = demo ? T(L"Layla", L"ليلى") : n;
+        }
+        fill({r.x + 20, fy + 5, 30, 30}, 15, th.accent), text(me.substr(0, 1), {r.x + 20, fy + 4, 30, 30}, 14, th.on_accent, CENTER, 700);
+        text(me, {r.x + 60, fy, 200, 40}, 13.5f, th.text, LEFT, 600);
+        footer_power(r.r() - 14, fy + 3);
+        iconbtn(id("set"), {r.r() - 14 - 36 * 5, fy + 3, 34, 34}, 0xE713, [] { settings_open(), panels_close(); }, T(L"Barq settings", L"إعدادات برق"), 15);
+    }
+};
+
+// ================================================================ quick settings
+static float bright = -2;
+static bool awake = false;
+struct Quick : Panel {
+    bool outs = false;
+    Quick() {
+        which = L"quick";
+        if (!demo) radios_get();
+        if (!demo) brightness_get([](float v) { bright = v, panels_touch(); });
+    }
+    SIZE size() override { return {372, 342 + (LONG)(bright >= 0 ? 50 : 0) + (LONG)(outs ? sound.outs.size() * 36 + 8 : 0)}; }
+    void big(uint64_t k, Rc c, wchar_t ic, const wstring& t, const wstring& sub, bool on, Fn fn) {
+        float o = hov(k), v = to(k ^ 5, on ? 1.f : 0.f, 24);
+        fill(c, 16 * th.radius, mix(th.fill, th.fill2, o));
+        Rc d{c.x + 11, c.cy() - 17, 34, 34};
+        fill(d, 17 * th.radius, mix(th.fill2, th.accent, v)), glyph(ic, d, 15, mix(th.text, th.on_accent, v));
+        text(t, {c.x + 55, c.cy() - 18, c.w - 60, 19}, 13, th.text, LEFT, 600);
+        text(sub, {c.x + 55, c.cy(), c.w - 60, 17}, 11.5f, th.dim);
+        hit(k, c, fn, CLICK | RCLICK);
+    }
+    void paint() override {
+        grow();
+        Rc r = Rc{0, 0, W(), H()}.in(SH);
+        back(r);
+        float x = r.x + 16, y = r.y + 16, w = r.w - 32, hw = (w - 10) / 2;
+        bool wifi = radios.wifi >= 0;
+        big(id("net"), {x, y, hw, 58}, radios.wired || !wifi ? 0xE839 : 0xE701, radios.wired || !wifi ? T(L"Network", L"الشبكة") : L"Wi-Fi",
+            radios.online ? radios.net : T(L"Not connected", L"غير متصل"), radios.online || radios.wifi == 1, [wifi](const Ev& e) {
+                if (e.kind == CLICK && wifi && !radios.wired) radio_set(false, radios.wifi != 1);
+                else run(L"ms-settings:network"), panels_close();
+            });
+        big(id("bt"), {x + hw + 10, y, hw, 58}, 0xE702, T(L"Bluetooth", L"بلوتوث"), radios.bt < 0 ? T(L"Not on this PC", L"غير موجود") : radios.bt ? T(L"On", L"شغّال") : T(L"Off", L"مطفي"), radios.bt == 1, [](const Ev& e) {
+            if (e.kind == CLICK && radios.bt >= 0) radio_set(true, radios.bt != 1);
+            else run(L"ms-settings:bluetooth"), panels_close();
+        });
+        y += 70;
+        slider(id("vol"), {x, y, w - 46, 40}, sound.mute ? 0 : sound.vol, [](float v) { set_volume(v), shell_update(); }, sound.mute ? 0xE74F : 0xE995);
+        text(fmt(L"%.0f", sound.vol * 100), {x + w - 100, y, 44, 40}, 12.5f, th.dim, RIGHT, 600);
+        iconbtn(id("outs"), {x + w - 38, y + 2, 36, 36}, outs ? 0xE70E : 0xE70D, [this] { outs = !outs; }, sound.name, 13);
+        y += 48;
+        if (outs) {
+            for (size_t i = 0; i < sound.outs.size(); ++i) {
+                auto& o = sound.outs[i];
+                Rc c{x, y, w, 34};
+                uint64_t k = id("out", i);
+                bool on = o.first == sound.dev;
+                fill(c, 10 * th.radius, fade(th.fill2, on ? .8f : hov(k)));
+                glyph(on ? 0xE73E : 0xE7F5, {c.x + 8, c.y, 20, c.h}, 13, on ? th.accent : th.dim);
+                text(o.second, {c.x + 38, c.y, c.w - 46, c.h}, 12.5f, th.text);
+                hit(k, c, [d = o.first](const Ev&) { set_output(d); });
+                y += 36;
+            }
+            y += 8;
+        }
+        if (bright >= 0) {
+            slider(id("bri"), {x, y, w, 40}, bright, [](float v) { bright = v, brightness_set(v); }, 0xE706);
+            text(fmt(L"%.0f", bright * 100), {x + w - 56, y, 44, 40}, 12.5f, th.dim, RIGHT, 600);
+            y += 50;
+        }
+        y += 2;
+        struct T_ { wchar_t ic; const wchar_t* n; bool on; std::function<void()> f; };
+        T_ t[] = {
+            {0xE708, T(L"Dark mode", L"الوضع الداكن"), dark_mode(), [] { set_dark_mode(!dark_mode()); }},
+            {0xF08C, T(L"Night light", L"إضاءة ليلية"), false, [] { run(L"ms-settings:nightlight"), panels_close(); }},
+            {0xE7C8, T(L"Focus 25", L"تركيز 25"), timer_.on && timer_.focus, [] { timer_.on && timer_.focus ? timer_start(0, false) : timer_start(25 * 60, true); }},
+            {0xE7BA, T(L"Stay awake", L"ما ينام"), awake, [] { awake = !awake; SetThreadExecutionState(ES_CONTINUOUS | (awake ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0)); }},
+            {0xE722, T(L"Screenshot", L"لقطة شاشة"), false, [] { panels_close(), SetTimer(host, 81, 260, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), run(L"ms-screenclip:"); }); }},
+            {0xE7FC, T(L"Game monitor", L"مراقب الألعاب"), cfg.b("overlay.on", false), [] { cfg.set("overlay.on", !cfg.b("overlay.on", false)); }},
+            {0xEC15, T(L"Cast", L"بث الشاشة"), false, [] { panels_close(), send_keys({VK_LWIN, 'K'}); }},
+            {0xE7F8, T(L"Calm now", L"هدوء الآن"), false, [] { panels_close(), cfg.v["calm.now"] = L"1"; }},
+        };
+        float tw_ = (w - 24) / 4;
+        for (int i = 0; i < 8; ++i) {
+            Rc c{x + (i % 4) * (tw_ + 8), y + (i / 4) * 74.f, tw_, 66};
+            uint64_t k = id("tile", i);
+            float v = to(k ^ 5, t[i].on ? 1.f : 0.f, 24);
+            fill(c, 14 * th.radius, mix(mix(th.fill, th.fill2, hov(k)), th.accent, v));
+            Col q = mix(th.text, th.on_accent, v);
+            glyph(t[i].ic, {c.x, c.y + 8, c.w, 26}, 17, q);
+            text(t[i].n, {c.x + 2, c.y + 39, c.w - 4, 18}, 11, q, CENTER);
+            hit(k, c, [f = t[i].f](const Ev&) { f(); });
+        }
+        y += 152;
+        footer_power(x + w + 2, y);
+        iconbtn(id("set"), {x - 2, y, 34, 34}, 0xE713, [] { settings_open(), panels_close(); }, T(L"Barq settings", L"إعدادات برق"), 15);
+        iconbtn(id("wset"), {x + 34, y, 34, 34}, 0xE770, [] { run(L"ms-settings:"), panels_close(); }, T(L"Windows settings", L"إعدادات ويندوز"), 15);
+    }
+};
+
+// ================================================================ home
+struct Home : Panel {
+    Edit todo;
+    int month = 0;
+    Home() {
+        which = L"home";
+        todo.enter = [this] {
+            wstring t = trim(todo.t);
+            if (t.empty()) return;
+            todos.insert(todos.begin(), {t, false}), todo.put(L""), todos_save(), cards_tick(true);
+        };
+    }
+    int rows() const { return std::min(5, (int)todos.size()); }
+    SIZE size() override { return {420, 92 + (media.any ? 122 : 0) + 64 + 92 + rows() * 34 + 268}; }
+    void paint() override {
+        grow();
+        Rc r = Rc{0, 0, W(), H()}.in(SH);
+        back(r);
+        float x = r.x + 18, w = r.w - 36, y = r.y + 16;
+        SYSTEMTIME st;
+        GetLocalTime(&st);
+        if (demo) st = {2027, 1, 4, 14, 9, 41};
+        text(st.wHour < 5 ? T(L"Good night", L"تصبح على خير") : st.wHour < 12 ? T(L"Good morning", L"صباح الخير") : T(L"Good evening", L"مساء الخير"), {x, y, 220, 30}, 21, th.text, LEFT, 650);
+        text(date_text(ar ? L"dddd، d MMMM yyyy" : L"dddd, d MMMM yyyy"), {x, y + 30, 240, 20}, 13, th.dim);
+        text(time_text(), {x + w - 160, y - 2, 160, 40}, 32, th.text, RIGHT, 650);
+        if (weather.ok) {
+            wstring t = fmt(L"%.0f°  ", weather.t) + weather_text(weather.code);
+            text(t, {x + w - 160, y + 34, 160, 20}, 12.5f, th.dim, RIGHT);
+        }
+        y += 68;
+        if (media.any) {
+            Rc c{x, y, w, 110};
+            fill(c, 18 * th.radius, mix(th.fill, fade(media.tint, .28f), .6f));
+            Rc a{c.x + 12, c.y + 12, 86, 86};
+            if (media.art) img(media.art.Get(), a, 14 * th.radius);
+            else fill(a, 14 * th.radius, th.fill2), glyph(0xE8D6, a, 28, th.dim);
+            float tx = a.r() + 14, tw_ = c.r() - tx - 14;
+            text(media.title, {tx, c.y + 12, tw_, 21}, 14.5f, th.text, LEFT, 650);
+            text(media.artist, {tx, c.y + 32, tw_, 18}, 12.5f, th.dim);
+            float f = media.dur > 0 ? (float)(media.now() / media.dur) : 0;
+            Rc b{tx, c.y + 58, tw_, 5};
+            fill(b, 3, th.fill2), fill({b.x, b.y, std::max(5.f, b.w * f), b.h}, 3, th.accent);
+            hit(id("seek"), b.in(0, -6), [](const Ev& e) { if (media.dur > 0) media_seek(e.fx * media.dur); });
+            text(mmss(media.now()), {tx, c.y + 72, 50, 26}, 11.5f, th.dim), text(mmss(media.dur), {c.r() - 64, c.y + 72, 50, 26}, 11.5f, th.dim, RIGHT);
+            const wchar_t ic[] = {0xE892, (wchar_t)(media.playing ? 0xE769 : 0xE768), 0xE893};
+            for (int n = 0; n < 3; ++n) {
+                float z = n == 1 ? 34.f : 28.f;
+                Rc q{tx + tw_ / 2 + (n - 1) * 42.f * (rtl ? -1 : 1) - z / 2, c.y + 84 - z / 2, z, z};
+                uint64_t k = id("mc", n);
+                fill(q, z / 2, n == 1 ? mix(th.text, th.accent, hov(k)) : fade(th.fill2, hov(k)));
+                glyph(ic[n], q, n == 1 ? 14.f : 13.f, n == 1 ? (th.light ? rgb(0xffffff) : rgb(0x101014)) : th.text);
+                hit(k, q, [n](const Ev&) { media_cmd(n - 1); });
+            }
+            y += 122;
+        }
+        // timer
+        Rc c{x, y, w, 52};
+        fill(c, 16 * th.radius, th.fill);
+        if (timer_.on) {
+            ring(c.x + 27, c.cy(), 13, 3.4f, (float)(timer_.now() / timer_.total), th.accent, th.fill2);
+            text(mmss(timer_.now()), {c.x + 54, c.y, 100, c.h}, 20, th.text, LEFT, 650);
+            text(timer_.focus ? T(L"Focus", L"تركيز") : T(L"Timer", L"مؤقت"), {c.x + 140, c.y, 80, c.h}, 13, th.dim);
+            iconbtn(id("tadd"), {c.r() - 118, c.y + 10, 32, 32}, 0xE710, [] { timer_.left += 60, timer_.total = std::max(timer_.total, timer_.now()); }, T(L"One minute more", L"زيد دقيقة"));
+            iconbtn(id("tpause"), {c.r() - 82, c.y + 10, 32, 32}, timer_.paused ? 0xE768 : 0xE769, [] {
+                double n = timer_.now();
+                timer_.left = n, timer_.at = GetTickCount64(), timer_.paused = !timer_.paused, shell_update();
+            });
+            iconbtn(id("tstop"), {c.r() - 46, c.y + 10, 32, 32}, 0xE711, [] { timer_start(0, false); });
+        } else {
+            glyph(0xE916, {c.x + 14, c.y, 20, c.h}, 16, th.dim);
+            text(T(L"Timer", L"مؤقت"), {c.x + 44, c.y, 80, c.h}, 13.5f, th.text, LEFT, 600);
+            struct { const wchar_t* n; int m; } t[] = {{L"5", 5}, {L"15", 15}, {L"45", 45}};
+            float bx = c.r() - 10 - 104;
+            button(id("tf"), {bx, c.y + 9, 104, 34}, 0xE7C8, T(L"Focus 25", L"تركيز 25"), [] { timer_start(25 * 60, true); }, true);
+            for (int i = 2; i >= 0; --i) bx -= 48, button(id("tm", i), {bx, c.y + 9, 42, 34}, 0, t[i].n, [m = t[i].m] { timer_start(m * 60, false); });
+        }
+        y += 64;
+        // to-dos
+        head(T(L"To do", L"المهام"), x + 2, y), y += 24;
+        field(id("todo"), {x, y, w, 40}, todo, T(L"Add something and press Enter", L"أضف مهمة واكبس Enter"), 0xE710), y += 46;
+        for (int i = 0; i < rows(); ++i) {
+            auto& t = todos[i];
+            Rc q{x, y, w, 32};
+            uint64_t k = id("td", i), kx = id("tdx", i);
+            float o = std::max(hov(k), hov(kx)), v = to(k ^ 3, t.done ? 1.f : 0.f, 24);
+            fill(q, 9 * th.radius, fade(th.fill, o));
+            Rc b{q.x + 8, q.cy() - 9, 18, 18};
+            fill(b, 6, mix(th.fill2, th.accent, v));
+            if (v > .3f) glyph(0xE73E, b, 10, fade(th.on_accent, v));
+            text(t.t, {q.x + 36, q.y, q.w - 70, q.h - 1}, 13.5f, t.done ? th.dim : th.text);
+            hit(k, q, [i](const Ev&) { if (i < (int)todos.size()) todos[i].done = !todos[i].done, todos_save(), cards_tick(true); });
+            if (o > .1f) iconbtn(kx, {q.r() - 30, q.y + 3, 26, 26}, 0xE711, [i] { if (i < (int)todos.size()) todos.erase(todos.begin() + i), todos_save(), cards_tick(true); }, L"", 10);
+            y += 34;
+        }
+        y += 14;
+        // calendar
+        SYSTEMTIME m = st;
+        m.wDay = 1;
+        int mm = m.wMonth - 1 + month + m.wYear * 12;
+        m.wYear = (WORD)(mm / 12), m.wMonth = (WORD)(mm % 12 + 1);
+        FILETIME ft;
+        SystemTimeToFileTime(&m, &ft), FileTimeToSystemTime(&ft, &m); // fills in the weekday
+        wchar_t b[64];
+        GetDateFormatEx(ar ? L"ar-JO" : L"en-GB", 0, &m, L"MMMM yyyy", b, 64, nullptr);
+        text(b, {x + 2, y, 200, 26}, 14, th.text, LEFT, 650);
+        iconbtn(id("mn"), {x + w - 30, y, 28, 26}, rtl ? 0xE76B : 0xE76C, [this] { ++month; }, L"", 11);
+        iconbtn(id("mp"), {x + w - 60, y, 28, 26}, rtl ? 0xE76C : 0xE76B, [this] { --month; }, L"", 11);
+        y += 32;
+        int first = cfg.b("general.sunday", true) ? 0 : 1; // the week begins on Sunday or Monday
+        const wchar_t *de[] = {L"Su", L"Mo", L"Tu", L"We", L"Th", L"Fr", L"Sa"}, *da[] = {L"أحد", L"اثنين", L"ثلاثاء", L"أربعاء", L"خميس", L"جمعة", L"سبت"};
+        float cw = w / 7;
+        for (int i = 0; i < 7; ++i) text(T(de[(i + first) % 7], da[(i + first) % 7]), {x + i * cw, y, cw, 20}, 11, th.dim, CENTER);
+        y += 22;
+        int skip = (m.wDayOfWeek - first + 7) % 7;
+        static const int len[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+        int n = len[m.wMonth - 1] + (m.wMonth == 2 && ((m.wYear % 4 == 0 && m.wYear % 100) || m.wYear % 400 == 0));
+        for (int d = 1; d <= n; ++d) {
+            int at = d - 1 + skip;
+            Rc q{x + (at % 7) * cw, y + (at / 7) * 30.f, cw, 30};
+            bool now = !month && d == st.wDay;
+            if (now) fill({q.cx() - 14, q.cy() - 14, 28, 28}, 14 * th.radius, th.accent);
+            text(std::to_wstring(d), q, 13, now ? th.on_accent : th.text, CENTER, now ? 700 : 400);
+        }
+    }
+};
+
+// ================================================================ clipboard
+struct ClipPanel : Panel {
+    ClipPanel() { which = L"clip"; }
+    SIZE size() override { return {400, std::min(560, 76 + std::max(2, (int)clips.size()) * 58)}; }
+    void paint() override {
+        grow();
+        Rc r = Rc{0, 0, W(), H()}.in(SH);
+        back(r);
+        text(T(L"Clipboard", L"الحافظة"), {r.x + 20, r.y + 14, 200, 32}, 17, th.text, LEFT, 650);
+        if (!clips.empty()) iconbtn(id("clr"), {r.r() - 48, r.y + 14, 32, 32}, 0xE74D, [] { std::erase_if(clips, [](auto& c) { return !c.pinned; }); }, T(L"Clear all but the pinned", L"امسح الكل ما عدا المثبت"));
+        Rc b{r.x + 12, r.y + 56, r.w - 24, r.h - 68};
+        if (clips.empty()) {
+            glyph(0xE77F, {b.x, b.y, b.w, 50}, 24, th.dim);
+            text(T(L"What you copy shows up here. It stays in memory and is gone when Barq closes.", L"أي إشي بتنسخه بيطلع هون. بضل بالذاكرة بس، وبيختفي لما يسكّر برق."), {b.x + 30, b.y + 48, b.w - 60, 50}, 12.5f, th.dim, CENTER, 400, TF_WRAP | TF_TOP);
+            return;
+        }
+        max_scroll = std::max(0.f, clips.size() * 58.f - b.h);
+        clip(b);
+        size_t from = hits.size();
+        float y = b.y - to(id("scroll"), std::min(scroll, max_scroll), 24);
+        for (size_t i = 0; i < clips.size(); ++i, y += 58) {
+            if (y > b.b() || y < b.y - 58) continue;
+            auto& c = clips[i];
+            Rc q{b.x, y, b.w, 54};
+            uint64_t k = id("clip", i), kp = id("cp", i), kd = id("cd", i);
+            float o = std::max({hov(k), hov(kp), hov(kd)});
+            fill(q, 13 * th.radius, mix(th.fill, th.fill2, o));
+            wstring t = c.t.substr(0, 300);
+            for (auto& ch : t) if (ch < 32) ch = L' ';
+            t = trim(t);
+            bool link = t.rfind(L"http", 0) == 0 && t.find(L' ') == wstring::npos;
+            glyph(link ? 0xE71B : 0xE8E9, {q.x + 10, q.y, 24, q.h}, 14, c.pinned ? th.accent : th.dim);
+            text(t, {q.x + 42, q.y + 8, q.w - 54 - 66 * o, q.h - 16}, 13, th.text, LEFT, 400, TF_WRAP);
+            hit(k, q, [t2 = c.t](const Ev&) { panels_close(), clip_use(t2, cfg.b("clip.paste", true)); });
+            if (o > .05f || c.pinned) {
+                iconbtn(kp, {q.r() - 66, q.y + 12, 30, 30}, c.pinned ? 0xE77A : 0xE718, [i] { if (i < clips.size()) clips[i].pinned = !clips[i].pinned; }, L"", 12);
+                iconbtn(kd, {q.r() - 36, q.y + 12, 30, 30}, 0xE711, [i] { if (i < clips.size()) clips.erase(clips.begin() + i); }, L"", 11);
+            }
+        }
+        unclip(), trim_hits(from, b);
+    }
+};
+
+// ================================================================ background apps
+struct TrayPanel : Panel {
+    TrayPanel() { which = L"tray", rtl = false; }
+    int count() { return (int)std::count_if(tray.begin(), tray.end(), [](auto& t) { return !t.hidden && t.bmp; }); }
+    SIZE size() override { int n = std::max(1, count()); return {std::max(160, std::min(6, n) * 44 + 24), (n + 5) / 6 * 44 + 24}; }
+    void paint() override {
+        grow();
+        Rc r = Rc{0, 0, W(), H()}.in(SH);
+        back(r);
+        if (!count()) {
+            text(try_mode ? T(L"In your taskbar", L"بشريط الويندوز") : T(L"Nothing here", L"ما في إشي"), r, 13, th.dim, CENTER);
+            return;
+        }
+        int n = 0;
+        for (auto& t : tray) {
+            if (t.hidden || !t.bmp) continue;
+            Rc c{r.x + 12 + (n % 6) * 44.f, r.y + 12 + (n / 6) * 44.f, 44, 44};
+            uint64_t k = id("tray", (uint64_t)t.h ^ t.uid);
+            fill(c.in(2), 11 * th.radius, fade(th.fill2, hov(k)));
+            img(t.bmp.Get(), {c.cx() - 10, c.cy() - 10, 20, 20});
+            hit(k, c, [t](const Ev& e) { tray_click(t, e.kind == RCLICK); }, CLICK | RCLICK, t.tip);
+            ++n;
+        }
+    }
+};
+
+// ================================================================
+static Panel* make(const wstring& w) {
+    if (w == L"start") return new Start;
+    if (w == L"quick") return new Quick;
+    if (w == L"home") return new Home;
+    if (w == L"clip") return new ClipPanel;
+    return new TrayPanel;
+}
+void panel_open(const wchar_t* which, RECT anchor, HMONITOR m) {
+    bool same = panel_is(which);
+    panels_close();
+    if (same) return;
+    tip_hide();
+    Panel* p = make(which);
+    p->mon = m, p->s = demo ? 1 : dpi_of(m), p->anchor = anchor;
+    p->create(true);
+    p->put();
+    if (demo) return;
+    p->show(true);
+    activate(p->h);
+}
+void panel_toggle_key(const wchar_t* which) {
+    POINT p;
+    GetCursorPos(&p);
+    HMONITOR m = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(m, &mi);
+    RECT& r = mi.rcMonitor;
+    float s = dpi_of(m);
+    bool low = !wcscmp(which, L"start") && cfg.b("dock.on", true);
+    int y = low ? r.bottom - (int)((cfg.f("dock.size", 44) + 30) * s) : r.top + (int)((cfg.f("bar.h", 34) + 6) * s);
+    panel_open(which, {(r.left + r.right) / 2 - 10, low ? y : r.top, (r.left + r.right) / 2 + 10, low ? r.bottom : y}, m);
+}
+void panels_close() { for (auto* p : open_panels()) p->hide(true); }
+void panels_touch() {
+    for (auto* p : open_panels()) p->touch();
+    settings_touch();
+}
+bool panel_is(const wchar_t* which) {
+    for (auto* p : open_panels()) if (p->which == which && p->shown && !p->closing) return true;
+    return false;
+}
+bool selftest_panels() {
+    double v = 0;
+    bool ok = Calc::eval(L"2*(3+4)^2", v) && v == 98;
+    ok &= Calc::eval(L"200*15%", v) && std::abs(v - 30) < 1e-9;
+    ok &= Calc::eval(L"-2+5", v) && v == 3;
+    ok &= !Calc::eval(L"7zip", v) && !Calc::eval(L"2024", v) && !Calc::eval(L"1/0", v) && !Calc::eval(L"(1+2", v);
+    ok &= score(L"Visual Studio Code", L"vsc") == 70 && score(L"Notepad", L"note") == 100 && score(L"Paint", L"zz") == 0;
+    ok &= score(L"إعدادات الصوت", norm(L"اعدادات")) == 100;
+    return ok;
+}

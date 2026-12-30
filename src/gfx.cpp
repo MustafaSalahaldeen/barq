@@ -1,0 +1,677 @@
+// Painting. Direct2D in software into small bitmaps: no graphics driver is loaded into the
+// process, which alone saves some 50 MB, and nothing is painted while nothing changes.
+#include "core.h"
+
+static ComPtr<ID2D1Factory> d2;
+static ComPtr<IDWriteFactory> dw;
+static ComPtr<ID2D1DCRenderTarget> rt;
+static ComPtr<ID2D1SolidColorBrush> br;
+static ComPtr<ID2D1StrokeStyle> round_caps;
+static const wchar_t* icon_font = L"Segoe Fluent Icons";
+ComPtr<IWICImagingFactory> wic;
+vector<Surface*> surfaces;
+Theme th;
+
+static D2D1_COLOR_F cf(Col c) { return {c.r, c.g, c.b, c.a}; }
+static D2D1_RECT_F rf(Rc r) { return {r.x, r.y, r.r(), r.b()}; }
+static ID2D1SolidColorBrush* ink(Col c) { br->SetColor(cf(c)); return br.Get(); }
+
+float dpi_of(HMONITOR m) {
+    UINT x = 96, y = 96;
+    using F = HRESULT(WINAPI*)(HMONITOR, int, UINT*, UINT*);
+    static F f = (F)GetProcAddress(LoadLibraryW(L"shcore.dll"), "GetDpiForMonitor");
+    if (f) f(m, 0, &x, &y);
+    return x / 96.f;
+}
+
+void gfx_init() {
+    D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, IID_PPV_ARGS(&d2));
+    DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)dw.GetAddressOf());
+    CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic));
+    auto p = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+    d2->CreateDCRenderTarget(&p, &rt);
+    rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+    rt->CreateSolidColorBrush(D2D1::ColorF(0), &br);
+    d2->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, &round_caps);
+    ComPtr<IDWriteFontCollection> fonts;
+    UINT32 i;
+    BOOL there = FALSE;
+    dw->GetSystemFontCollection(&fonts);
+    if (fonts) fonts->FindFamilyName(icon_font, &i, &there);
+    if (!there) icon_font = L"Segoe MDL2 Assets"; // Windows 10
+}
+
+// ---------------------------------------------------------------- colours
+static float lum(Col c) { return .2126f * c.r + .7152f * c.g + .0722f * c.b; }
+void theme_update() {
+    wstring style = cfg.s("look.style", L"glass"), acc = cfg.s("look.accent", L"auto");
+    th.light = style == L"light", th.neon = style == L"neon", th.blur = style != L"black";
+    th.accent = acc == L"auto" ? wall_accent : rgb(wcstoul(acc.c_str(), nullptr, 16));
+    if (th.light && lum(th.accent) > .45f) th.accent = mix(th.accent, rgb(0), .35f);
+    if (!th.light && lum(th.accent) < .22f) th.accent = mix(th.accent, rgb(0xffffff), .3f);
+    th.on_accent = lum(th.accent) > .42f ? rgb(0x0c0c12) : rgb(0xffffff);
+    th.radius = cfg.f("look.radius", 1);
+    float g = cfg.f("look.glass", .5f); // how much shines through
+    if (th.light) {
+        th.text = rgb(0x15151c, .95f), th.dim = rgb(0x15151c, .62f), th.line = rgb(0, .10f);
+        th.fill = rgb(0, .055f), th.fill2 = rgb(0, .10f);
+        th.tint = mix(rgb(0xffffff), th.accent, .05f), th.tint.a = .92f - .45f * g;
+    } else {
+        th.text = rgb(0xffffff, .96f), th.dim = rgb(0xffffff, .62f), th.line = rgb(0xffffff, .11f);
+        th.fill = rgb(0xffffff, .07f), th.fill2 = rgb(0xffffff, .13f);
+        th.tint = mix(rgb(0x0a0a10), th.accent, th.neon ? .10f : .07f), th.tint.a = .92f - .56f * g;
+        if (!th.blur) th.tint = rgb(0x08080b, .97f);
+    }
+}
+
+// ---------------------------------------------------------------- text
+static IDWriteTextFormat* format(float size, int weight, int align, bool rtl, int flags, int face) {
+    static std::unordered_map<uint64_t, ComPtr<IDWriteTextFormat>> cache;
+    uint64_t k = (uint64_t)(size * 8) | (uint64_t)weight << 16 | (uint64_t)align << 28 | (uint64_t)rtl << 32 | (uint64_t)flags << 34 | (uint64_t)face << 40;
+    auto& f = cache[k];
+    if (!f) {
+        const wchar_t* fam = face == 1 ? icon_font : face == 2 ? L"Segoe UI Emoji" : size >= 20 ? L"Segoe UI Variable Display" : L"Segoe UI Variable Text";
+        dw->CreateTextFormat(fam, nullptr, (DWRITE_FONT_WEIGHT)weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, ar ? L"ar" : L"en", &f);
+        if (rtl) f->SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+        auto lead = rtl ? DWRITE_TEXT_ALIGNMENT_TRAILING : DWRITE_TEXT_ALIGNMENT_LEADING;
+        auto trail = rtl ? DWRITE_TEXT_ALIGNMENT_LEADING : DWRITE_TEXT_ALIGNMENT_TRAILING;
+        f->SetTextAlignment(align == CENTER ? DWRITE_TEXT_ALIGNMENT_CENTER : align == LEFT ? lead : trail);
+        f->SetParagraphAlignment(flags & TF_TOP ? DWRITE_PARAGRAPH_ALIGNMENT_NEAR : DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        f->SetWordWrapping(flags & TF_WRAP ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
+        if (!face) {
+            ComPtr<IDWriteInlineObject> dots;
+            dw->CreateEllipsisTrimmingSign(f.Get(), &dots);
+            DWRITE_TRIMMING t{DWRITE_TRIMMING_GRANULARITY_CHARACTER};
+            f->SetTrimming(&t, dots.Get());
+        }
+    }
+    return f.Get();
+}
+void Surface::text(const wstring& t, Rc r, float size, Col c, int align, int weight, int flags) {
+    if (t.empty() || r.w <= 1) return;
+    if (rtl && align != CENTER) align = align == LEFT ? RIGHT : LEFT;
+    rt->DrawTextW(t.c_str(), (UINT32)t.size(), format(size, weight, align, rtl, flags, 0), rf(m(r)), ink(c),
+                  D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+}
+float Surface::tw(const wstring& t, float size, int weight) {
+    if (t.empty()) return 0;
+    ComPtr<IDWriteTextLayout> l;
+    dw->CreateTextLayout(t.c_str(), (UINT32)t.size(), format(size, weight, LEFT, false, 0, 0), 4000, 100, &l);
+    DWRITE_TEXT_METRICS mt{};
+    if (l) l->GetMetrics(&mt);
+    return std::ceil(mt.widthIncludingTrailingWhitespace) + 1;
+}
+void Surface::glyph(wchar_t g, Rc r, float size, Col c) {
+    r = m(r);
+    rt->DrawTextW(&g, 1, format(size, 400, CENTER, false, 0, 1), rf({r.x - 20, r.y - 20, r.w + 40, r.h + 40}), ink(c));
+}
+void Surface::emoji(const wchar_t* e, Rc r, float size) {
+    r = m(r);
+    rt->DrawTextW(e, (UINT32)wcslen(e), format(size, 400, CENTER, false, 0, 2), rf({r.x - 20, r.y - 20, r.w + 40, r.h + 40}), ink(th.text), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+}
+
+// ---------------------------------------------------------------- shapes
+void Surface::fill(Rc r, float rad, Col c) {
+    r = m(r);
+    rad = std::min({rad, r.w / 2, r.h / 2});
+    if (r.w <= 0 || r.h <= 0 || c.a <= 0) return;
+    if (rad <= 0) rt->FillRectangle(rf(r), ink(c));
+    else rt->FillRoundedRectangle({rf(r), rad, rad}, ink(c));
+}
+void Surface::stroke(Rc r, float rad, Col c, float w) {
+    r = m(r).in(w / 2);
+    rad = std::min({rad - w / 2, r.w / 2, r.h / 2});
+    if (r.w <= 0 || r.h <= 0) return;
+    rt->DrawRoundedRectangle({rf(r), rad, rad}, ink(c), w);
+}
+void Surface::shadow(Rc r, float rad, float size, float a) {
+    if (!cfg.b("look.shadow", true)) return;
+    r = m(r);
+    for (float d = 1; d < size; d += 2) { // only the rim is painted, so it costs next to nothing
+        float k = 1 - d / size;
+        Rc o = r.in(-d);
+        o.y += size * .18f;
+        rt->DrawRoundedRectangle({rf(o), rad + d, rad + d}, ink(rgb(0, a * k * k)), 2.2f);
+    }
+}
+void Surface::glass(Rc r, float rad, float solid) {
+    Rc q = m(r);
+    rad = std::min({rad, q.w / 2, q.h / 2});
+    if (q.w <= 0 || q.h <= 0) return;
+    Wall* w = th.blur ? wall_of(mon) : nullptr;
+    if (w && w->bmp) {
+        // What is behind a bar is the wallpaper, so a small blurred copy of it is the glass.
+        MONITORINFO mi{sizeof mi};
+        GetMonitorInfoW(mon, &mi);
+        float sx = (mi.rcMonitor.right - mi.rcMonitor.left) / s / w->w, sy = (mi.rcMonitor.bottom - mi.rcMonitor.top) / s / w->h;
+        if (demo) sx = 1920.f / w->w, sy = 1080.f / w->h, mi.rcMonitor = {};
+        ComPtr<ID2D1BitmapBrush> bb;
+        rt->CreateBitmapBrush(w->bmp.Get(), D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP),
+                              D2D1::BrushProperties(1, D2D1::Matrix3x2F::Scale(sx, sy) * D2D1::Matrix3x2F::Translation((mi.rcMonitor.left - px) / s, (mi.rcMonitor.top - py) / s)), &bb);
+        if (bb) rt->FillRoundedRectangle({rf(q), rad, rad}, bb.Get());
+    }
+    Col t = th.tint;
+    t.a += (1 - t.a) * solid;
+    rt->FillRoundedRectangle({rf(q), rad, rad}, ink(t));
+    // Light falls on the upper edge.
+    ComPtr<ID2D1GradientStopCollection> gs;
+    Col a = th.neon ? fade(th.accent, .95f) : rgb(0xffffff, th.light ? .8f : .30f), b = th.neon ? rgb(0x3ad7ff, .55f) : rgb(0xffffff, th.light ? .25f : .06f);
+    D2D1_GRADIENT_STOP st[2] = {{0, cf(a)}, {1, cf(b)}};
+    rt->CreateGradientStopCollection(st, 2, &gs);
+    ComPtr<ID2D1LinearGradientBrush> lg;
+    rt->CreateLinearGradientBrush({{q.x, q.y}, {th.neon ? q.r() : q.x, q.y + std::min(q.h, 90.f)}}, gs.Get(), &lg);
+    Rc e = q.in(.5f);
+    if (lg) rt->DrawRoundedRectangle({rf(e), rad - .5f, rad - .5f}, lg.Get(), th.neon ? 1.4f : 1.f);
+}
+void Surface::img(ID2D1Bitmap* b, Rc r, float rad, float a) {
+    if (!b) return;
+    r = m(r);
+    if (rad <= 0) {
+        rt->DrawBitmap(b, rf(r), a, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+        return;
+    }
+    auto z = b->GetSize();
+    float k = std::max(r.w / z.width, r.h / z.height);
+    ComPtr<ID2D1BitmapBrush> bb;
+    rt->CreateBitmapBrush(b, D2D1::BitmapBrushProperties(), D2D1::BrushProperties(a, D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(r.cx() - z.width * k / 2, r.cy() - z.height * k / 2)), &bb);
+    if (bb) rt->FillRoundedRectangle({rf(r), rad, rad}, bb.Get());
+}
+void Surface::ring(float cx, float cy, float rad, float w, float v, Col c, Col back) {
+    if (rtl) cx = W() - cx;
+    rt->DrawEllipse({{cx, cy}, rad, rad}, ink(back), w);
+    v = std::clamp(v, 0.f, 1.f);
+    if (v <= .001f) return;
+    if (v >= .999f) { rt->DrawEllipse({{cx, cy}, rad, rad}, ink(c), w); return; }
+    ComPtr<ID2D1PathGeometry> g;
+    ComPtr<ID2D1GeometrySink> k;
+    d2->CreatePathGeometry(&g);
+    g->Open(&k);
+    float an = v * 6.2831853f;
+    k->BeginFigure({cx, cy - rad}, D2D1_FIGURE_BEGIN_HOLLOW);
+    k->AddArc({{cx + rad * sinf(an), cy - rad * cosf(an)}, {rad, rad}, 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, v > .5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL});
+    k->EndFigure(D2D1_FIGURE_END_OPEN);
+    k->Close();
+    rt->DrawGeometry(g.Get(), ink(c), w, round_caps.Get());
+}
+void Surface::line(float x1, float y1, float x2, float y2, Col c, float w) {
+    if (rtl) x1 = W() - x1, x2 = W() - x2;
+    rt->DrawLine({x1, y1}, {x2, y2}, ink(c), w, round_caps.Get());
+}
+void Surface::spark(Rc r, const float* v, int n, Col c) {
+    r = m(r);
+    ComPtr<ID2D1PathGeometry> g, f;
+    ComPtr<ID2D1GeometrySink> k, j;
+    d2->CreatePathGeometry(&g), d2->CreatePathGeometry(&f);
+    g->Open(&k), f->Open(&j);
+    auto pt = [&](int i) { return D2D1_POINT_2F{r.x + r.w * i / (n - 1), r.b() - r.h * std::clamp(v[i], 0.f, 1.f)}; };
+    k->BeginFigure(pt(0), D2D1_FIGURE_BEGIN_HOLLOW);
+    j->BeginFigure({r.x, r.b()}, D2D1_FIGURE_BEGIN_FILLED);
+    j->AddLine(pt(0));
+    for (int i = 1; i < n; ++i) {
+        auto a = pt(i - 1), b = pt(i);
+        float mx_ = (a.x + b.x) / 2;
+        D2D1_BEZIER_SEGMENT z{{mx_, a.y}, {mx_, b.y}, b};
+        k->AddBezier(z), j->AddBezier(z);
+    }
+    j->AddLine({r.r(), r.b()});
+    k->EndFigure(D2D1_FIGURE_END_OPEN), j->EndFigure(D2D1_FIGURE_END_CLOSED);
+    k->Close(), j->Close();
+    rt->FillGeometry(f.Get(), ink(fade(c, .18f)));
+    rt->DrawGeometry(g.Get(), ink(c), 1.5f, round_caps.Get());
+}
+void Surface::clip(Rc r) { rt->PushAxisAlignedClip(rf(m(r)), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
+void Surface::unclip() { rt->PopAxisAlignedClip(); }
+
+// ---------------------------------------------------------------- controls
+void Surface::hit(uint64_t i, Rc r, Fn fn, int want, const wstring& tip) { hits.push_back({i, m(r), std::move(fn), want, tip}); }
+void Surface::toggle(uint64_t i, Rc r, bool on, std::function<void(bool)> fn) {
+    float t = to(i, on ? 1.f : 0.f, 24, .8f), c = std::clamp(t, 0.f, 1.f);
+    fill(r, r.h / 2, mix(th.fill2, th.accent, c));
+    float d = r.h - 6;
+    fill({r.x + 3 + (r.w - r.h) * t, r.y + 3, d, d}, d / 2, mix(th.text, th.on_accent, c));
+    hit(i, r.in(-6), [=](const Ev&) { fn(!on); });
+}
+void Surface::slider(uint64_t i, Rc r, float v, std::function<void(float)> fn, wchar_t icon) {
+    v = std::clamp(v, 0.f, 1.f);
+    float x = held == i ? v : to(i, v, 30), rad = r.h / 2 * std::min(1.f, th.radius);
+    fill(r, rad, th.fill2);
+    if (icon) { // a thick one, as in quick settings
+        clip({r.x, r.y, std::max(r.h, r.w * x), r.h});
+        fill(r, rad, th.accent);
+        unclip();
+        glyph(icon, {r.x, r.y, r.h, r.h}, 15, th.on_accent);
+    } else {
+        fill({r.x, r.y, std::max(r.h, r.w * x), r.h}, rad, th.accent);
+        float k = r.h / 2 + 4 + 2 * hov(i), kx = r.x + std::clamp(r.w * x, r.h / 2, r.w - r.h / 2);
+        fill({kx - k, r.cy() - k, 2 * k, 2 * k}, k, th.light ? rgb(0xffffff) : rgb(0xf4f4f8));
+        stroke({kx - k, r.cy() - k, 2 * k, 2 * k}, k, rgb(0, .15f));
+    }
+    hit(i, icon ? r : r.in(0, -8), [=](const Ev& e) {
+        if (e.kind == WHEEL) fn(std::clamp(v + e.wheel * .04f, 0.f, 1.f));
+        else fn(std::clamp(e.fx, 0.f, 1.f));
+    }, DOWN | DRAG | WHEEL);
+}
+void Surface::button(uint64_t i, Rc r, wchar_t icon, const wstring& label, std::function<void()> fn, bool primary) {
+    float o = hov(i);
+    Col b = primary ? mix(th.accent, rgb(0xffffff, th.accent.a), .12f * o) : mix(th.fill, th.fill2, o);
+    Col c = primary ? th.on_accent : th.text;
+    fill(r, 10 * th.radius, b);
+    float w = label.empty() ? 0 : tw(label, 13, 600), all = w + (icon ? 16 : 0) + (icon && w ? 8 : 0), x = r.cx() - all / 2;
+    if (icon) glyph(icon, {x, r.y, 16, r.h}, 14, c), x += 24;
+    if (w) text(label, {x, r.y, w + 4, r.h}, 13, c, LEFT, 600);
+    hit(i, r, [=](const Ev&) { fn(); });
+}
+void Surface::iconbtn(uint64_t i, Rc r, wchar_t icon, std::function<void()> fn, const wstring& tip, float size) {
+    fill(r, std::min(r.h / 2, 9 * th.radius), fade(th.fill2, hov(i)));
+    glyph(icon, r, size, mix(th.dim, th.text, hov(i)));
+    hit(i, r, [=](const Ev&) { fn(); }, CLICK, tip);
+}
+void Surface::segs(uint64_t i, Rc r, const vector<wstring>& l, int cur, std::function<void(int)> fn) {
+    fill(r, 10 * th.radius, th.fill);
+    float w = r.w / l.size(), x = to(i, (float)cur, 22, .85f);
+    if (cur >= 0) fill(Rc{r.x + w * x, r.y, w, r.h}.in(3), 8 * th.radius, th.fill2);
+    for (int n = 0; n < (int)l.size(); ++n) {
+        Rc c{r.x + w * n, r.y, w, r.h};
+        text(l[n], c.in(6, 0), 12.5f, n == cur ? th.text : mix(th.dim, th.text, hov(id("seg", i + n))), CENTER, n == cur ? 600 : 400);
+        hit(id("seg", i + n), c, [=](const Ev&) { fn(n); });
+    }
+}
+void Surface::field(uint64_t i, Rc r, Edit& e, const wstring& hint, wchar_t icon) {
+    bool on = focus == &e;
+    fill(r, 12 * th.radius, mix(th.fill, th.fill2, on ? .7f : hov(i)));
+    if (on) stroke(r, 12 * th.radius, fade(th.accent, .7f), 1.2f);
+    Rc t = r.in(12, 0);
+    if (icon) glyph(icon, {t.x, t.y, 18, t.h}, 15, th.dim), t.x += 28, t.w -= 28;
+    if (e.t.empty()) text(hint, t, 14, th.dim);
+    e.c = std::min(e.c, e.t.size());
+    bool right = rtl;
+    float full = tw(e.t, 14), shift = std::max(0.f, full - t.w + 4);
+    clip(t);
+    if (!e.t.empty()) text(e.t, right ? t : Rc{t.x - shift, t.y, full + 20, t.h}, 14, th.text);
+    unclip();
+    if (on) {
+        float cx = t.x + tw(e.t.substr(0, e.c), 14) - (right ? 0 : shift);
+        line(cx, r.cy() - 9, cx, r.cy() + 9, th.accent, 1.6f);
+    }
+    Edit* p = &e;
+    hit(i, r, [this, p](const Ev&) { focus = p; p->c = p->t.size(); touch(); });
+}
+
+// ---------------------------------------------------------------- windows
+float Surface::to(uint64_t key, float target, float speed, float damp) {
+    static bool motion = true;
+    static ULONGLONG seen = 0;
+    if (ULONGLONG n = GetTickCount64(); n - seen > 500) seen = n, motion = cfg.b("look.motion", true) && !demo;
+    auto [it, fresh] = springs.try_emplace(key, Spring{target, 0});
+    Spring& p = it->second;
+    if (fresh || !motion) { p = {target, 0}; return target; }
+    float eps = std::abs(target) > 2 || std::abs(p.x) > 2 ? .12f : .004f;
+    if (std::abs(p.x - target) < eps && std::abs(p.v) < eps * 20) { p = {target, 0}; return target; }
+    for (int n = 0; n < 4; ++n) {
+        float d = dt / 4;
+        p.v += (-2 * damp * speed * p.v - speed * speed * (p.x - target)) * d;
+        p.x += p.v * d;
+    }
+    wants = true;
+    return p.x;
+}
+Surface::~Surface() {
+    if (h) SetWindowLongPtrW(h, GWLP_USERDATA, 0), DestroyWindow(h);
+    if (mem) DeleteDC(mem);
+    if (bmp) DeleteObject(bmp);
+    std::erase(surfaces, this);
+}
+void Surface::create(bool topmost, const wchar_t* title) {
+    static ATOM cls = 0;
+    if (!cls) {
+        WNDCLASSW c{};
+        c.style = CS_DBLCLKS;
+        c.lpfnWndProc = proc;
+        c.hInstance = GetModuleHandleW(nullptr);
+        c.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        c.hIcon = LoadIconW(c.hInstance, MAKEINTRESOURCEW(1));
+        c.lpszClassName = L"BarqSurface";
+        cls = RegisterClassW(&c);
+    }
+    surfaces.push_back(this);
+    if (demo) return;
+    DWORD ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW | (topmost ? WS_EX_TOPMOST : 0) | (focusable ? 0 : WS_EX_NOACTIVATE) | (through ? WS_EX_TRANSPARENT : 0);
+    h = CreateWindowExW(ex, L"BarqSurface", title, WS_POPUP, 0, 0, 10, 10, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+    SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)this);
+}
+void Surface::place(int x, int y, int w, int hh) {
+    px = x, py = y;
+    if (w != pw || hh != ph) dirty = true;
+    pw = std::max(1, w), ph = std::max(1, hh);
+    if (shown && !dirty) push();
+    dirty = true;
+}
+void Surface::show(bool animated) {
+    closing = false;
+    if (shown && !moving) return;
+    if (!shown) {
+        open = {animated && cfg.b("look.motion", true) ? 0.f : 1.f, 0};
+        alpha = open.x, offy = 0;
+        shown = true, dirty = true;
+        last = GetTickCount64();
+        render();
+        if (h) ShowWindow(h, focusable ? SW_SHOW : SW_SHOWNOACTIVATE);
+    }
+    moving = open.x < 1;
+}
+void Surface::hide(bool animated) {
+    if (!shown || closing) return;
+    if (animated && cfg.b("look.motion", true)) { closing = moving = true; return; }
+    shown = moving = closing = false;
+    hot = 0;
+    if (h) ShowWindow(h, SW_HIDE);
+    if (mem) DeleteDC(mem), mem = nullptr; // nothing is kept for a window nobody sees
+    if (bmp) DeleteObject(bmp), bmp = nullptr;
+    bw = bh = 0;
+    closed();
+}
+void Surface::render() {
+    PROF("render " + string(typeid(*this).name()));
+    if (!mem || bw != pw || bh != ph) {
+        if (mem) DeleteDC(mem);
+        if (bmp) DeleteObject(bmp);
+        BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), pw, -ph, 1, 32, BI_RGB}};
+        void* bits;
+        mem = CreateCompatibleDC(nullptr);
+        bmp = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        SelectObject(mem, bmp);
+        bw = pw, bh = ph;
+    }
+    ULONGLONG now = GetTickCount64();
+    dt = std::min(.034f, std::max(.004f, (now - last) / 1000.f));
+    last = now;
+    RECT rc{0, 0, pw, ph};
+    if (FAILED(rt->BindDC(mem, &rc))) return;
+    dirty = wants = false;
+    hits.clear();
+    rt->BeginDraw();
+    rt->SetTransform(D2D1::Matrix3x2F::Scale(s, s));
+    rt->Clear(D2D1::ColorF(0, 0, 0, 0));
+    paint();
+    rt->EndDraw();
+    push();
+}
+void Surface::push() {
+    if (!h || !mem) return;
+    PROF("push");
+    POINT src{}, dst{px, py + (int)std::lround(offy * s)};
+    SIZE z{pw, ph};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)std::lround(std::clamp(alpha, 0.f, 1.f) * 255), AC_SRC_ALPHA};
+    UpdateLayeredWindow(h, nullptr, &dst, &z, mem, &src, 0, &bf, ULW_ALPHA);
+}
+bool Surface::step(float d) {
+    if (dead) return false;
+    if (!shown) return false;
+    if (moving) { // opening and closing only move the finished picture
+        float t = closing ? 0.f : 1.f, sp = closing ? 34.f : 24.f;
+        for (int n = 0; n < 4; ++n) {
+            open.v += (-2 * sp * open.v - sp * sp * (open.x - t)) * d / 4;
+            open.x += open.v * d / 4;
+        }
+        if (std::abs(open.x - t) < .01f) open = {t, 0}, moving = false;
+        alpha = open.x;
+        offy = (1 - open.x) * (py * 2 > GetSystemMetrics(SM_CYSCREEN) * .8f ? 14.f : -14.f);
+        if (!moving && closing) { closing = false; hide(false); return false; }
+        if (!dirty && !wants) push();
+    }
+    if (dirty || wants) render();
+    return moving || wants || dirty;
+}
+bool frame() {
+    static ULONGLONG prev = 0;
+    ULONGLONG now = GetTickCount64();
+    float d = std::min(.034f, std::max(.004f, (now - prev) / 1000.f));
+    prev = now;
+    bool more = false;
+    for (size_t i = 0; i < surfaces.size(); ++i) more |= surfaces[i]->step(d);
+    for (size_t i = 0; i < surfaces.size();)
+        if (surfaces[i]->dead) delete surfaces[i]; // takes itself off the list
+        else ++i;
+    return more;
+}
+void touch_all() { for (auto* s : surfaces) s->touch(); }
+
+void Surface::event(int kind, int wheel_) {
+    uint64_t want = held && (kind & (DRAG | UP)) ? held : 0;
+    for (size_t n = hits.size(); n-- > 0;) {
+        Hit& t = hits[n];
+        if (want ? t.id != want : !t.r.has(mx, my)) continue;
+        if (!(t.want & kind)) { if (want) return; continue; }
+        Ev e;
+        e.kind = kind, e.wheel = wheel_, e.x = rtl ? W() - mx : mx, e.y = my;
+        e.fx = (mx - t.r.x) / std::max(1.f, t.r.w), e.fy = (my - t.r.y) / std::max(1.f, t.r.h);
+        if (rtl) e.fx = 1 - e.fx;
+        GetCursorPos(&e.screen);
+        e.rect = {px + (int)(t.r.x * s), py + (int)(t.r.y * s), px + (int)(t.r.r() * s), py + (int)(t.r.b() * s)};
+        Fn f = t.fn; // the list may be built anew inside
+        touch();
+        if (f) f(e);
+        return;
+    }
+    if (kind == WHEEL) wheel(wheel_), touch();
+}
+
+LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
+    auto* s = (Surface*)GetWindowLongPtrW(h, GWLP_USERDATA);
+    if (!s) return DefWindowProcW(h, msg, w, l);
+    bool done = false;
+    LRESULT res = s->message(msg, w, l, done);
+    if (done) return res;
+    auto at = [&] { s->mx = GET_X_LPARAM(l) / s->s, s->my = GET_Y_LPARAM(l) / s->s; };
+    auto find = [&]() -> Hit* {
+        for (size_t n = s->hits.size(); n-- > 0;)
+            if (s->hits[n].r.has(s->mx, s->my)) return &s->hits[n];
+        return nullptr;
+    };
+    switch (msg) {
+    case WM_MOUSEACTIVATE: return s->focusable ? MA_ACTIVATE : MA_NOACTIVATE;
+    case WM_MOUSEMOVE: {
+        at();
+        if (!s->tracking) {
+            TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, h};
+            TrackMouseEvent(&t);
+            s->tracking = true;
+        }
+        Hit* f = find();
+        uint64_t now = f ? f->id : 0;
+        if (now != s->hot) {
+            s->hot = now, s->touch();
+            if (f && !f->tip.empty()) {
+                RECT r{s->px + (int)(f->r.x * s->s), s->py + (int)(f->r.y * s->s), s->px + (int)(f->r.r() * s->s), s->py + (int)(f->r.b() * s->s)};
+                MONITORINFO mi{sizeof mi};
+                GetMonitorInfoW(s->mon, &mi);
+                tip_show(f->tip, r, r.top > (mi.rcMonitor.top + mi.rcMonitor.bottom) / 2);
+            } else tip_hide();
+        }
+        if (s->held) s->event(DRAG);
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        s->tracking = false;
+        if (!s->held) s->mx = s->my = -1e6f, s->hot = 0;
+        s->left(), s->touch(), tip_hide();
+        return 0;
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK: {
+        at(), tip_hide();
+        Hit* f = find();
+        s->held = f ? f->id : 0;
+        if (f) SetCapture(h);
+        else if (s->focus) s->focus = nullptr, s->touch();
+        s->event(DOWN);
+        return 0;
+    }
+    case WM_LBUTTONUP: {
+        at();
+        uint64_t was = s->held;
+        if (was) s->event(UP);
+        s->held = 0;
+        ReleaseCapture();
+        Hit* f = find();
+        if (f && f->id == was) s->event(CLICK);
+        return 0;
+    }
+    case WM_CAPTURECHANGED: s->held = 0; return 0;
+    case WM_RBUTTONUP: at(), tip_hide(), s->event(RCLICK); return 0;
+    case WM_MBUTTONUP: at(), s->event(MCLICK); return 0;
+    case WM_MOUSEWHEEL: s->event(WHEEL, GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1); return 0;
+    case WM_CHAR:
+        if (Edit* e = s->focus; e && w >= 32 && w != 127) {
+            e->t.insert(std::min(e->c, e->t.size()), 1, (wchar_t)w), e->c++;
+            if (e->changed) e->changed();
+            s->touch();
+        }
+        return 0;
+    case WM_KEYDOWN: {
+        if (s->key(w)) { s->touch(); return 0; }
+        Edit* e = s->focus;
+        bool ctrl = GetKeyState(VK_CONTROL) < 0, ch = false;
+        if (w == VK_ESCAPE && s->panel) { s->hide(true); return 0; }
+        if (!e) return 0;
+        size_t& c = e->c;
+        int fwd = s->rtl ? VK_LEFT : VK_RIGHT, back = s->rtl ? VK_RIGHT : VK_LEFT;
+        if (w == VK_BACK && c > 0) {
+            size_t n = 1;
+            if (ctrl) { n = 0; while (n < c && e->t[c - n - 1] == L' ') ++n; while (n < c && e->t[c - n - 1] != L' ') ++n; }
+            e->t.erase(c - n, n), c -= n, ch = true;
+        } else if (w == VK_DELETE && c < e->t.size()) e->t.erase(c, 1), ch = true;
+        else if ((int)w == back && c > 0) --c;
+        else if ((int)w == fwd && c < e->t.size()) ++c;
+        else if (w == VK_HOME) c = 0;
+        else if (w == VK_END) c = e->t.size();
+        else if (w == VK_RETURN) { if (e->enter) e->enter(); }
+        else if (ctrl && w == 'V' && OpenClipboard(h)) {
+            if (HANDLE d = GetClipboardData(CF_UNICODETEXT)) {
+                if (auto* p = (const wchar_t*)GlobalLock(d)) {
+                    wstring t = p;
+                    for (auto& x : t) if (x < 32) x = L' ';
+                    t = t.substr(0, 500);
+                    e->t.insert(c, t), c += t.size(), ch = true;
+                    GlobalUnlock(d);
+                }
+            }
+            CloseClipboard();
+        } else if (ctrl && w == 'A') e->t.clear(), c = 0, ch = true; // selects all and starts over
+        if (ch && e->changed) e->changed();
+        s->touch();
+        return 0;
+    }
+    case WM_ACTIVATE:
+        if (LOWORD(w) == WA_INACTIVE && s->panel) s->hide(true);
+        return 0;
+    case WM_CLOSE: s->hide(true); return 0;
+    }
+    return DefWindowProcW(h, msg, w, l);
+}
+
+// ---------------------------------------------------------------- the label beside the mouse
+struct Tip : Surface {
+    wstring t;
+    void paint() override {
+        glass({6, 6, W() - 12, H() - 12}, 9 * th.radius, .35f);
+        text(t, {6, 6, W() - 12, H() - 13}, 12.5f, th.text, CENTER, 500);
+    }
+};
+static Tip* tip = nullptr;
+void tip_show(const wstring& t, RECT r, bool above) {
+    if (demo) return;
+    if (!tip) tip = new Tip, tip->through = true, tip->create(true);
+    tip->mon = MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST);
+    tip->s = dpi_of(tip->mon), tip->t = t;
+    int w = (int)((std::min(420.f, tip->tw(t, 12.5f, 500)) + 38) * tip->s), h = (int)(42 * tip->s);
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(tip->mon, &mi);
+    int x = std::clamp((int)(r.left + r.right) / 2 - w / 2, (int)mi.rcMonitor.left, (int)mi.rcMonitor.right - w);
+    tip->place(x, above ? r.top - h : r.bottom, w, h);
+    tip->show();
+    SetWindowPos(tip->h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+void tip_hide() { if (tip) tip->hide(); }
+
+// ---------------------------------------------------------------- pictures
+ComPtr<ID2D1Bitmap> make_bitmap(const void* px, int w, int h) {
+    ComPtr<ID2D1Bitmap> b;
+    if (rt) rt->CreateBitmap({(UINT)w, (UINT)h}, px, w * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), &b);
+    return b;
+}
+ComPtr<ID2D1Bitmap> decode_image(const string& bytes, int max_size, Col* mean) {
+    ComPtr<IWICStream> st;
+    ComPtr<IWICBitmapDecoder> de;
+    ComPtr<IWICBitmapFrameDecode> f;
+    ComPtr<IWICFormatConverter> c;
+    ComPtr<IWICBitmapScaler> sc;
+    if (bytes.empty() || FAILED(wic->CreateStream(&st)) || FAILED(st->InitializeFromMemory((BYTE*)bytes.data(), (DWORD)bytes.size()))) return {};
+    if (FAILED(wic->CreateDecoderFromStream(st.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &de)) || FAILED(de->GetFrame(0, &f))) return {};
+    UINT w, h;
+    f->GetSize(&w, &h);
+    if (!w || !h) return {};
+    float k = std::min(1.f, (float)max_size / std::max(w, h));
+    w = std::max(1u, (UINT)(w * k)), h = std::max(1u, (UINT)(h * k));
+    wic->CreateBitmapScaler(&sc);
+    wic->CreateFormatConverter(&c);
+    if (FAILED(sc->Initialize(f.Get(), w, h, WICBitmapInterpolationModeFant)) || FAILED(c->Initialize(sc.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) return {};
+    vector<uint32_t> px(w * h);
+    if (FAILED(c->CopyPixels(nullptr, w * 4, (UINT)px.size() * 4, (BYTE*)px.data()))) return {};
+    if (mean) {
+        double r = 0, g = 0, b = 0, n = 0;
+        for (uint32_t p : px) {
+            float R = ((p >> 16) & 255) / 255.f, G = ((p >> 8) & 255) / 255.f, B = (p & 255) / 255.f;
+            float q = std::max({R, G, B}) - std::min({R, G, B}) + .02f;
+            r += R * q, g += G * q, b += B * q, n += q;
+        }
+        *mean = {(float)(r / n), (float)(g / n), (float)(b / n), 1};
+    }
+    return make_bitmap(px.data(), w, h);
+}
+
+// Sample pictures for the README: painted by the program itself, never taken from a real screen.
+vector<uint32_t> demo_wall(int, int); // wall.cpp
+void save_shot(const wstring& file, vector<Surface*> list, int w, int h) {
+    vector<uint32_t> out((size_t)w * h);
+    out = demo_wall(w, h);
+    for (auto* s : list) {
+        s->shown = true, s->alpha = 1;
+        s->render(), s->render(); // the second time with everything in its place
+        GdiFlush();
+        DIBSECTION ds{};
+        GetObjectW(s->bmp, sizeof ds, &ds);
+        auto* src = (uint32_t*)ds.dsBm.bmBits;
+        for (int y = 0; y < s->ph; ++y)
+            for (int x = 0; x < s->pw; ++x) {
+                int X = s->px + x, Y = s->py + y;
+                if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+                uint32_t a = src[y * s->pw + x], &b = out[(size_t)Y * w + X];
+                uint32_t k = 255 - (a >> 24), o = 0xff000000;
+                for (int c = 0; c < 24; c += 8) o |= std::min(255u, ((a >> c) & 255) + ((b >> c) & 255) * k / 255) << c;
+                b = o;
+            }
+    }
+    ComPtr<IWICStream> st;
+    ComPtr<IWICBitmapEncoder> en;
+    ComPtr<IWICBitmapFrameEncode> fr;
+    wic->CreateStream(&st);
+    if (FAILED(st->InitializeFromFilename(file.c_str(), GENERIC_WRITE))) return;
+    wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, &en);
+    en->Initialize(st.Get(), WICBitmapEncoderNoCache);
+    en->CreateNewFrame(&fr, nullptr);
+    fr->Initialize(nullptr);
+    fr->SetSize(w, h);
+    WICPixelFormatGUID pf = GUID_WICPixelFormat32bppBGRA;
+    fr->SetPixelFormat(&pf);
+    fr->WritePixels(h, w * 4, (UINT)out.size() * 4, (BYTE*)out.data());
+    fr->Commit(), en->Commit();
+}
+void Surface::trim_hits(size_t from, Rc area) {
+    area = m(area);
+    for (size_t i = from; i < hits.size();) {
+        Rc& r = hits[i].r;
+        float a = std::max(r.x, area.x), b = std::max(r.y, area.y), c = std::min(r.r(), area.r()), d = std::min(r.b(), area.b());
+        if (c <= a || d <= b) { hits.erase(hits.begin() + i); continue; }
+        r = {a, b, c - a, d - b}, ++i;
+    }
+}

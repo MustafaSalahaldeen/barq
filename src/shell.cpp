@@ -1,0 +1,763 @@
+// The bar at the top, the dock at the bottom and the island between them, on every screen.
+#include "core.h"
+
+const vector<Kind> bar_kinds = {
+    {L"start", L"Start button", L"زر ابدأ", 0xE945},          {L"title", L"Window in use", L"النافذة الحالية", 0xE737},
+    {L"media", L"Music", L"الموسيقى", 0xE8D6},                {L"net", L"Internet speed", L"سرعة النت", 0xE774},
+    {L"cpu", L"Processor", L"المعالج", 0xE9D9},               {L"gpu", L"Graphics (NVIDIA)", L"كرت الشاشة (NVIDIA)", 0xE7F4},
+    {L"ram", L"Memory", L"الرام", 0xE950},                    {L"disk", L"Disk space", L"مساحة القرص", 0xEDA2},
+    {L"weather", L"Weather", L"الطقس", 0xE706},               {L"clip", L"Clipboard", L"الحافظة", 0xE77F},
+    {L"tray", L"Background apps", L"برامج الخلفية", 0xE70E},   {L"lang", L"Keyboard language", L"لغة الكيبورد", 0xE765},
+    {L"quick", L"Quick settings", L"إعدادات سريعة", 0xE767},   {L"notif", L"Notifications", L"الإشعارات", 0xEA8F},
+    {L"clock", L"Clock and date", L"الساعة والتاريخ", 0xE823}, {L"desk", L"Show desktop", L"إظهار سطح المكتب", 0xE8FC},
+    {L"power", L"Power", L"الطاقة", 0xE7E8},
+};
+const wchar_t* bar_left = L"start,title,media";
+const wchar_t* bar_right = L"net,cpu,ram,disk,weather,clip,tray,lang,quick,notif";
+
+static float bar_h() { return cfg.f("bar.h", 34); }
+static constexpr float gap_top = 6;
+static wstring rate(double b) {
+    b /= 1024;
+    return b < 1000 ? fmt(L"%.0f K", b) : fmt(b < 10240 ? L"%.1f M" : L"%.0f M", b / 1024);
+}
+static wchar_t vol_icon() { return sound.mute || sound.vol < .005f ? 0xE74F : sound.vol < .34f ? 0xE993 : sound.vol < .67f ? 0xE994 : 0xE995; }
+static wchar_t net_icon() { return radios.wired || (radios.wifi < 0 && radios.online) ? 0xE839 : radios.online || radios.wifi == 1 ? 0xE701 : 0xEB55; }
+static wstring lang_short() {
+    wstring l = lang_now.substr(0, 2);
+    if (l == L"ar") return L"ع";
+    for (auto& c : l) c = towupper(c);
+    return l;
+}
+
+// ================================================================ the bar
+struct Item {
+    wstring id, text, sub, tip;
+    wchar_t icon = 0, icon2 = 0;
+    const wchar_t* emo = nullptr;
+    ID2D1Bitmap* img = nullptr;
+    float ring = -1, w = 0;
+    bool spark = false, play = false;
+    float hold = 0; // room for the widest number, so that nothing jumps
+};
+
+struct Bar : Surface {
+    wstring sig;
+    static const Win* front(HMONITOR m) {
+        for (auto& w : wins) if (w.h == fg && (w.mon == m || demo)) return &w;
+        return nullptr;
+    }
+    bool make(const wstring& k, Item& i) {
+        i.id = k;
+        if (k == L"start") i.icon = 0xE945, i.tip = T(L"Start", L"ابدأ");
+        else if (k == L"title") {
+            const Win* w = front(mon);
+            if (!w) return false;
+            i.img = icon(w->path), i.text = app_name(*w);
+            if (cfg.b("bar.titles", false)) i.sub = w->title;
+        } else if (k == L"media") {
+            if (!media.any) return false;
+            i.img = media.art.Get(), i.icon = i.img ? 0 : 0xE8D6, i.text = media.title, i.play = true, i.tip = media.artist;
+        } else if (k == L"net") i.icon = 0xE896, i.text = rate(stats.down), i.hold = 50, i.icon2 = 0xE898, i.sub = rate(stats.up);
+        else if (k == L"cpu") i.spark = true, i.text = fmt(L"%.0f%%", stats.cpu * 100), i.hold = 38, i.tip = T(L"Processor", L"المعالج");
+        else if (k == L"gpu") {
+            if (stats.gpu < 0) return false;
+            i.ring = stats.gpu, i.text = fmt(L"%.0f%%", stats.gpu * 100), i.hold = 38, i.sub = fmt(L"%.0f°", stats.gpu_temp), i.tip = T(L"Graphics", L"كرت الشاشة");
+        } else if (k == L"ram") i.ring = stats.ram, i.text = fmt(L"%.0f%%", stats.ram * 100), i.hold = 38, i.tip = size_text(stats.ram_used) + L" / " + size_text(stats.ram_total);
+        else if (k == L"disk") {
+            wchar_t want = cfg.s("bar.disk", L"C")[0];
+            for (auto& d : stats.disks) if (d.letter == want) i.ring = (float)(1 - d.free_ / d.total), i.text = size_text(d.free_), i.tip = fmt(T(L"Free on %c:", L"الفاضي على %c:"), d.letter);
+            if (i.text.empty()) return false;
+        } else if (k == L"weather") {
+            if (!weather.ok) return false;
+            i.emo = weather_emoji(weather.code, weather.day), i.text = fmt(L"%.0f°", weather.t), i.tip = weather.city + L" · " + weather_text(weather.code);
+        } else if (k == L"clip") i.icon = 0xE77F, i.tip = T(L"Clipboard", L"الحافظة");
+        else if (k == L"tray") {
+            if (!try_mode && tray.empty()) return false;
+            i.icon = 0xE70D, i.tip = T(L"Background apps", L"برامج الخلفية");
+        } else if (k == L"lang") {
+            if (lang_now.empty()) return false;
+            i.text = lang_short(), i.tip = T(L"Keyboard language", L"لغة الكيبورد"), i.hold = 20;
+        } else if (k == L"quick") i.icon = net_icon(), i.icon2 = vol_icon(), i.tip = T(L"Quick settings", L"إعدادات سريعة");
+        else if (k == L"notif") i.icon = 0xEA8F, i.tip = T(L"Notifications", L"الإشعارات");
+        else if (k == L"clock") i.text = time_text(), i.sub = date_text(ar ? L"ddd d MMM" : L"ddd d MMM");
+        else if (k == L"desk") i.icon = 0xE8FC, i.tip = T(L"Show desktop", L"سطح المكتب");
+        else if (k == L"power") i.icon = 0xE7E8, i.tip = T(L"Power", L"الطاقة");
+        else return false;
+        float w = 20;
+        if (i.icon && !i.text.empty()) w += 20;
+        else if (i.icon) w += 16;
+        if (i.icon2) w += 20;
+        if (i.img || i.emo) w += 24;
+        if (i.ring >= 0) w += 22;
+        if (i.spark) w += 40;
+        if (!i.text.empty()) w += std::max(i.hold, std::min(k == L"title" || k == L"media" ? 170.f : 220.f, tw(i.text, 13, 600)));
+        if (!i.sub.empty()) w += 6 + std::max(i.hold, std::min(220.f, tw(i.sub, 13)));
+        if (i.play) w += 24;
+        i.w = w;
+        return true;
+    }
+    static void click(const wstring& k, const Ev& e, HMONITOR m) {
+        if (e.kind == RCLICK) return menu_shell(e.screen, k, 0);
+        if (e.kind == WHEEL) {
+            if (k == L"quick") set_volume(std::clamp(sound.vol + e.wheel * .02f, 0.f, 1.f)), island_say(0), shell_update();
+            else if (k == L"media") media_cmd(e.wheel > 0 ? 1 : -1);
+            return;
+        }
+        if (e.kind == MCLICK) { if (k == L"quick") set_mute(!sound.mute); else if (k == L"media") media_cmd(0); return; }
+        if (k == L"start") panel_open(L"start", e.rect, m);
+        else if (k == L"title") { if (fg) ShowWindowAsync(fg, IsZoomed(fg) ? SW_RESTORE : SW_MAXIMIZE); }
+        else if (k == L"media" || k == L"weather" || k == L"clock") panel_open(L"home", e.rect, m);
+        else if (k == L"cpu" || k == L"ram" || k == L"gpu" || k == L"net") run(L"taskmgr.exe");
+        else if (k == L"disk") settings_open(L"clean");
+        else if (k == L"clip") panel_open(L"clip", e.rect, m);
+        else if (k == L"tray") panel_open(L"tray", e.rect, m);
+        else if (k == L"lang") send_keys({VK_LWIN, VK_SPACE});
+        else if (k == L"quick") panel_open(L"quick", e.rect, m);
+        else if (k == L"notif") send_keys({VK_LWIN, 'N'});
+        else if (k == L"desk") send_keys({VK_LWIN, 'D'});
+        else if (k == L"power") {
+            int r = popup(host, e.screen, {{1, T(L"Lock", L"قفل")}, {2, T(L"Sleep", L"سكون")}, {0, L""}, {3, T(L"Restart", L"إعادة تشغيل")}, {4, T(L"Shut down", L"إيقاف التشغيل")}, {5, T(L"Sign out", L"تسجيل الخروج")}});
+            if (r) power(r - 1);
+        }
+    }
+    vector<Item> zone(bool right, float room) {
+        vector<Item> v;
+        float sum = 0;
+        for (auto& k : right ? cfg.list("bar.right", bar_right) : cfg.list("bar.left", bar_left)) {
+            Item i;
+            if (make(k, i)) sum += i.w + 6, v.push_back(i);
+        }
+        for (const wchar_t* k : {L"gpu", L"net", L"disk", L"cpu", L"desk", L"clock", L"weather", L"ram", L"media", L"title", L"clip"}) { // what goes first when it gets tight
+            if (sum <= room) break;
+            std::erase_if(v, [&](auto& i) { return i.id == k ? sum -= i.w + 6, true : false; });
+        }
+        return v;
+    }
+    void draw(const Item& i, Rc r, bool own) {
+        uint64_t k = idw("bar", i.id);
+        float o = hov(k);
+        if (own) glass(r, r.h / 2 * th.radius);
+        fill(own ? r : r.in(2, 3), r.h / 2 * th.radius, fade(th.fill2, o * .8f));
+        float x = r.x + 10;
+        Col c = mix(fade(th.text, .92f), th.text, o);
+        auto g = [&](wchar_t ch, float size) { glyph(ch, {x, r.y, 16, r.h}, size, i.id == L"start" ? th.accent : c); x += 20; };
+        if (i.icon) {
+            if (i.id == L"net") glyph(i.icon, {x, r.y, 14, r.h}, 11, th.accent), x += 20;
+            else g(i.icon, i.id == L"start" ? 16.f : 14.f);
+        }
+        if (i.icon && i.icon2 && i.text.empty()) g(i.icon2, 14);
+        if (i.img) img(i.img, {x, r.cy() - 9, 18, 18}, i.id == L"media" ? 5.f : 0), x += 24;
+        if (i.emo) emoji(i.emo, {x - 2, r.y, 20, r.h}, 14), x += 24;
+        if (i.ring >= 0) ring(x + 8, r.cy(), 6.5f, 2.6f, i.ring, i.ring > .9f ? rgb(0xff6b6b) : th.accent, th.fill2), x += 22;
+        if (i.spark) spark({x, r.cy() - 7, 34, 14}, stats.hist + 12, 24, th.accent), x += 40;
+        if (!i.text.empty()) {
+            float w = std::max(i.hold, std::min(i.id == L"title" || i.id == L"media" ? 170.f : 220.f, tw(i.text, 13, 600)));
+            text(i.text, {x, r.y, w, r.h - 1}, 13, c, i.id == L"lang" ? CENTER : LEFT, 600), x += w;
+        }
+        if (i.icon2 && !i.text.empty()) x += 6, glyph(i.icon2, {x, r.y, 14, r.h}, 11, th.dim), x += 14;
+        if (!i.sub.empty()) x += 6, text(i.sub, {x, r.y, r.r() - x - 8, r.h - 1}, 13, th.dim);
+        hit(k, r, [m = mon, id_ = i.id](const Ev& e) { click(id_, e, m); }, CLICK | RCLICK | MCLICK | WHEEL, i.tip);
+        if (i.play) {
+            Rc p{r.r() - 30, r.cy() - 11, 22, 22};
+            uint64_t kp = id("barplay");
+            fill(p, 11, fade(th.fill2, .6f + hov(kp)));
+            glyph(media.playing ? 0xE769 : 0xE768, p, 10, th.text);
+            hit(kp, p, [](const Ev&) { media_cmd(0); });
+        }
+    }
+    void paint() override {
+        float h_ = bar_h(), room = W() / 2 - 130;
+        wstring shape = cfg.s("bar.shape", L"islands");
+        auto l = zone(false, room), r = zone(true, room);
+        bool own = shape == L"pills";
+        if (shape == L"full") glass({-20, -20, W() + 40, h_ + 20 + gap_top}, 0);
+        hit(id("barback"), {0, 0, W(), H()}, [](const Ev& e) { if (e.kind == RCLICK) menu_shell(e.screen, L"", 0); }, RCLICK);
+        for (int z = 0; z < 2; ++z) {
+            auto& v = z ? r : l;
+            float sum = 0, gap = own ? 6.f : 0.f;
+            for (auto& i : v) sum += i.w + gap;
+            sum -= gap;
+            float x = z ? W() - 10 - sum : 10, y = shape == L"full" ? 3 : gap_top;
+            if (shape == L"islands" && !v.empty()) {
+                float gx = glide(id("zx", z), x), gw = glide(id("zw", z), sum);
+                glass({gx, y, gw, h_}, h_ / 2 * th.radius);
+            }
+            for (auto& i : v) {
+                draw(i, {glide(idw("bx", i.id), x), y, i.w, h_}, own);
+                x += i.w + gap;
+            }
+        }
+    }
+    wstring signature() {
+        wstring s_;
+        for (int z = 0; z < 2; ++z)
+            for (auto& k : z ? cfg.list("bar.right", bar_right) : cfg.list("bar.left", bar_left)) {
+                Item i;
+                if (make(k, i)) s_ += i.id + i.text + i.sub + i.icon + i.icon2 + (i.spark ? fmt(L"%.2f", stats.cpu) : L"") + (i.play ? fmt(L"%d%p", media.playing, i.img) : L"");
+            }
+        return s_;
+    }
+};
+
+// ================================================================ the island
+static int say_what = -1;
+static ULONGLONG say_until = 0;
+static HMONITOR say_on = nullptr;
+struct Island : Surface {
+    int state = -1, force = -1;
+    enum { VOL, TRACK, TIMER, LANG, COPY, REST = 10, MUSIC, DAY };
+    int want() {
+        if (force >= 0) return force;
+        if (say_what >= 0 && GetTickCount64() < say_until && (say_on == mon || !say_on)) return say_what;
+        if (hot && cfg.b("island.hover", true)) return media.any ? MUSIC : DAY;
+        return REST;
+    }
+    static wstring lang_long() {
+        wchar_t b[64]{};
+        GetLocaleInfoEx(lang_now.c_str(), LOCALE_SNATIVELANGUAGENAME, b, 64);
+        return b;
+    }
+    void paint() override {
+        int st = want();
+        if (st != state) {
+            if (state >= 0) set_to(id("mix"), 0);
+            state = st;
+        }
+        float a = std::clamp(to(id("mix"), 1, 13), 0.f, 1.f), bh = bar_h(), w = 0, h = bh;
+        wstring now = time_text(), left_ = timer_.on ? mmss(timer_.now()) : L"", date = date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM");
+        bool art = media.any && media.playing;
+        float tw_ = tw(now, 14, 700), lw = left_.empty() ? 0 : tw(left_, 13, 600) + 28;
+        wstring small_ = cfg.b("island.date", true) ? date_text(ar ? L"ddd d" : L"ddd d") : L"";
+        float dw = small_.empty() ? 0 : tw(small_, 13) + 8;
+        switch (st) {
+        case VOL: w = 270; break;
+        case TRACK: w = 330, h = 64; break;
+        case TIMER: w = 250, h = 52; break;
+        case LANG: w = 90 + tw(lang_long(), 14, 600); break;
+        case COPY: w = 140; break;
+        case MUSIC: w = 390, h = 124; break;
+        case DAY: w = 340, h = 84; break;
+        default: w = tw_ + dw + 36 + (art ? 28 : 0) + lw;
+        }
+        float z = cfg.b("island.bounce", true) ? .72f : 1;
+        w = to(id("w"), w, 17, z), h = to(id("h"), h, 17, z);
+        Rc r{W() / 2 - w / 2, gap_top, w, h};
+        float rad = std::min(h / 2, 26.f) * th.radius;
+        if (h > bh + 6) shadow(r, rad, 16, .10f);
+        glass(r, rad, cfg.s("island.look", L"black") == L"black" && !th.light ? .9f : 0);
+        Col t = fade(th.text, a), d = fade(th.dim, a), c = fade(th.accent, a);
+        auto over_ = [&](const Ev& e) {
+            if (e.kind == RCLICK) menu_shell(e.screen, L"island", 0);
+            else if (e.kind == WHEEL) set_volume(std::clamp(sound.vol + e.wheel * .02f, 0.f, 1.f)), island_say(0), shell_update();
+            else if (e.kind == MCLICK) media_cmd(0);
+            else panel_open(L"home", e.rect, mon);
+        };
+        hit(id("island"), r, over_, CLICK | RCLICK | WHEEL | MCLICK);
+        clip(r);
+        if (st == VOL) {
+            glyph(vol_icon(), {r.x + 12, r.y, 20, r.h}, 15, t);
+            Rc b{r.x + 42, r.cy() - 3, r.w - 98, 6};
+            fill(b, 3, th.fill2);
+            fill({b.x, b.y, b.w * to(id("vol"), sound.mute ? 0 : sound.vol, 34), b.h}, 3, c);
+            text(fmt(L"%.0f", sound.vol * 100), {r.r() - 50, r.y, 36, r.h - 1}, 13, t, RIGHT, 600);
+        } else if (st == TRACK) {
+            img(media.art.Get(), {r.x + 9, r.y + 9, 46, 46}, 13 * th.radius, a);
+            text(media.title, {r.x + 66, r.y + 11, r.w - 90, 22}, 14, t, LEFT, 650);
+            text(media.artist, {r.x + 66, r.y + 31, r.w - 90, 20}, 12.5f, d);
+        } else if (st == TIMER) {
+            glyph(0xE73E, {r.x + 14, r.y, 24, r.h}, 18, c);
+            text(timer_.focus ? T(L"Focus is over. Well done!", L"خلص وقت التركيز، عاش!") : T(L"Time is up", L"خلص الوقت"), {r.x + 48, r.y, r.w - 60, r.h}, 14, t, LEFT, 600);
+        } else if (st == LANG) {
+            Rc b{r.x + 8, r.cy() - 11, 34, 22};
+            fill(b, 7 * th.radius, c);
+            text(lang_short(), {b.x, b.y, b.w, b.h - 1}, 13, fade(th.on_accent, a), CENTER, 700);
+            text(lang_long(), {b.r() + 10, r.y, r.w - 60, r.h - 1}, 14, t, LEFT, 600);
+        } else if (st == COPY) {
+            glyph(0xE8C8, {r.x + 14, r.y, 18, r.h}, 14, c);
+            text(T(L"Copied", L"انتسخ"), {r.x + 40, r.y, r.w - 50, r.h - 1}, 13.5f, t, LEFT, 600);
+        } else if (st == MUSIC) {
+            img(media.art.Get(), {r.x + 14, r.y + 14, 64, 64}, 15 * th.radius, a);
+            if (!media.art) fill({r.x + 14, r.y + 14, 64, 64}, 15 * th.radius, th.fill), glyph(0xE8D6, {r.x + 14, r.y + 14, 64, 64}, 24, d);
+            text(media.title, {r.x + 92, r.y + 15, r.w - 200, 22}, 15, t, LEFT, 650);
+            text(media.artist, {r.x + 92, r.y + 36, r.w - 200, 20}, 13, d);
+            text(now, {r.r() - 90, r.y + 14, 74, 22}, 14, t, RIGHT, 700);
+            const wchar_t ic[] = {0xE892, (wchar_t)(media.playing ? 0xE769 : 0xE768), 0xE893};
+            for (int n = 0; n < 3; ++n) {
+                Rc b{r.x + 88 + n * 38.f, r.y + 56, 32, 30};
+                uint64_t k = id("isl", n);
+                fill(b, 10 * th.radius, fade(n == 1 ? th.fill2 : th.fill, hov(k) * a + (n == 1 ? .5f : 0)));
+                glyph(ic[n], b, 13, t);
+                hit(k, b, [n](const Ev&) { media_cmd(n - 1); });
+            }
+            float f = media.dur > 0 ? (float)(media.now() / media.dur) : 0;
+            Rc b{r.x + 62, r.b() - 21, r.w - 124, 5};
+            text(mmss(media.now()), {r.x + 14, b.y - 8, 44, 20}, 11, d), text(mmss(media.dur), {r.r() - 58, b.y - 8, 44, 20}, 11, d, RIGHT);
+            fill(b, 3, th.fill2), fill({b.x, b.y, b.w * f, b.h}, 3, c);
+            hit(id("islseek"), b.in(0, -7), [](const Ev& e) { if (media.dur > 0) media_seek(e.fx * media.dur); });
+        } else if (st == DAY) {
+            text(now, {r.x + 20, r.y + 10, 120, 40}, 30, t, LEFT, 600);
+            text(date, {r.x + 20, r.y + 49, 190, 22}, 13, d);
+            if (weather.ok) {
+                emoji(weather_emoji(weather.code, weather.day), {r.r() - 118, r.y + 12, 40, 40}, 26);
+                text(fmt(L"%.0f°", weather.t), {r.r() - 74, r.y + 10, 56, 40}, 26, t, RIGHT, 600);
+                text(weather_text(weather.code), {r.r() - 138, r.y + 49, 120, 22}, 13, d, RIGHT);
+            }
+        } else {
+            float x = r.x + 18;
+            if (art) {
+                x = r.x + 7;
+                float f = media.dur > 0 ? (float)(media.now() / media.dur) : 1, cy = r.cy(), q = bh / 2 - 7;
+                img(media.art.Get(), {x, cy - q, 2 * q, 2 * q}, q, a);
+                ring(x + q, cy, q + 1.6f, 2, f, c, fade(th.fill2, a));
+                x += 2 * q + 12;
+            }
+            text(now, {x, r.y, tw_ + 2, r.h - 1}, 14, t, LEFT, 700), x += tw_ + 8;
+            if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
+            if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600);
+        }
+        unclip();
+    }
+};
+
+// ================================================================ the dock
+struct DockItem { App app; vector<HWND> win; bool pin = false, on = false, flash = false; };
+static std::unordered_map<wstring, ULONGLONG> bounce;
+struct Dock;
+static void peek_show(Dock* d, const DockItem& i, RECT r);
+static void peek_hide(bool now = false);
+
+struct Dock : Surface {
+    vector<DockItem> items;
+    RECT strip{};
+    bool dragged = false;
+    float grab = 0;
+    uint64_t peeked = 0;
+    wstring sig;
+    bool veil = false;
+    static float size() { return cfg.f("dock.size", 44); }
+    static float pad() { return 8; }
+    static float bar() { return size() + 2 * pad() + 4; }
+    void build() {
+        items.clear();
+        bool here = cfg.b("dock.here", true);
+        for (auto& p : pins) items.push_back({p, {}, true});
+        for (auto& w : wins) {
+            if (here && w.mon != mon && !demo) continue;
+            auto i = std::find_if(items.begin(), items.end(), [&](auto& x) { return x.app.key == w.key; });
+            if (i == items.end()) items.push_back({{app_name(w), w.path, L"", w.key, L""}}), i = items.end() - 1;
+            i->win.push_back(w.h), i->on |= w.h == fg, i->flash |= w.flash;
+        }
+        wstring g = fmt(L"%d %d %d %.2f %.0f %.2f", strip.left, strip.right, strip.bottom, s, size(), cfg.f("dock.mag", .45f));
+        for (auto& i : items) g += i.app.key + fmt(L"%d%d%d%d|", i.pin, (int)i.win.size(), i.on, i.flash);
+        if (g == sig) return; // a new title alone changes nothing here
+        sig = g;
+        fit();
+    }
+    void fit() { // the window is just wide enough for the icons at their largest
+        int n = (int)items.size() + 2;
+        float w = n * (size() + 8) + size() * 4 + 80, h_ = bar() + size() * cfg.f("dock.mag", .45f) + 26;
+        int W_ = std::min((int)(w * s), (int)(strip.right - strip.left)), H_ = (int)(h_ * s);
+        int x = (strip.left + strip.right - W_) / 2, y = strip.bottom - H_;
+        if (W_ != pw || H_ != ph || x != px || y != py) place(x, y, W_, H_);
+        touch();
+    }
+    bool covered() {
+        wstring m = cfg.s("dock.mode", L"always");
+        if (m == L"auto") return true;
+        if (m != L"smart" || !fg) return false;
+        RECT r, me{px, strip.bottom - (int)(bar() * s) - 8, px + pw, strip.bottom}, x;
+        for (auto& w : wins) if (w.mon == mon && !w.min && GetWindowRect(w.h, &r) && IntersectRect(&x, &r, &me)) return true;
+        return false;
+    }
+    LRESULT message(UINT m, WPARAM, LPARAM, bool&) override {
+        if (m == WM_MOUSEMOVE) touch();
+        return 0;
+    }
+    void left() override { peek_hide(); peeked = 0; }
+    void use(const DockItem& i, const Ev& e) {
+        peek_hide(true);
+        if (i.win.empty() || e.kind == MCLICK) {
+            bounce[i.app.key] = GetTickCount64();
+            App a = i.app;
+            launch(a);
+            return;
+        }
+        auto at = std::find(i.win.begin(), i.win.end(), fg);
+        if (e.kind == WHEEL) { if (i.win.size() > 1) activate(i.win[at == i.win.end() ? 0 : (at - i.win.begin() + (e.wheel < 0 ? 1 : i.win.size() - 1)) % i.win.size()]); return; }
+        if (at == i.win.end()) activate(i.win[0]);
+        else if (i.win.size() > 1) activate(i.win[(at - i.win.begin() + 1) % i.win.size()]);
+        else ShowWindowAsync(fg, SW_MINIMIZE);
+    }
+    void menu(DockItem i, POINT p) {
+        peek_hide(true);
+        vector<std::pair<int, wstring>> v;
+        for (size_t n = 0; n < i.win.size() && n < 10; ++n) {
+            wchar_t t[64]{};
+            GetWindowTextW(i.win[n], t, 60);
+            v.push_back({100 + (int)n, t});
+        }
+        if (!i.win.empty()) v.push_back({0, L""});
+        v.push_back({1, i.win.empty() ? T(L"Open", L"فتح") : T(L"New window", L"نافذة جديدة")});
+        v.push_back({2, T(L"Run as administrator", L"تشغيل كمسؤول")});
+        v.push_back({3, i.pin ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")});
+        if (!i.win.empty()) v.push_back({4, i.win.size() > 1 ? T(L"Close all windows", L"إغلاق كل النوافذ") : T(L"Close", L"إغلاق")});
+        v.push_back({0, L""}), v.push_back({5, T(L"Dock settings", L"إعدادات الدوك")});
+        int r = popup(host, p, v);
+        if (r >= 100) activate(i.win[r - 100]);
+        else if (r == 1) bounce[i.app.key] = GetTickCount64(), launch(i.app);
+        else if (r == 2) launch(i.app, true);
+        else if (r == 3) { pin(i.app, !i.pin); shell_update(true); }
+        else if (r == 4) for (HWND w : i.win) PostMessageW(w, WM_CLOSE, 0, 0);
+        else if (r == 5) settings_open(L"dock");
+    }
+    void paint() override {
+        float I = size(), G = 6, mag = cfg.f("dock.mag", .45f), B = bar();
+        bool inside = my > H() - B - 14 && hits.size() ? hot != 0 : hot != 0;
+        float act = to(id("act"), inside ? 1.f : 0.f, 18), off = to(id("off"), covered() && !hot ? 1.f : 0.f, 16);
+        float down = off * (B + 12);
+        if (off > .5f) fill({0, H() - 3, W(), 3}, 0, rgb(0, 1.2f / 255)), hit(id("edge"), {0, H() - 3, W(), 3}, nullptr, CLICK);
+        struct Slot { int kind, n; float w, x, k; }; // kind 0 start 1 app 2 line 3 bin
+        vector<Slot> v;
+        if (cfg.b("dock.start", true)) v.push_back({0, 0});
+        bool line_ = false, any = false;
+        for (int n = 0; n < (int)items.size(); ++n) {
+            if (!items[n].pin && !line_ && any) v.push_back({2, 0}), line_ = true;
+            v.push_back({1, n}), any = true;
+        }
+        if (cfg.b("dock.bin", true)) v.push_back({2, 1}), v.push_back({3, 0});
+        float all = 0;
+        for (auto& q : v) q.w = q.kind == 2 ? 9 : I + G, q.x = all, all += q.w;
+        float x0 = W() / 2 - all / 2, grown = 0;
+        for (auto& q : v) {
+            float d = (mx - (x0 + q.x + q.w / 2)) / (I * 1.35f);
+            q.k = q.kind == 2 || mx < -1e5f ? 0 : act * mag * expf(-d * d);
+            grown += q.k * I;
+        }
+        if (mx < -1e5f) for (auto& q : v) q.k = 0;
+        float x = W() / 2 - (all + grown) / 2, by = H() - B - 6 + down;
+        Rc back{x - pad(), by, all + grown + 2 * pad(), B};
+        float bx = to(id("bx"), back.x, 26), bw_ = to(id("bw"), back.w, 26);
+        back.x = bx, back.w = bw_;
+        shadow(back, 20 * th.radius, 12, .09f);
+        glass(back, 20 * th.radius);
+        hit(id("dockback"), back, [](const Ev& e) { if (e.kind == RCLICK) menu_shell(e.screen, L"dock", 1); }, RCLICK);
+        for (auto& q : v) {
+            float z = I * (1 + q.k), w = q.w + q.k * I;
+            if (q.kind == 2) {
+                line(x + w / 2, by + 14, x + w / 2, by + B - 14, th.line, 1);
+                x += w;
+                continue;
+            }
+            uint64_t k = q.kind == 1 ? idw("dock", items[q.n].app.key) : id("dockfix", q.kind);
+            float px_ = to(k ^ 77, x, 26), lift = 0;
+            Rc r{px_ + (w - z) / 2, by + B - pad() - 4 - z, z, z};
+            if (q.kind == 0) {
+                Rc g = r.in(z * .06f);
+                fill(g, g.h * .28f * th.radius, mix(th.accent, rgb(0xffffff), .10f * hov(k)));
+                glyph(0xE945, g, g.h * .56f, th.on_accent);
+                hit(k, {px_, by, w, B}, [m = mon](const Ev& e) { if (e.kind == RCLICK) send_keys({VK_LWIN, 'X'}); else panel_open(L"start", e.rect, m); }, CLICK | RCLICK, T(L"Start", L"ابدأ"));
+            } else if (q.kind == 3) {
+                static const wstring bin = L"::{645FF040-5081-101B-9F08-00AA002F954E}";
+                if (auto* b = icon(bin)) img(b, r);
+                else glyph(0xE74D, r, z * .5f, th.text);
+                hit(k, {px_, by, w, B}, [](const Ev& e) {
+                    if (e.kind == CLICK) return run(L"explorer.exe", L"shell:RecycleBinFolder");
+                    if (popup(host, e.screen, {{1, T(L"Empty the Recycle Bin...", L"تفريغ سلة المحذوفات...")}}) == 1) bg([] { SHEmptyRecycleBinW(nullptr, nullptr, 0); }); // Windows asks first
+                }, CLICK | RCLICK, T(L"Recycle Bin", L"سلة المحذوفات"));
+            } else {
+                auto& i = items[q.n];
+                if (auto f = bounce.find(i.app.key); f != bounce.end()) { // jumps until it is there
+                    float t = (GetTickCount64() - f->second) / 1000.f;
+                    if (t > 2.4f || (t > .45f && !i.win.empty())) bounce.erase(f);
+                    else lift = 16 * std::abs(sinf(t * 6.6f)), set_to(id("tick"), 0), to(id("tick"), 1);
+                }
+                r.y -= lift;
+                if (auto* b = icon(i.app.target)) img(b, r);
+                else {
+                    fill(r.in(z * .08f), z * .24f, th.fill2);
+                    text(i.app.name.substr(0, 1), r, z * .42f, th.text, CENTER, 600);
+                }
+                if (!i.win.empty()) {
+                    float dw = to(k ^ 99, i.on ? 16.f : 5.f, 22);
+                    fill({px_ + w / 2 - dw / 2, by + B - 6.5f, dw, 3.5f}, 2, i.flash ? rgb(0xffa726) : i.on ? th.accent : fade(th.text, .55f));
+                }
+                if (i.flash) fill({r.r() - 11, r.y - 1, 11, 11}, 5.5f, rgb(0xff5252));
+                hit(k, {px_, by - 6, w, B + 6}, [this, i, x](const Ev& e) {
+                    if (e.kind == DOWN) { dragged = false, grab = e.x; return; }
+                    if (e.kind == DRAG) {
+                        if (std::abs(e.x - grab) > 14 && i.pin) dragged = true;
+                        if (!dragged) return;
+                        peek_hide(true);
+                        int from = -1;
+                        for (int n = 0; n < (int)pins.size(); ++n) if (pins[n].key == i.app.key) from = n;
+                        int step_ = (int)std::lround((e.x - grab) / (size() + 6));
+                        int dest = std::clamp(from + step_, 0, (int)pins.size() - 1);
+                        if (from >= 0 && step_ && dest != from) {
+                            App a = pins[from];
+                            pins.erase(pins.begin() + from), pins.insert(pins.begin() + dest, a);
+                            grab += (dest - from) * (size() + 6);
+                            shell_update(true);
+                        }
+                        return;
+                    }
+                    if (e.kind == UP) { if (dragged) pins_save(); return; }
+                    if (e.kind == RCLICK) menu(i, e.screen);
+                    else if (!dragged || e.kind != CLICK) use(i, e);
+                }, CLICK | RCLICK | MCLICK | WHEEL | DOWN | DRAG | UP, i.win.empty() || !cfg.b("dock.peek", true) ? i.app.name : L"");
+                if (hot == k && peeked != k && !held) {
+                    peeked = k;
+                    if (!i.win.empty() && cfg.b("dock.peek", true)) {
+                        RECT rr{px + (int)(px_ * s), py + (int)(by * s), px + (int)((px_ + w) * s), py + ph};
+                        peek_show(this, i, rr);
+                    } else peek_hide();
+                }
+            }
+            x += w;
+        }
+        if (hot == id("dockback") || !hot) peeked = 0;
+    }
+};
+
+// ================================================================ live pictures of the windows above the dock
+struct Peek : Surface {
+    DockItem item;
+    vector<HTHUMBNAIL> thumbs;
+    static constexpr float TW = 208, TH = 128;
+    void clear() { for (auto t : thumbs) DwmUnregisterThumbnail(t); thumbs.clear(); }
+    void closed() override { clear(); }
+    void left() override { peek_hide(); }
+    LRESULT message(UINT m, WPARAM, LPARAM, bool&) override { if (m == WM_MOUSEMOVE) KillTimer(host, 79); return 0; }
+    void set(const DockItem& i, RECT near_, HMONITOR m) {
+        clear();
+        item = i, mon = m, s = dpi_of(m);
+        int n = std::min(6, (int)i.win.size());
+        int w = (int)((n * (TW + 10) + 26) * s), hh = (int)((TH + 62) * s);
+        MONITORINFO mi{sizeof mi};
+        GetMonitorInfoW(m, &mi);
+        int x = std::clamp((int)(near_.left + near_.right) / 2 - w / 2, (int)mi.rcMonitor.left + 4, std::max((int)mi.rcMonitor.left + 4, (int)mi.rcMonitor.right - w - 4));
+        place(x, near_.top - hh - 2, w, hh);
+        show(false), touch();
+        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        for (int k = 0; k < n; ++k) {
+            HTHUMBNAIL t;
+            if (FAILED(DwmRegisterThumbnail(h, i.win[k], &t))) continue;
+            thumbs.push_back(t);
+            SIZE z{1, 1};
+            DwmQueryThumbnailSourceSize(t, &z);
+            float q = std::min(TW / std::max(1L, z.cx), TH / std::max(1L, z.cy)), tw_ = z.cx * q, th_ = z.cy * q;
+            float X = 18 + k * (TW + 10) + (TW - tw_) / 2, Y = 40 + (TH - th_) / 2;
+            DWM_THUMBNAIL_PROPERTIES p{DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_OPACITY | DWM_TNP_SOURCECLIENTAREAONLY};
+            p.fVisible = TRUE, p.opacity = 255, p.fSourceClientAreaOnly = FALSE;
+            p.rcDestination = {(int)(X * s), (int)(Y * s), (int)((X + tw_) * s), (int)((Y + th_) * s)};
+            DwmUpdateThumbnailProperties(t, &p);
+        }
+    }
+    void paint() override {
+        glass({6, 6, W() - 12, H() - 12}, 18 * th.radius, .25f);
+        for (int k = 0; k < std::min(6, (int)item.win.size()); ++k) {
+            HWND w = item.win[k];
+            Rc c{13 + k * (TW + 10), 10, TW + 10, H() - 20};
+            uint64_t i = id("peek", k), q = id("peekx", k);
+            fill(c, 13 * th.radius, fade(th.fill2, std::max(hov(i), hov(q))));
+            wchar_t t[128]{};
+            GetWindowTextW(w, t, 128);
+            text(t, {c.x + 10, c.y + 2, c.w - 42, 26}, 12.5f, th.text, LEFT, 500);
+            hit(i, c, [w](const Ev& e) { peek_hide(true); if (e.kind == MCLICK) PostMessageW(w, WM_CLOSE, 0, 0); else activate(w); }, CLICK | MCLICK);
+            iconbtn(q, {c.r() - 30, c.y + 3, 24, 24}, 0xE711, [w] { PostMessageW(w, WM_CLOSE, 0, 0), peek_hide(true); }, L"", 10);
+        }
+    }
+};
+static Peek* peek = nullptr;
+static struct { Dock* d; DockItem i; RECT r; } peek_next;
+static void peek_show(Dock* d, const DockItem& i, RECT r) {
+    if (demo) return;
+    peek_next = {d, i, r};
+    KillTimer(host, 79);
+    bool open_ = peek && peek->shown;
+    SetTimer(host, 78, open_ ? 60 : 380, [](HWND h, UINT, UINT_PTR t, DWORD) {
+        KillTimer(h, t);
+        if (!peek_next.d || !peek_next.d->hot) return;
+        if (!peek) peek = new Peek, peek->create(true);
+        peek->set(peek_next.i, peek_next.r, peek_next.d->mon);
+    });
+}
+static void peek_hide(bool now) {
+    KillTimer(host, 78);
+    if (!peek || !peek->shown) return;
+    if (now) { KillTimer(host, 79); peek->hide(); return; }
+    SetTimer(host, 79, 220, [](HWND h, UINT, UINT_PTR t, DWORD) {
+        KillTimer(h, t);
+        if (peek && !peek->hot) peek->hide();
+    });
+}
+
+// ================================================================ all screens
+struct Screen { HMONITOR m; Bar* bar = nullptr; Island* isl = nullptr; Dock* dock = nullptr; bool full = false; };
+static vector<Screen> screens;
+
+static wstring screen_name(HMONITOR m) {
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof mi;
+    GetMonitorInfoW(m, &mi);
+    return mi.szDevice;
+}
+void shell_build() {
+    if (demo) return;
+    peek_hide(true);
+    for (auto& s : screens)
+        for (Surface* x : {(Surface*)s.bar, (Surface*)s.isl, (Surface*)s.dock})
+            if (x) unreserve(x->h), x->hide(), x->dead = true;
+    screens.clear();
+    vector<HMONITOR> ms;
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM l) -> BOOL { ((vector<HMONITOR>*)l)->push_back(m); return TRUE; }, (LPARAM)&ms);
+    wstring where_bar = cfg.s("bar.screens", L"all"), where_dock = cfg.s("dock.screens", L"all");
+    for (HMONITOR m : ms) {
+        Screen sc{m};
+        MONITORINFO mi{sizeof mi};
+        GetMonitorInfoW(m, &mi);
+        bool main = mi.dwFlags & MONITORINFOF_PRIMARY;
+        RECT r = mi.rcMonitor;
+        float s = dpi_of(m);
+        auto ok = [&](const wstring& w) { return w == L"all" || (w == L"main" && main) || (w == L"side" && !main); };
+        if (ok(where_bar) && cfg.b("bar.on", true)) {
+            int full = (int)((bar_h() + 2 * gap_top) * s);
+            sc.bar = new Bar;
+            sc.bar->mon = m, sc.bar->s = s;
+            sc.bar->create(true);
+            sc.bar->place(r.left, r.top, r.right - r.left, full);
+            reserve(sc.bar->h, m, ABE_TOP, full - (int)(gap_top / 2 * s), nullptr);
+            sc.bar->show();
+        }
+        if (ok(where_bar) && cfg.b("island.on", true)) {
+            sc.isl = new Island;
+            sc.isl->mon = m, sc.isl->s = s;
+            sc.isl->create(true);
+            int w = (int)(460 * s);
+            sc.isl->place((r.left + r.right - w) / 2, r.top, w, (int)(170 * s));
+            sc.isl->show();
+        }
+        if (ok(where_dock) && cfg.b("dock.on", true)) {
+            sc.dock = new Dock;
+            sc.dock->mon = m, sc.dock->s = s;
+            sc.dock->create(true);
+            sc.dock->strip = r;
+            if (cfg.s("dock.mode", L"always") == L"always") {
+                RECT got = r;
+                reserve(sc.dock->h, m, ABE_BOTTOM, (int)((Dock::bar() + 10) * s), &got);
+                sc.dock->strip.bottom = got.bottom;
+            }
+            sc.dock->build();
+            sc.dock->show();
+        }
+        screens.push_back(sc);
+    }
+    shell_full_screen();
+}
+void shell_update(bool layout) {
+    for (auto& s : screens) {
+        if (s.bar) if (auto g = s.bar->signature(); g != s.bar->sig) s.bar->sig = g, s.bar->touch();
+        if (s.isl && !layout) s.isl->touch();
+        if (s.dock && layout) s.dock->build();
+    }
+}
+void shell_full_screen() {
+    for (auto& s : screens) {
+        if (s.dock) if (bool v = s.dock->covered(); v != s.dock->veil) s.dock->veil = v, s.dock->touch();
+        bool f = calm_on || full_screen(s.m);
+        if (f == s.full) continue;
+        s.full = f;
+        for (Surface* x : {(Surface*)s.bar, (Surface*)s.isl, (Surface*)s.dock})
+            if (x) f ? x->hide() : x->show();
+    }
+}
+void shell_tick() {
+    static wstring last_time;
+    wstring now = time_text();
+    bool live = media.any && media.playing;
+    for (auto& s : screens) {
+        if (s.full) continue;
+        if (s.bar) if (auto g = s.bar->signature(); g != s.bar->sig) s.bar->sig = g, s.bar->touch();
+        if (s.isl && (now != last_time || live || timer_.on || s.isl->state < Island::REST)) s.isl->touch();
+    }
+    last_time = now;
+}
+void island_say(int what) {
+    static const char* sw[] = {"island.volume", "island.track", "island.timer", "island.lang", "island.copy"};
+    if (!cfg.b(sw[what], true) || demo) return;
+    static ULONGLONG born = GetTickCount64();
+    if (GetTickCount64() - born < 3000) return; // the first look at everything is not news
+    static const int ms[] = {1500, 3200, 8000, 1300, 1100};
+    POINT p;
+    GetCursorPos(&p);
+    say_what = what, say_until = GetTickCount64() + ms[what];
+    say_on = what == 2 ? nullptr : MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+    for (auto& s : screens) if (s.isl) s.isl->touch();
+    SetTimer(host, 80, ms[what] + 30, [](HWND h, UINT, UINT_PTR t, DWORD) {
+        KillTimer(h, t);
+        for (auto& s : screens) if (s.isl) s.isl->touch();
+    });
+}
+
+// ================================================================ menus
+int popup(HWND owner, POINT p, const vector<std::pair<int, wstring>>& items, int checked) {
+    HMENU m = CreatePopupMenu();
+    for (auto& [i, t] : items)
+        if (t.empty()) AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+        else {
+            wstring e = t;
+            for (size_t k = 0; (k = e.find(L'&', k)) != wstring::npos; k += 2) e.insert(k, 1, L'&');
+            AppendMenuW(m, MF_STRING | (i == checked ? MF_CHECKED : 0), i, e.c_str());
+        }
+    tip_hide();
+    SetForegroundWindow(owner);
+    int r = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON | (ar ? TPM_LAYOUTRTL | TPM_RIGHTALIGN : 0), p.x, p.y, 0, owner, nullptr);
+    DestroyMenu(m);
+    return r;
+}
+void menu_shell(POINT p, const wstring& item, int zone) {
+    vector<std::pair<int, wstring>> v;
+    auto l = cfg.list("bar.left", bar_left), r = cfg.list("bar.right", bar_right);
+    auto il = std::find(l.begin(), l.end(), item), ir = std::find(r.begin(), r.end(), item);
+    bool L_ = il != l.end(), R_ = ir != r.end();
+    if (L_ || R_) {
+        for (auto& k : bar_kinds) if (item == k.id) v.push_back({1, wstring(T(L"Remove ", L"إزالة ")) + T(k.en, k.arb)});
+        v.push_back({2, T(L"Move left", L"تحريك لليسار")}), v.push_back({3, T(L"Move right", L"تحريك لليمين")});
+        v.push_back({4, L_ ? T(L"To the right side", L"للجهة اليمين") : T(L"To the left side", L"للجهة اليسار")}), v.push_back({0, L""});
+    }
+    v.push_back({10, zone == 1 ? T(L"Dock settings", L"إعدادات الدوك") : item == L"island" ? T(L"Island settings", L"إعدادات الجزيرة") : T(L"Add or change widgets", L"إضافة أو تعديل القطع")});
+    v.push_back({11, T(L"All settings", L"كل الإعدادات")}), v.push_back({12, T(L"Task Manager", L"مدير المهام")}), v.push_back({0, L""});
+    if (!try_mode) v.push_back({13, cfg.b("bar.replace", true) ? T(L"Bring the Windows taskbar back", L"رجّع شريط مهام الويندوز") : T(L"Hide the Windows taskbar", L"إخفاء شريط مهام الويندوز")});
+    v.push_back({14, T(L"Quit Barq", L"إغلاق برق")});
+    int c = popup(host, p, v);
+    auto& from = L_ ? l : r;
+    auto& to_ = L_ ? r : l;
+    int at = L_ ? (int)(il - l.begin()) : (int)(ir - r.begin());
+    if (c == 1 || c == 4) {
+        from.erase(from.begin() + at);
+        if (c == 4) to_.insert(L_ ? to_.begin() : to_.end(), item);
+    } else if (c == 2 && at > 0) std::swap(from[at], from[at - 1]);
+    else if (c == 3 && at + 1 < (int)from.size()) std::swap(from[at], from[at + 1]);
+    if (c >= 1 && c <= 4) cfg.setlist("bar.left", l), cfg.setlist("bar.right", r);
+    if (c == 10) settings_open(zone == 1 ? L"dock" : item == L"island" ? L"island" : L"bar");
+    if (c == 11) settings_open();
+    if (c == 12) run(L"taskmgr.exe");
+    if (c == 13) cfg.set("bar.replace", !cfg.b("bar.replace", true));
+    if (c == 14) PostMessageW(host, WM_CLOSE, 0, 0);
+}
+
+// ================================================================ sample pictures
+Surface* demo_surface(const wchar_t* which, int x, int y) {
+    wstring w = which;
+    if (w == L"bar") { auto* b = new Bar; b->create(true), b->place(0, 0, 1920, 46); return b; }
+    if (w == L"dock") {
+        auto* d = new Dock;
+        d->create(true), d->strip = {0, 0, 1920, 1080};
+        d->build();
+        if (x >= 0) d->mx = x - d->px + 0.f, d->my = d->H() - 30, d->hot = 1;
+        return d;
+    }
+    auto* i = new Island;
+    i->create(true), i->force = _wtoi(which), i->place(x, y, 460, 170);
+    return i;
+}
