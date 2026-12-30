@@ -19,6 +19,7 @@
 - Light by day and dark by night, for Barq and Windows. Glass in the colours of the hour. Both are off until you switch them on.
 
 **Fixed**
+- Barq could stop when a program that plays sound opened or closed at the wrong moment. The Windows taskbar came back by itself, but Barq was gone.
 - The settings window used far too much of the processor while it was open.
 
 مواقيت الصلاة على كرت وبالبار وبلوحة البيت، مع تذكير قبل الأذان وتوقيف الأغاني، والتنبيه بيطلع حتى فوق اللعبة. التاريخ الهجري، أذكار ومسبحة، وعد تنازلي لرمضان والعيد ومناسباتك. ولما يكون أكثر من صوت شغّال، اسكرول على الجزيرة وبتتنقل بينهم. نسخ نص من الشاشة، لاقط ألوان، حفظ أماكن النوافذ، صوت لكل برنامج، بطارية أجهزة البلوتوث، وورقة ملاحظات على سطح المكتب. وضع لعب بيهدّي برق وأنت بتلعب، وفاتح وغامق وألوان حسب الوقت.

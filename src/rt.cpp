@@ -30,12 +30,37 @@ Weather weather;
 // thinks is current.
 using Session = mc::GlobalSystemMediaTransportControlsSession;
 using State = mc::GlobalSystemMediaTransportControlsSessionPlaybackStatus;
+// While a program opens or closes, Windows may answer with nothing at all. Asking that nothing
+// for more would end Barq, and no catch would stop it. So it becomes an ordinary error here.
+template <class T> static T need(T x) {
+    if (!x) throw winrt::hresult_error(E_POINTER);
+    return x;
+}
+// Windows changes what a session says on a thread of its own and guards it with nothing: whoever asks from
+// another thread at that moment gets an empty answer or broken memory. Inside its own events it stands still.
+// So the state is asked for only there, and kept here. Titles come from somewhere else and can be asked for any time.
 struct Src {
     Session s{nullptr};
     winrt::event_token a, b, c;
     std::atomic<bool> fresh{true}; // title and picture are read again only when they changed
-    Media m;
+    Media m; // key and app stay the same, the rest belongs to media_read
+    std::mutex lock; // for the lines below
+    bool playing = false;
+    double pos = 0, dur = 0;
+    winrt::Windows::Foundation::DateTime when{};
     ~Src() { try { if (s) s.MediaPropertiesChanged(a), s.PlaybackInfoChanged(b), s.TimelinePropertiesChanged(c); } catch (...) {} }
+    void state() {
+        bool on = need(s.GetPlaybackInfo()).PlaybackStatus() == State::Playing;
+        std::lock_guard l(lock);
+        playing = on;
+    }
+    void place() {
+        auto t = need(s.GetTimelineProperties());
+        double p = t.Position().count() / 1e7, d = (t.EndTime() - t.StartTime()).count() / 1e7;
+        auto w = t.LastUpdatedTime();
+        std::lock_guard l(lock);
+        pos = p, dur = d, when = w;
+    }
 };
 vector<Media> tunes;
 Media tune_said;
@@ -43,7 +68,10 @@ static wstring picked; // by hand
 static mc::GlobalSystemMediaTransportControlsSessionManager mgr{nullptr};
 static std::mutex src_lock;
 static vector<std::shared_ptr<Src>> srcs;
-static std::atomic<bool> pending, again, others{true};
+static wstring src_now; // the program that Windows thinks is current
+static std::atomic<bool> pending, again;
+static std::atomic<int> lists;
+static int list_is = 0;
 
 static void media_read();
 static void media_soon() {
@@ -70,29 +98,33 @@ static size_t tune_choose(const vector<Media>& v, wstring& pick, const wstring& 
     return i == v.size() ? 0 : i;
 }
 static void media_show() { shell_update(), island_touch(), panels_touch(), cards_tick(false); }
-static void media_read() {
+static void media_list() { // a program came or went. Called where Windows tells about it, see above
+    int n = ++lists;
     vector<std::shared_ptr<Src>> v;
-    if (others.exchange(false)) { // a program came or went
-        std::map<wstring, int> same;
-        for (auto&& s : mgr.GetSessions()) try {
-            auto q = std::make_shared<Src>();
-            q->s = s, q->m.app = s.SourceAppUserModelId();
-            int n = same[q->m.app]++;
-            q->m.key = n ? q->m.app + fmt(L"#%d", n) : q->m.app;
-            std::weak_ptr<Src> w = q;
-            q->a = s.MediaPropertiesChanged([w](auto&&, auto&&) { if (auto q = w.lock()) q->fresh = true; media_soon(); });
-            q->b = s.PlaybackInfoChanged([](auto&&, auto&&) { media_soon(); });
-            q->c = s.TimelinePropertiesChanged([](auto&&, auto&&) { media_soon(); });
-            v.push_back(q);
-        } catch (...) {}
-        vector<std::shared_ptr<Src>> old = v;
-        { std::lock_guard l(src_lock); std::swap(srcs, old); }
-    } else {
-        std::lock_guard l(src_lock);
-        v = srcs;
-    }
+    std::map<wstring, int> same;
     wstring now;
     try { if (auto c = mgr.GetCurrentSession()) now = c.SourceAppUserModelId(); } catch (...) {}
+    try {
+        for (auto&& s : need(mgr.GetSessions())) try {
+            auto q = std::make_shared<Src>();
+            q->s = need(s), q->m.app = s.SourceAppUserModelId();
+            int k = same[q->m.app]++;
+            q->m.key = k ? q->m.app + fmt(L"#%d", k) : q->m.app;
+            std::weak_ptr<Src> w = q;
+            q->a = s.MediaPropertiesChanged([w](auto&&, auto&&) { if (auto q = w.lock()) q->fresh = true; media_soon(); });
+            q->b = s.PlaybackInfoChanged([w](auto&&, auto&&) { if (auto q = w.lock()) try { q->state(); } catch (...) {} media_soon(); });
+            q->c = s.TimelinePropertiesChanged([w](auto&&, auto&&) { if (auto q = w.lock()) try { q->place(); } catch (...) {} media_soon(); });
+            v.push_back(q);
+            q->state(), q->place();
+        } catch (...) {}
+    } catch (...) {}
+    std::lock_guard l(src_lock);
+    if (n > list_is) list_is = n, srcs.swap(v), src_now = now; // two can come at once: the newer list stays
+}
+static void media_read() {
+    vector<std::shared_ptr<Src>> v;
+    wstring now;
+    { std::lock_guard l(src_lock); v = srcs, now = src_now; }
     struct Got { Media m; string pic; bool fresh; };
     vector<Got> got;
     for (auto& q : v) {
@@ -100,22 +132,21 @@ static void media_read() {
         g.fresh = q->fresh.exchange(false);
         try {
             if (g.fresh) {
-                auto p = q->s.TryGetMediaPropertiesAsync().get();
+                auto p = need(need(q->s.TryGetMediaPropertiesAsync()).get());
                 q->m.title = p.Title(), q->m.artist = p.Artist();
                 if (auto th_ = p.Thumbnail()) {
-                    auto st = th_.OpenReadAsync().get();
+                    auto st = need(need(th_.OpenReadAsync()).get());
                     uint32_t n = (uint32_t)std::min<uint64_t>(st.Size(), 8 << 20);
                     winrt::Windows::Storage::Streams::Buffer b(n);
-                    auto in = st.ReadAsync(b, n, winrt::Windows::Storage::Streams::InputStreamOptions::None).get();
+                    auto in = need(need(st.ReadAsync(b, n, winrt::Windows::Storage::Streams::InputStreamOptions::None)).get());
                     g.pic.assign((char*)in.data(), in.Length());
                 }
             }
             g.m = q->m;
             g.m.any = !g.m.title.empty();
-            g.m.playing = q->s.GetPlaybackInfo().PlaybackStatus() == State::Playing;
-            auto t = q->s.GetTimelineProperties();
-            g.m.pos = t.Position().count() / 1e7, g.m.dur = (t.EndTime() - t.StartTime()).count() / 1e7;
-            if (g.m.playing && g.m.dur > 0) g.m.pos += std::clamp((winrt::clock::now() - t.LastUpdatedTime()).count() / 1e7, 0., g.m.dur);
+            std::lock_guard l(q->lock);
+            g.m.playing = q->playing, g.m.pos = q->pos, g.m.dur = q->dur;
+            if (g.m.playing && g.m.dur > 0) g.m.pos += std::clamp((winrt::clock::now() - q->when).count() / 1e7, 0., g.m.dur);
         } catch (...) { // it closed in the meantime, or did not answer: then the next change reads all of it
             if (g.fresh) q->fresh = true;
             continue;
@@ -151,9 +182,15 @@ static void media_read() {
 void media_init() {
     bg([] {
         try {
-            mgr = mc::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
-            mgr.CurrentSessionChanged([](auto&&, auto&&) { media_soon(); });
-            mgr.SessionsChanged([](auto&&, auto&&) { others = true, media_soon(); });
+            mgr = need(need(mc::GlobalSystemMediaTransportControlsSessionManager::RequestAsync()).get());
+            mgr.CurrentSessionChanged([](auto&&, auto&&) {
+                wstring now;
+                try { if (auto c = mgr.GetCurrentSession()) now = c.SourceAppUserModelId(); } catch (...) {}
+                { std::lock_guard l(src_lock); src_now = now; }
+                media_soon();
+            });
+            mgr.SessionsChanged([](auto&&, auto&&) { media_list(), media_soon(); });
+            media_list();
             media_soon();
         } catch (...) {}
     });
@@ -169,25 +206,27 @@ void media_cmd(int c) {
     auto s = media_session();
     if (s) bg([=] {
         try {
-            if (c < 0) s.TrySkipPreviousAsync().get();
-            else if (c > 0) s.TrySkipNextAsync().get();
-            else s.TryTogglePlayPauseAsync().get();
+            if (c < 0) need(s.TrySkipPreviousAsync()).get();
+            else if (c > 0) need(s.TrySkipNextAsync()).get();
+            else need(s.TryTogglePlayPauseAsync()).get();
         } catch (...) {}
     });
 }
 void media_pause() {
     if (media.playing) media.pos = media.now(), media.at = GetTickCount64(), media.playing = false, media_keep(), touch_all();
-    bg([] {
-        try {
-            if (!mgr) return;
-            for (auto&& s : mgr.GetSessions())
-                if (s.GetPlaybackInfo().PlaybackStatus() == State::Playing) s.TryPauseAsync().get();
+    vector<std::shared_ptr<Src>> v;
+    { std::lock_guard l(src_lock); v = srcs; }
+    bg([v] {
+        for (auto& q : v) try { // one that does not answer must not keep the others playing
+            bool on;
+            { std::lock_guard l(q->lock); on = q->playing; }
+            if (on) need(q->s.TryPauseAsync()).get();
         } catch (...) {}
     });
 }
 void media_seek(double sec) {
     media.pos = sec, media.at = GetTickCount64(), media_keep();
-    if (auto s = media_session()) bg([=] { try { s.TryChangePlaybackPositionAsync((int64_t)(sec * 1e7)).get(); } catch (...) {} });
+    if (auto s = media_session()) bg([=] { try { need(s.TryChangePlaybackPositionAsync((int64_t)(sec * 1e7))).get(); } catch (...) {} });
 }
 void media_pick(const wstring& key) {
     for (auto& t : tunes) if (t.key == key) { picked = key, media = Media(t); break; }
@@ -231,7 +270,7 @@ static wstring read_with(const winrt::Windows::Globalization::Language& l, const
     auto en = oc::OcrEngine::TryCreateFromLanguage(l);
     if (!en) return {};
     wstring o;
-    for (auto&& line : en.RecognizeAsync(pic).get().Lines()) {
+    for (auto&& line : need(need(need(en.RecognizeAsync(pic)).get()).Lines())) {
         struct W { wstring t; float x; };
         vector<W> w;
         wstring all;
@@ -311,7 +350,7 @@ void radios_get() {
     bg([] {
         Radios r;
         try {
-            for (auto&& x : rd::Radio::GetRadiosAsync().get()) {
+            for (auto&& x : need(need(rd::Radio::GetRadiosAsync()).get())) {
                 int on = x.State() == rd::RadioState::On;
                 if (x.Kind() == rd::RadioKind::WiFi) r.wifi = std::max(r.wifi, on);
                 if (x.Kind() == rd::RadioKind::Bluetooth) r.bt = std::max(r.bt, on);
@@ -327,9 +366,9 @@ void radio_set(bool bluetooth, bool on) {
     (bluetooth ? radios.bt : radios.wifi) = on;
     bg([=] {
         try {
-            rd::Radio::RequestAccessAsync().get();
-            for (auto&& x : rd::Radio::GetRadiosAsync().get())
-                if (x.Kind() == (bluetooth ? rd::RadioKind::Bluetooth : rd::RadioKind::WiFi)) x.SetStateAsync(on ? rd::RadioState::On : rd::RadioState::Off).get();
+            need(rd::Radio::RequestAccessAsync()).get();
+            for (auto&& x : need(need(rd::Radio::GetRadiosAsync()).get()))
+                if (x.Kind() == (bluetooth ? rd::RadioKind::Bluetooth : rd::RadioKind::WiFi)) need(x.SetStateAsync(on ? rd::RadioState::On : rd::RadioState::Off)).get();
         } catch (...) {}
         Sleep(600);
         radios_get();
