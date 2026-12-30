@@ -1,4 +1,8 @@
-## 0.2.0
+## 0.2.1
+
+Memory that Barq no longer needs goes back to Windows every few minutes and when a game starts, not only when a panel closes. Everything else is new since 0.2.0:
+
+الذاكرة اللي برق ما عاد محتاجها بترجع لويندوز كل كم دقيقة ولما تبدأ لعبة. والباقي كله جديد من 0.2.0:
 
 **Prayer and days**
 - The five prayer times on a desktop card, in the bar and in the home panel, worked out on your PC from your town. The method follows your region and can be changed, and every time can be moved by minutes.

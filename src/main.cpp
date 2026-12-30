@@ -29,6 +29,7 @@ static void replace(bool on) { // our bar instead of the one of Windows
     else tray_stop(), taskbar_hide(false);
 }
 static void trim() { // what a panel or a page needed goes back to Windows
+    PROF("trim");
     HeapCompact(GetProcessHeap(), 0);
     SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
 }
@@ -88,6 +89,8 @@ static void tick() {
     bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
     if (two) play_tick();
     bool rest = play.on && cfg.b("game.on", true); // the PC belongs to the game: once in ten seconds is enough
+    static bool rested = false;
+    if (rest != rested && (rested = rest)) SetTimer(host, T_TRIM, 1500, nullptr); // and so does the memory
     if (two && !calm_on && (!rest || over || n % 10 == 0)) {
         { PROF("stats"); stats_tick(over || on_bar(L"gpu")); }
         overlay_tick();
@@ -107,6 +110,12 @@ static void tick() {
         island_say(2), panels_touch();
     }
     if (rest && n % 10) return;
+#ifdef BARQ_PROF
+    const unsigned every = 20; // for tests
+#else
+    const unsigned every = 180;
+#endif
+    if (n % every == 0 && std::none_of(surfaces.begin(), surfaces.end(), [](auto* s) { return s->panel && s->shown; })) SetTimer(host, T_TRIM, 500, nullptr); // what live use has gathered
     if (n % 120 == 6 && (cfg.b("bat.on", true) || on_bar(L"bat"))) bats_read();
     wstring now = time_text();
     bool minute = now != last;

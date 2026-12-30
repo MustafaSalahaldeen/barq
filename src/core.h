@@ -29,7 +29,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-#define BARQ_VERSION L"0.2.0"
+#define BARQ_VERSION L"0.2.1"
 
 // ---------------------------------------------------------------- language
 extern bool ar; // the interface is Arabic
