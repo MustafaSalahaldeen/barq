@@ -54,6 +54,7 @@ static void media_soon() {
             try { media_read(); } catch (...) {}
         } while (again);
         pending = false;
+        if (again) media_soon(); // something changed just before the line above
     });
 }
 static size_t tune_choose(const vector<Media>& v, wstring& pick, const wstring& started, const wstring& now) {
@@ -115,7 +116,10 @@ static void media_read() {
             auto t = q->s.GetTimelineProperties();
             g.m.pos = t.Position().count() / 1e7, g.m.dur = (t.EndTime() - t.StartTime()).count() / 1e7;
             if (g.m.playing && g.m.dur > 0) g.m.pos += std::clamp((winrt::clock::now() - t.LastUpdatedTime()).count() / 1e7, 0., g.m.dur);
-        } catch (...) { continue; } // it closed in the meantime
+        } catch (...) { // it closed in the meantime, or did not answer: then the next change reads all of it
+            if (g.fresh) q->fresh = true;
+            continue;
+        }
         g.m.at = GetTickCount64();
         if (g.m.any) got.push_back(std::move(g));
     }
@@ -154,7 +158,7 @@ void media_init() {
         } catch (...) {}
     });
 }
-static Session media_session() { // called on a thread: the program behind what is shown
+static Session media_session() { // the program behind what is shown
     std::lock_guard l(src_lock);
     for (auto& q : srcs) if (q->m.key == media.key) return q->s;
     return nullptr;
