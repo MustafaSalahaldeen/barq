@@ -26,11 +26,11 @@ Everything can be added, removed, sorted and changed in the settings, in English
 
 ## How light it is
 
-Measured on a Ryzen 5 3600 with three screens, the bar and dock on all of them and two cards, half a minute after the start:
+Measured on a Ryzen 5 3600 with three screens, the bar and dock on all of them and two cards, in the first minutes after the start:
 
 | | |
 |---|---|
-| Memory (private working set) | 8 to 9 MB, plus 0.1 MB for the guard |
+| Memory (private working set) | 8 to 11 MB, plus 0.1 MB for the guard |
 | Committed memory | about 34 MB |
 | Processor | 0.08 to 0.14 % |
 | Program | 0.9 MB, one file |
@@ -99,7 +99,7 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 
 ![الإعدادات](docs/settings-ar.png)
 
-- **خفيف:** 8 إلى 9 ميجا رام و 0.08 إلى 0.14% معالج، على 3 شاشات ولعبة شغالة ونوافذ مفتوحة.
+- **خفيف:** 8 إلى 11 ميجا رام و 0.08 إلى 0.14% معالج، على 3 شاشات ولعبة شغالة ونوافذ مفتوحة.
 - **التثبيت:** نزّل **Barq-Setup.exe** من [آخر إصدار](../../releases/latest) وافتحه. ما بده صلاحية مسؤول.
 - **بدك تجرّب بس؟** شغّل <code dir="ltr">Barq.exe --try</code>، بيشتغل جنب شريط الويندوز وما بخبي إشي.
 - **بدك ترجع لشريط الويندوز؟** <code dir="ltr">Ctrl+Alt+B</code> بأي وقت. ولو البرنامج وقع، في عملية صغيرة بترجّعه لحالها.
