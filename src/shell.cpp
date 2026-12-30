@@ -88,8 +88,11 @@ struct Bar : Surface {
         else if (k == L"pray") {
             if (!pray_ready()) return false;
             PrayNow p = pray_now();
-            i.emo = L"\U0001F54C", i.text = pray_name(p.next, p.next != 0), i.sub = p.left < 3600 ? left_text(p.left) : clock_text(p.m[p.next]);
-            i.tip = i.text + L"  " + clock_text(p.m[p.next]) + L" · " + left_text(p.left);
+            wstring show = cfg.s("pray.show", L"both"), at = clock_text(p.m[p.next]);
+            i.emo = L"\U0001F54C", i.text = pray_name(p.next, p.next != 0), i.sub = show == L"time" ? at : show == L"left" ? left_text(p.left) : at + L" · " + left_text(p.left);
+            i.tip = i.text + L"  " + at + L" · " + left_text(p.left);
+            if (int iq = iqama_at(p, p.next); iq >= 0) i.tip += T(L" · iqamah ", L" · الإقامة ") + clock_text(iq);
+            if (p.stage) i.text = pray_name(p.cur), i.sub = pray_words(p);
         } else if (k == L"bat") {
             if (bats.empty()) return false;
             auto low = std::min_element(bats.begin(), bats.end(), [](auto& a, auto& b) { return a.pct < b.pct; });
@@ -122,7 +125,7 @@ struct Bar : Surface {
         else if (k == L"title") { if (fg) ShowWindowAsync(fg, IsZoomed(fg) ? SW_RESTORE : SW_MAXIMIZE); }
         else if (k == L"media" || k == L"weather" || k == L"clock" || k == L"pray") panel_open(L"home", e.rect, m);
         else if (k == L"bat") run(L"ms-settings:bluetooth");
-        else if (k == L"cpu" || k == L"ram" || k == L"gpu" || k == L"net") run(L"taskmgr.exe");
+        else if (k == L"cpu" || k == L"ram" || k == L"gpu" || k == L"net") tasks_open();
         else if (k == L"disk") settings_open(L"clean");
         else if (k == L"clip") panel_open(L"clip", e.rect, m);
         else if (k == L"tray") panel_open(L"tray", e.rect, m);
@@ -283,7 +286,10 @@ struct Island : Surface {
         float tw_ = tw(now, 14, 700), lw = left_.empty() ? 0 : tw(left_, 13, 600) + 28;
         wstring small_ = cfg.b("island.date", true) ? date_text(ar ? L"ddd d" : L"ddd d") : L"";
         if (hijri_on() && cfg.b("island.hijri", true)) small_ += (small_.empty() ? L"" : L"  ·  ") + hijri_text(false);
-        float dw = small_.empty() ? 0 : tw(small_, 13) + 8;
+        PrayNow pr;
+        bool watch = pray_watch(pr); // close to a prayer the date makes room for it
+        if (watch) small_ = (pr.stage == 2 ? L"" : wstring(pray_name(pr.stage ? pr.cur : pr.next, true)) + L" ") + pray_words(pr, true);
+        float dw = small_.empty() ? 0 : tw(small_, 13, watch ? 600 : 400) + (watch ? 34 : 8);
         switch (st) {
         case VOL: w = 270; break;
         case TRACK: w = 330, h = 64; break;
@@ -400,7 +406,11 @@ struct Island : Surface {
                 x += 2 * q + 12;
             }
             text(now, {x, r.y, tw_ + 2, r.h - 1}, 14, t, LEFT, 700), x += tw_ + 8;
-            if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
+            if (watch) {
+                if (pr.stage == 2) ring(x + 11, r.cy(), 7, 2.6f, 1 - pr.done, c, fade(th.fill2, a));
+                else emoji(L"\U0001F54C", {x, r.y, 22, r.h}, 14);
+                text(small_, {x + 26, r.y, dw - 22, r.h - 1}, 13, pr.stage ? t : d, LEFT, 600), x += dw;
+            } else if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
             if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600);
         }
         if (pg.size() > 1 && st != TRACK) {
@@ -795,7 +805,8 @@ void shell_tick() {
     static wstring last_time;
     pages_tick();
     wstring now = time_text();
-    bool live = media.any && media.playing;
+    PrayNow p;
+    bool live = (media.any && media.playing) || (pray_watch(p) && p.stage == 2);
     for (auto& s : screens) {
         if (s.full) continue;
         if (s.bar) if (auto g = s.bar->signature(); g != s.bar->sig) s.bar->sig = g, s.bar->touch();
@@ -878,7 +889,7 @@ void menu_shell(POINT p, const wstring& item, int zone) {
     if (c >= 1 && c <= 4) cfg.setlist("bar.left", l), cfg.setlist("bar.right", r);
     if (c == 10) settings_open(zone == 1 ? L"dock" : item == L"island" ? L"island" : L"bar");
     if (c == 11) settings_open();
-    if (c == 12) run(L"taskmgr.exe");
+    if (c == 12) tasks_open();
     if (c == 13) cfg.set("bar.replace", !cfg.b("bar.replace", true));
     if (c == 14) PostMessageW(host, WM_CLOSE, 0, 0);
 }

@@ -1,6 +1,7 @@
 // Everything that touches the taskbar of Windows. Each change is written down first, so that a
 // second, tiny process (the guard) can undo it should Barq ever end without doing so itself.
 #include "core.h"
+#include <atomic>
 #include <thread>
 
 vector<TrayIcon> tray;
@@ -261,10 +262,17 @@ void tray_click(const TrayIcon& t, bool right) {
 static HHOOK hook;
 static DWORD hook_thread;
 static bool win_alone, ate_v;
+static std::atomic<int> keys_want{0}; // 1: the Windows key and Win+V, 2: Ctrl+Shift+Esc
 static LRESULT CALLBACK on_key(int code, WPARAM w, LPARAM l) {
     auto* k = (KBDLLHOOKSTRUCT*)l;
     if (code == HC_ACTION && !(k->flags & LLKHF_INJECTED)) {
         bool win = k->vkCode == VK_LWIN || k->vkCode == VK_RWIN, down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
+        int want = keys_want;
+        if ((want & 2) && down && k->vkCode == VK_ESCAPE && GetAsyncKeyState(VK_CONTROL) < 0 && GetAsyncKeyState(VK_SHIFT) < 0 && GetAsyncKeyState(VK_MENU) >= 0) {
+            PostMessageW(host, WM_HOOKKEY, 2, 0);
+            return 1;
+        }
+        if (!(want & 1)) return CallNextHookEx(nullptr, code, w, l);
         if (win && down) win_alone = true;
         else if (down) {
             bool held = GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0;
@@ -285,6 +293,8 @@ static LRESULT CALLBACK on_key(int code, WPARAM w, LPARAM l) {
     return CallNextHookEx(nullptr, code, w, l);
 }
 void keys_start() {
+    keys_want = (cfg.b("keys.win", true) ? 1 : 0) | (cfg.b("tasks.own", true) && cfg.b("keys.tasks", true) ? 2 : 0);
+    if (!keys_want) return keys_stop();
     if (hook_thread || demo) return;
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     std::thread([ready] { // a thread of its own: typing never waits for our painting

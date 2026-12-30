@@ -9,6 +9,7 @@
 
 vector<Win> wins;
 vector<App> all_apps, pins;
+unsigned apps_gen = 1;
 HWND fg = nullptr;
 
 static bool is_path(const wstring& t) { return t.size() > 2 && t[1] == L':'; }
@@ -255,8 +256,9 @@ void launch(const App& a, bool admin) {
 // ---------------------------------------------------------------- installed programs
 void apps_scan() {
     static bool busy = false;
-    if (busy || demo) return;
-    busy = true;
+    static ULONGLONG when = 0;
+    if (busy || demo || (!all_apps.empty() && GetTickCount64() - when < 120000)) return; // now and then again: something may have been installed
+    busy = true, when = GetTickCount64();
     bg([] {
         vector<App> v;
         ComPtr<IShellItem> dir;
@@ -282,7 +284,11 @@ void apps_scan() {
             }
         }
         std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return CompareStringEx(LOCALE_NAME_USER_DEFAULT, NORM_IGNORECASE, a.name.c_str(), -1, b.name.c_str(), -1, nullptr, nullptr, 0) == CSTR_LESS_THAN; });
-        ui([v] { busy = false, all_apps = v, panels_touch(); });
+        ui([v] {
+            busy = false;
+            if (v.empty() || std::equal(v.begin(), v.end(), all_apps.begin(), all_apps.end(), [](auto& a, auto& b) { return a.name == b.name && a.target == b.target; })) return;
+            all_apps = v, ++apps_gen, panels_touch();
+        });
     });
 }
 

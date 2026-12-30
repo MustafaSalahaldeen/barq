@@ -5,7 +5,7 @@
 
 void settings_cities(vector<City> v);
 
-struct Settings : Surface {
+struct Settings : Window {
     wstring page = L"look";
     float scroll = 0, most = 0, x = 0, w = 0, y = 0;
     int sure = 0; // the page's dangerous button was pressed once
@@ -38,15 +38,6 @@ struct Settings : Surface {
         auto v = cfg.list("soon.list", L"", L';');
         v.push_back(n + fmt(L"|%d-%d-%d", d.wYear, d.wMonth, d.wDay));
         day_name.put(L""), day_date.put(L""), cfg.setlist("soon.list", v, L';');
-    }
-    LRESULT message(UINT m, WPARAM, LPARAM l, bool&) override {
-        if (m == WM_MOVE) {
-            px = (short)LOWORD(l), py = (short)HIWORD(l);
-            HMONITOR n = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
-            if (n != mon) mon = n;
-            touch();
-        }
-        return 0;
     }
     bool key(WPARAM k) override { if (k == VK_ESCAPE) return hide(true), true; return false; }
     void wheel(int d) override { scroll = std::clamp(scroll - d * 84.f, 0.f, most); }
@@ -342,12 +333,39 @@ struct Settings : Surface {
                 toggle(id("pn", i), {c.r() - 62, c.cy() - 12, 44, 24}, on, [off, me](bool v) mutable { if (v) std::erase(off, me); else off.push_back(me); cfg.setlist("pray.not", off); });
             }
         }
+        head(T(L"Iqamah", L"الإقامة"));
+        sw(T(L"Iqamah", L"وقت الإقامة"), T(L"After the call Barq counts down to it", L"بعد الأذان برق بيعدّ لحد الإقامة"), "iqama.on", true);
+        if (cfg.b("iqama.on", true)) {
+            text(T(L"Minutes after the call. Every mosque has its own, so set them like yours.", L"كم دقيقة بعد الأذان. كل مسجد وعادته، فحطها زي مسجدك."), {x + 4, y, w, 22}, 12.5f, th.dim), y += 28;
+            static const char* ik[] = {"iqama.0", "iqama.2", "iqama.3", "iqama.4", "iqama.5", "iqama.6"};
+            static const int in_[] = {0, 2, 3, 4, 5, 2};
+            PrayNow p = pray_now();
+            float cw = (w - 8) / 2;
+            for (int i = 0; i < 6; ++i) {
+                Rc c{x + (i % 2) * (cw + 8), y + (i / 2) * 52.f, cw, 46};
+                int n = in_[i], v = iqama_min(n, i == 5);
+                fill(c, 14 * th.radius, th.fill);
+                text(i == 5 ? T(L"Jumu'ah", L"الجمعة") : n == 2 ? T(L"Dhuhr", L"الظهر") : pray_name(n), {c.x + 16, c.y, 90, c.h - 1}, 14, th.text, LEFT, 600);
+                if (pray_ready()) text(v ? clock_text(p.m[n] + v) : T(L"none", L"بدون"), {c.r() - 196, c.y, 76, c.h - 1}, 13, th.dim, RIGHT, 600);
+                iconbtn(id("iq-", i), {c.r() - 112, c.y + 8, 30, 30}, 0xE738, [k = ik[i], v] { cfg.set(k, std::to_wstring(std::max(0, v - 1))); }, L"", 11);
+                text(std::to_wstring(v), {c.r() - 82, c.y, 40, c.h - 1}, 15, th.accent, CENTER, 700);
+                iconbtn(id("iq+", i), {c.r() - 42, c.y + 8, 30, 30}, 0xE710, [k = ik[i], v] { cfg.set(k, std::to_wstring(std::min(90, v + 1))); }, L"", 11);
+            }
+            y += 3 * 52.f;
+            num(T(L"Remind me again before it", L"ذكّرني مرة ثانية قبلها"), T(L"Minutes. 0: no", L"بالدقايق. 0: لأ"), "iqama.near", 0, 15, 5, L"%.0f", 1);
+        }
+        num(T(L"How long the call takes", L"مدة الأذان"), T(L"Minutes. Until then it says that it is time for the call.", L"بالدقايق. لحد ما يخلص بيضل كاتب حان وقت الأذان"), "pray.adhan", 1, 10, 4, L"%.0f", 1);
+        head(T(L"Countdown", L"العد التنازلي"));
+        pick(T(L"In the bar", L"بالبار"), L"", "pray.show", L"both", {{L"both", T(L"Time and what is left", L"الوقت وقديش ضايل")}, {L"left", T(L"What is left", L"قديش ضايل")}, {L"time", T(L"Time", L"الوقت")}}, 400);
+        sw(T(L"In the island", L"بالجزيرة"), T(L"In place of the date, from the reminder until the iqamah", L"مكان التاريخ، من وقت التذكير لحد الإقامة"), "pray.isl", true);
         head(T(L"Reminder", L"التذكير"));
         num(T(L"Before the time", L"قبل الأذان"), T(L"Minutes. 0: only when it is time", L"بالدقايق. 0: بس لما يحين الوقت"), "pray.before", 0, 60, 10, L"%.0f", 5);
         sw(T(L"Pause music and videos", L"وقّف الأغاني والفيديو"), T(L"When it is time for prayer", L"لما يحين وقت الأذان"), "pray.pause", true);
         sw(T(L"Also over games", L"تنبيه فوق اللعبة"), T(L"For games in a borderless window. The game keeps the keyboard.", L"للألعاب بوضع Borderless. واللعبة ما بتفقد التركيز."), "pray.game", true);
         sw(T(L"In the home panel", L"بلوحة البيت"), T(L"A row with the five times", L"سطر بالمواقيت الخمسة"), "pray.home", true);
-        button(id("ptry"), {x, y + 4, 190, 38}, 0xE7F4, T(L"See the reminder", L"شوف شكل التنبيه"), [] { pray_say(pray_now().next, 0, false); }, true), y += 54;
+        button(id("ptry"), {x, y + 4, 190, 38}, 0xE7F4, T(L"See the reminder", L"شوف تنبيه الأذان"), [] { pray_say(pray_now().next, SAY_ADHAN, 0, false); }, true);
+        if (cfg.b("iqama.on", true)) button(id("ptry2"), {x + 200, y + 4, 190, 38}, 0xE7F4, T(L"And for the iqamah", L"شوف تنبيه الإقامة"), [] { int n = pray_now().next; pray_say(n, SAY_TOGO, std::max(1, iqama_min(n, false) - (int)cfg.f("pray.adhan", 4)), false); });
+        y += 54;
         head(T(L"Hijri date", L"التاريخ الهجري"));
         sw(T(L"Show it", L"إظهاره"), T(L"In the island, the calendar and on the cards", L"بالجزيرة والتقويم والكروت"), "hijri.on", pray_home());
         num(hijri_text(true).c_str(), T(L"Move it by days if the moon was seen on another day", L"قدّمه أو أخّره يوم حسب رؤية الهلال"), "hijri.shift", -2, 2, 0, L"\u200E%+.0f", 1);
@@ -385,6 +403,12 @@ struct Settings : Surface {
         pick(T(L"Colour code", L"كود اللون"), L"", "pick.form", L"hex", {{L"hex", L"\u200E#3FA2C8"}, {L"rgb", L"\u200Ergb()\u200E"}, {L"hsl", L"\u200Ehsl()\u200E"}}, 270);
         sw(T(L"Volume of each program", L"صوت لكل برنامج"), T(L"In the quick settings", L"بالإعدادات السريعة"), "quick.apps", true);
         sw(T(L"Keys", L"اختصارات"), T(L"Ctrl+Alt with T: text, C: colour, W: the first layout below", L"Ctrl+Alt مع T: نص، C: لون، W: أول ترتيب تحت"), "keys.tools", true);
+        head(T(L"Task Manager", L"مدير المهام"));
+        sw(T(L"The one of Barq", L"تبع برق"), T(L"From the processor and memory in the bar, and from every menu", L"من المعالج والرام اللي بالبار، ومن كل القوائم"), "tasks.own", true);
+        if (cfg.b("tasks.own", true)) {
+            sw(T(L"Also with Ctrl+Shift+Esc", L"وكمان مع Ctrl+Shift+Esc"), T(L"In place of the one of Windows. That one stays in Ctrl+Alt+Del.", L"بدل تبع ويندوز. وهداك بيضل موجود بـ Ctrl+Alt+Del"), "keys.tasks", true);
+            button(id("topen"), {x, y + 4, 170, 38}, 0xE9D9, T(L"Open it", L"افتحه"), [] { tasks_open(); }, true), y += 54;
+        }
         head(T(L"Places of windows", L"ترتيب النوافذ"));
         for (size_t i = 0; i < layouts.size(); ++i) {
             Rc r = row(layouts[i].name, fmt(T(L"%d windows", L"%d نافذة"), (int)layouts[i].v.size()), 54, 200, 0xE7C4);
@@ -504,6 +528,18 @@ struct Settings : Surface {
     }
     void p_start() {
         title(T(L"Startup programs", L"برامج بدء التشغيل"), T(L"The fewer start with Windows, the faster it is ready. Nothing is deleted.", L"كل ما قلّوا، الجهاز بيجهز أسرع. وما بينحذف إشي."));
+        sw(T(L"Pick up where I left off", L"كمّل من وين وقفت"), T(L"After you sign in, Barq offers to open what was open last time", L"لما تفتح الجهاز، برق بيقترح يفتح اللي كان مفتوح آخر مرة"), "again.on", true);
+        if (cfg.b("again.on", true)) {
+            sw(T(L"At the same places", L"وبنفس أماكنهم"), T(L"Every window goes back to its screen and size", L"كل نافذة بترجع لشاشتها وحجمها"), "again.place", true);
+            if (!demo && !self_start()) {
+                Rc r = row(T(L"Start Barq with Windows", L"شغّل برق مع الويندوز"), T(L"Without it the question comes when you open Barq yourself", L"بدونها السؤال بيطلع لما تفتح برق بإيدك"), 58, 80);
+                toggle(id("self2"), {r.r() - 62, r.cy() - 12, 44, 24}, false, [](bool v) { set_self_start(v); });
+            }
+            auto no = cfg.list("again.not", L"", L'|');
+            for (size_t i = 0; i < no.size(); ++i) drop_row(id("an", i), T(L"Never: ", L"ما بينقترح: ") + no[i].substr(no[i].find_last_of(L'\\') + 1), L"", 0xE711, [no, i]() mutable { no.erase(no.begin() + i), cfg.setlist("again.not", no, L'|'); });
+            button(id("agtry"), {x, y + 4, 190, 38}, 0xE7F4, T(L"See what it looks like", L"شوف شكل السؤال"), [] { again_sample(); }), y += 54;
+        }
+        head(T(L"What starts with Windows", L"اللي بيفتح مع الويندوز"));
         if (starts.empty() && !demo) starts = startup_list();
         for (size_t i = 0; i < starts.size(); ++i) {
             auto& s_ = starts[i];
@@ -541,7 +577,7 @@ struct Settings : Surface {
         Rc r = Rc{0, 0, W(), H()}.in(M);
         shadow(r, 26 * th.radius, M, .10f);
         glass(r, 26 * th.radius, .45f);
-        hit(id("drag"), {r.x, r.y, r.w, 54}, [this](const Ev&) { held = 0, ReleaseCapture(), SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION, 0); }, DOWN);
+        hit(id("drag"), {r.x, r.y, r.w, 54}, [this](const Ev&) { drag(); }, DOWN);
         hit(id("blank"), {r.x, r.y + 54, r.w, r.h - 54}, [this](const Ev&) { focus = nullptr; });
         // sidebar
         fill({r.x + 8, r.y + 8, SW, r.h - 16}, 20 * th.radius, th.fill);
@@ -609,16 +645,7 @@ void settings_touch() { if (win) win->touch(); }
 void settings_open(const wchar_t* page) {
     if (!win) {
         win = new Settings;
-        win->create(false, L"Barq");
-        SetWindowLongW(win->h, GWL_EXSTYLE, (GetWindowLongW(win->h, GWL_EXSTYLE) & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW);
-        POINT p;
-        GetCursorPos(&p);
-        win->mon = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), win->s = dpi_of(win->mon);
-        MONITORINFO mi{sizeof mi};
-        GetMonitorInfoW(win->mon, &mi);
-        RECT r = mi.rcWork;
-        int w = std::min((int)(1000 * win->s), (int)(r.right - r.left)), h = std::min((int)(720 * win->s), (int)(r.bottom - r.top));
-        win->place((r.left + r.right - w) / 2, (r.top + r.bottom - h) / 2, w, h);
+        win->start(1000, 720, L"Barq");
     }
     if (*page) win->go(page);
     win->show(true);

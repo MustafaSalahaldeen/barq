@@ -76,10 +76,16 @@ void pray_calc(int y, int m, int d, double lat, double lon, double zone, const M
 }
 
 // ================================================================ today
+#ifdef BARQ_PROF
+int test_sec = -1; // for tests: this second of the day
+#endif
 SYSTEMTIME today() {
     if (demo) return {2027, 1, 4, 14, 9, 41};
     SYSTEMTIME t;
     GetLocalTime(&t);
+#ifdef BARQ_PROF
+    if (test_sec >= 0) t.wHour = (WORD)(test_sec / 3600), t.wMinute = (WORD)(test_sec / 60 % 60), t.wSecond = (WORD)(test_sec % 60);
+#endif
     return t;
 }
 SYSTEMTIME day_plus(SYSTEMTIME t, int days) {
@@ -112,6 +118,41 @@ static void times_of(const SYSTEMTIME& t, int out[6]) {
     pray_calc(t.wYear, t.wMonth, t.wDay, cfg.f("weather.lat", 31.955f), cfg.f("weather.lon", 35.945f), zone_of(t), pray_method(), cfg.b("pray.hanafi", false), hijri_of(t).m == 9, out);
     for (int n = 0; n < 6; ++n) out[n] += (int)cfg.f(fix_key[n], 0);
 }
+// The iqamah: every mosque has its own habit, so these are only a start.
+static const char* iq_key[] = {"iqama.0", "iqama.1", "iqama.2", "iqama.3", "iqama.4", "iqama.5", "iqama.6"};
+int iqama_min(int n, bool friday) {
+    static const int usual[] = {20, 0, 15, 15, 10, 15, 30}; // the last one on Fridays, after the sermon
+    if (n == 2 && friday) n = 6;
+    return n == 1 || !cfg.b("iqama.on", true) ? 0 : (int)cfg.f(iq_key[n], (float)usual[n]);
+}
+int iqama_at(const PrayNow& p, int n) {
+    SYSTEMTIME t = today();
+    int i = iqama_min(n, t.wDayOfWeek == 5);
+    return i > 0 ? p.m[n] + i : -1;
+}
+static int adhan_min() { return (int)cfg.f("pray.adhan", 4); }
+struct Stage { int n = -1, what = 0, left = 0; float part = 0; };
+static Stage stage_at(int sec, const int at[6], const int iq[6], int adhan) {
+    for (int n : {5, 4, 3, 2, 0}) { // the last one that has begun
+        int a = at[n] * 60, i = a + iq[n] * 60, e = a + adhan * 60;
+        if (sec < a) continue;
+        if (iq[n]) e = std::min(e, i);
+        float part = std::clamp((float)(sec - a) / std::max(1, (iq[n] ? i : e) - a), 0.f, 1.f);
+        if (sec < e) return {n, 1, (iq[n] ? i : e) - sec, part};
+        if (sec < i) return {n, 2, i - sec, part};
+        if (iq[n] && sec < i + 180) return {n, 3, 0, 1};
+        break;
+    }
+    return {};
+}
+// What has to be said now about one prayer, or -1. Every word is said once.
+static int word_at(int sec, int at, int iq, int before, int adhan, int near_, unsigned& said) {
+    int a = at * 60, i = a + iq * 60;
+    struct { int what, when, wait; bool on; } w[] = {{SAY_IQAMA, i, 90, iq > 0}, {SAY_NEAR, i - near_ * 60, 60, iq > 0 && near_ > 0 && near_ < iq - adhan}, {SAY_TOGO, a + adhan * 60, 60, iq > adhan},
+        {SAY_ADHAN, a, 90, true}, {SAY_SOON, a - before * 60, 60, before > 0}};
+    for (auto& x : w) if (x.on && sec >= x.when && sec < x.when + x.wait) return said >> x.what & 1 ? -1 : (said |= 1u << x.what, x.what);
+    return -1;
+}
 static int seen_day; // 0: work it out again
 void pray_reset() { seen_day = 0; }
 PrayNow pray_now() {
@@ -128,7 +169,23 @@ PrayNow pray_now() {
     }
     if (p.next < 0) p.next = 0, p.left = 86400 - sec + next_[0] * 60, p.part = (float)(sec - before) / std::max(1, 86400 + next_[0] * 60 - before), p.m[0] = next_[0];
     p.part = std::clamp(p.part, 0.f, 1.f);
+    int iq[6];
+    for (int n = 0; n < 6; ++n) iq[n] = iqama_min(n, t.wDayOfWeek == 5);
+    Stage s = stage_at(sec, now_, iq, adhan_min());
+    p.stage = s.what, p.cur = s.n, p.togo = s.left, p.done = s.part;
     return p;
+}
+wstring pray_words(const PrayNow& p, bool seconds) {
+    if (p.stage == 1) return T(L"time for the call", L"حان وقت الأذان");
+    if (p.stage == 2) return T(L"iqamah in ", L"باقي للإقامة ") + (seconds ? mmss(p.togo) : span_text(p.togo));
+    if (p.stage == 3) return T(L"iqamah now", L"حان وقت الإقامة");
+    return left_text(p.left);
+}
+bool pray_watch(PrayNow& p) {
+    if (demo || !cfg.b("pray.isl", true) || !cfg.b("pray.on", pray_home()) || !pray_ready()) return false;
+    p = pray_now();
+    int before = (int)cfg.f("pray.before", 10);
+    return p.stage || p.left <= (before > 0 ? before : 10) * 60;
 }
 const wchar_t* pray_name(int n, bool today_) {
     static const wchar_t *en[] = {L"Fajr", L"Sunrise", L"Dhuhr", L"Asr", L"Maghrib", L"Isha"}, *a[] = {L"الفجر", L"الشروق", L"الظهر", L"العصر", L"المغرب", L"العشاء"};
@@ -142,29 +199,35 @@ wstring span_text(int sec) { // "1 h 12 min"
 wstring left_text(int sec) { return T(L"in ", L"بعد ") + span_text(sec); }
 wstring town() { return cfg.s("weather.city", T(L"Amman", L"عمّان")); }
 
-void pray_say(int n, int minutes, bool really) { // minutes: how long until then, 0: now
-    wstring name = pray_name(n), t = minutes ? fmt(T(L"%s in %d min", L"%s بعد %d د"), name.c_str(), minutes) : fmt(T(L"It is time for %s", L"حان وقت صلاة %s"), name.c_str());
-    wstring city = town();
-    wstring sub = clock_text(pray_now().m[n]) + L" · " + city.substr(0, city.find(L','));
-    int ms = minutes ? 12000 : 30000;
-    note_say({L"\U0001F54C", 0, t, sub}, ms, true);
-    if (cfg.b("pray.game", true)) banner_show(L"\U0001F54C", t, sub, minutes ? 7000 : 12000, !really);
-    if (really && !minutes && cfg.b("pray.pause", true)) media_pause();
+void pray_say(int n, int what, int minutes, bool really) { // minutes: how long until then
+    PrayNow p = pray_now();
+    wstring name = pray_name(n), t, city = town();
+    int iq = iqama_at(p, n);
+    wstring at_iq = iq < 0 ? L"" : T(L"iqamah ", L"الإقامة ") + clock_text(iq);
+    wstring sub = clock_text(p.m[n]) + L" · " + (what == SAY_ADHAN && iq >= 0 ? at_iq : city.substr(0, city.find(L',')));
+    if (what == SAY_SOON) t = fmt(T(L"%s in %d min", L"%s بعد %d د"), name.c_str(), minutes);
+    else if (what == SAY_ADHAN) t = fmt(T(L"It is time for %s", L"حان وقت أذان %s"), name.c_str());
+    else if (what == SAY_IQAMA) t = fmt(T(L"Iqamah for %s", L"حان وقت إقامة %s"), name.c_str()), sub = clock_text(std::max(0, iq));
+    else t = fmt(T(L"Iqamah in %d min", L"باقي للإقامة %d د"), minutes), sub = name + L" · " + at_iq;
+    bool main = what == SAY_ADHAN || what == SAY_IQAMA;
+    note_say({L"\U0001F54C", 0, t, sub}, what == SAY_ADHAN ? 30000 : main ? 20000 : 10000, true);
+    if (cfg.b("pray.game", true)) banner_show(L"\U0001F54C", t, sub, main ? 12000 : 7000, !really);
+    if (really && what == SAY_ADHAN && cfg.b("pray.pause", true)) media_pause();
 }
 void pray_tick() {
     static int day = 0;
-    static unsigned said = 0;
+    static unsigned said[6]{};
     if (demo || !cfg.b("pray.on", pray_home()) || !pray_ready()) return;
     SYSTEMTIME t = today();
-    if (int k = day_key(t); k != day) day = k, said = 0;
-    int sec = t.wHour * 3600 + t.wMinute * 60 + t.wSecond, before = (int)cfg.f("pray.before", 10);
+    if (int k = day_key(t); k != day) day = k, std::fill(said, said + 6, 0u);
+    int sec = t.wHour * 3600 + t.wMinute * 60 + t.wSecond;
     PrayNow p = pray_now();
     auto off = cfg.list("pray.not");
     for (int n : {0, 2, 3, 4, 5}) {
-        int at = n == 0 && p.next == 0 && p.left > 43200 ? -1 : p.m[n] * 60;
-        if (at < 0 || std::find(off.begin(), off.end(), std::to_wstring(n)) != off.end()) continue;
-        if (sec >= at && sec < at + 90 && !(said >> n & 1)) said |= 1u << n, pray_say(n, 0, true);
-        else if (int e = at - before * 60; before > 0 && sec >= e && sec < e + 60 && !(said >> (n + 8) & 1)) said |= 1u << (n + 8), pray_say(n, (at - sec + 30) / 60, true);
+        if (std::find(off.begin(), off.end(), std::to_wstring(n)) != off.end()) continue;
+        if (n == 0 && p.next == 0 && sec > 43200) continue; // already that of tomorrow
+        int iq = iqama_min(n, t.wDayOfWeek == 5), w = word_at(sec, p.m[n], iq, (int)cfg.f("pray.before", 10), adhan_min(), (int)cfg.f("iqama.near", 5), said[n]);
+        if (w >= 0) pray_say(n, w, ((w == SAY_SOON ? p.m[n] : p.m[n] + iq) * 60 - sec + 30) / 60, true);
     }
 }
 
@@ -343,6 +406,18 @@ bool selftest_pray() {
     int n[6]; // Oslo at midsummer: every time exists and they are in order
     pray_calc(2027, 6, 21, 59.91, 10.75, 2, pray_methods[3], false, false, n);
     for (int i = 1; i < 6; ++i) ok &= n[i] > n[i - 1];
+    // a whole day, second by second: Asr at 15:23 with the iqamah 15 minutes later, Maghrib 5 minutes, Isha without one
+    int at[6] = {369, 456, 759, 923, 1066, 1149}, iq[6] = {20, 0, 15, 15, 5, 0};
+    unsigned said[6]{};
+    vector<int> heard;
+    for (int s = 0; s < 86400; ++s) {
+        for (int k : {0, 2, 3, 4, 5}) if (int w = word_at(s, at[k], iq[k], 10, 4, 5, said[k]); w >= 0) heard.push_back(k * 10 + w), ok &= s == (w == SAY_SOON ? at[k] - 10 : w == SAY_ADHAN ? at[k] : w == SAY_TOGO ? at[k] + 4 : w == SAY_NEAR ? at[k] + iq[k] - 5 : at[k] + iq[k]) * 60;
+        Stage g = stage_at(s, at, iq, 4);
+        int m = s / 60, want = m >= 923 && m < 927 ? 1 : m >= 927 && m < 938 ? 2 : m >= 938 && m < 941 ? 3 : 0;
+        if (m > 800 && m < 1060) ok &= g.what == want && (!want || g.n == 3) && (want != 2 || g.left == 938 * 60 - s);
+        if (m >= 1149) ok &= g.what == (m < 1153 ? 1 : 0);
+    }
+    ok &= heard == vector<int>{0, 1, 2, 3, 4, 20, 21, 22, 23, 24, 30, 31, 32, 33, 34, 40, 41, 42, 44, 50, 51};
     return ok;
 }
 bool selftest_dates() {

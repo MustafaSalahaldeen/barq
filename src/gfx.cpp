@@ -287,28 +287,7 @@ void Surface::segs(uint64_t i, Rc r, const vector<wstring>& l, int cur, std::fun
         hit(id("seg", i + n), c, [=](const Ev&) { fn(n); });
     }
 }
-void Surface::field(uint64_t i, Rc r, Edit& e, const wstring& hint, wchar_t icon) {
-    bool on = focus == &e;
-    fill(r, 12 * th.radius, mix(th.fill, th.fill2, on ? .7f : hov(i)));
-    if (on) stroke(r, 12 * th.radius, fade(th.accent, .7f), 1.2f);
-    Rc t = r.in(12, 0);
-    if (icon) glyph(icon, {t.x, t.y, 18, t.h}, 15, th.dim), t.x += 28, t.w -= 28;
-    if (e.t.empty()) text(hint, t, 14, th.dim);
-    e.c = std::min(e.c, e.t.size());
-    bool right = rtl;
-    float full = tw(e.t, 14), shift = std::max(0.f, full - t.w + 4);
-    clip(t);
-    if (!e.t.empty()) text(e.t, right ? t : Rc{t.x - shift, t.y, full + 20, t.h}, 14, th.text);
-    unclip();
-    if (on) {
-        float cx = t.x + tw(e.t.substr(0, e.c), 14) - (right ? 0 : shift);
-        line(cx, r.cy() - 9, cx, r.cy() + 9, th.accent, 1.6f);
-    }
-    Edit* p = &e;
-    hit(i, r, [this, p](const Ev&) { focus = p; p->c = p->t.size(); touch(); });
-}
-
-// ---------------------------------------------------------------- several lines of text
+// ---------------------------------------------------------------- text that is typed
 static bool rtl_text(const wstring& t) { // the first letter decides
     for (wchar_t c : t) {
         if ((c >= 0x590 && c <= 0x8ff) || (c >= 0xfb1d && c <= 0xfefc)) return true;
@@ -319,8 +298,89 @@ static bool rtl_text(const wstring& t) { // the first letter decides
 static ComPtr<IDWriteTextLayout> layout_of(const Edit& e) {
     ComPtr<IDWriteTextLayout> l;
     bool r = rtl_text(e.t);
-    dw->CreateTextLayout(e.t.c_str(), (UINT32)e.t.size(), format(e.size, 400, r ? RIGHT : LEFT, r, TF_WRAP | TF_TOP, 0), std::max(20.f, e.at.w), 1e6f, &l);
+    if (e.multi) {
+        dw->CreateTextLayout(e.t.c_str(), (UINT32)e.t.size(), format(e.size, 400, r ? RIGHT : LEFT, r, TF_WRAP | TF_TOP, 0), std::max(20.f, e.at.w), 1e6f, &l);
+        return l;
+    }
+    DWRITE_TEXT_METRICS tm{}; // one line: as wide as it needs to be
+    if (SUCCEEDED(dw->CreateTextLayout(e.t.c_str(), (UINT32)e.t.size(), format(e.size, 400, e.right ? RIGHT : LEFT, r, TF_TOP, 0), 1e5f, 1e3f, &l)) && l)
+        l->GetMetrics(&tm), l->SetMaxWidth(std::max(std::max(20.f, e.at.w), tm.widthIncludingTrailingWhitespace + 3));
     return l;
+}
+static void edit_draw(const Edit& e, IDWriteTextLayout* l, bool on, float ox, float oy, Col c) { // what is marked, the text, the caret
+    if (on && e.a != e.c) {
+        UINT32 from = (UINT32)std::min(e.a, e.c), len = (UINT32)std::max(e.a, e.c) - from, n = 0;
+        l->HitTestTextRange(from, len, ox, oy, nullptr, 0, &n);
+        vector<DWRITE_HIT_TEST_METRICS> v(n);
+        if (n && SUCCEEDED(l->HitTestTextRange(from, len, ox, oy, v.data(), n, &n)))
+            for (auto& q : v) rt->FillRectangle({q.left, q.top, q.left + std::max(4.f, q.width), q.top + q.height}, ink(fade(th.accent, .4f)));
+    }
+    if (!e.t.empty()) rt->DrawTextLayout({ox, oy}, l, ink(c), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    if (!on) return;
+    float x = 0, y = 0;
+    DWRITE_HIT_TEST_METRICS k{};
+    l->HitTestTextPosition((UINT32)e.c, FALSE, &x, &y, &k);
+    float cx = std::clamp(ox + x, e.at.x + 1, e.at.r() - 1), cy = oy + y;
+    rt->DrawLine({cx, cy + 1}, {cx, cy + k.height - 1}, ink(th.accent), 1.6f, round_caps.Get());
+}
+void Surface::edit_mouse(Edit& e, const Ev& ev) {
+    static Edit* who = nullptr;
+    static ULONGLONG last = 0;
+    static POINT was{};
+    static int n = 0; // clicks one after the other at the same place
+    auto l = layout_of(e);
+    BOOL after, in;
+    DWRITE_HIT_TEST_METRICS k{};
+    focus = &e;
+    if (!l || FAILED(l->HitTestPoint(mx - e.at.x + (e.multi ? 0 : e.shift), e.multi ? my - e.at.y + e.shift : 4, &after, &in, &k))) return;
+    size_t to_ = std::min(e.t.size(), (size_t)k.textPosition + (after ? k.length : 0));
+    if (ev.kind != DOWN) { if (!e.word) e.c = to_; return; }
+    ULONGLONG now = GetTickCount64();
+    n = who == &e && now - last < GetDoubleClickTime() && std::abs(ev.screen.x - was.x) + std::abs(ev.screen.y - was.y) < 8 ? n + 1 : 1;
+    who = &e, last = now, was = ev.screen, e.word = n > 1;
+    if (n == 1) { e.c = to_; if (GetKeyState(VK_SHIFT) >= 0) e.a = to_; return; }
+    auto end = [&](wchar_t c) { return c == L'\n' || (n == 2 && c == L' '); }; // twice: the word, three times: the line
+    size_t a = std::min((size_t)k.textPosition, e.t.size()), b = a;
+    while (a > 0 && !end(e.t[a - 1])) --a;
+    while (b < e.t.size() && !end(e.t[b])) ++b;
+    e.a = a, e.c = b;
+}
+void Surface::field(uint64_t i, Rc r, Edit& e, const wstring& hint, wchar_t icon) {
+    bool on = focus == &e;
+    fill(r, 12 * th.radius, mix(th.fill, th.fill2, on ? .7f : hov(i)));
+    if (on) stroke(r, 12 * th.radius, fade(th.accent, .7f), 1.2f);
+    Rc t = r.in(12, 0);
+    if (icon) glyph(icon, {t.x, t.y, 18, t.h}, 15, th.dim), t.x += 28, t.w -= 28;
+    if (e.t.empty()) text(hint, t, 14, th.dim);
+    else t.w -= 24;
+    e.multi = false, e.right = rtl, e.size = 14, e.at = m(t);
+    e.c = std::min(e.c, e.t.size()), e.a = std::min(e.a, e.t.size());
+    Edit* p = &e;
+    hit(i, r, [this, p](const Ev& ev) {
+        if (ev.kind != RCLICK) return edit_mouse(*p, ev);
+        focus = p;
+        vector<std::pair<int, wstring>> v;
+        if (p->a != p->c) v.push_back({1, T(L"Cut", L"قص")}), v.push_back({2, T(L"Copy", L"نسخ")});
+        if (IsClipboardFormatAvailable(CF_UNICODETEXT)) v.push_back({3, T(L"Paste", L"لصق")});
+        if (!p->t.empty()) v.push_back({4, T(L"Select all", L"تحديد الكل")});
+        if (v.empty()) return;
+        int c = popup(h, ev.screen, v);
+        if (c == 1 || c == 2) edit_copy(*p, c == 1);
+        if (c == 3) edit_paste(*p);
+        if (c == 4) p->a = 0, p->c = p->t.size();
+        touch();
+    }, DOWN | DRAG | RCLICK);
+    if (!e.t.empty()) iconbtn(i ^ 0x7e, {r.r() - 34, r.cy() - 13, 26, 26}, 0xE711, [this, p] { p->put(L""), focus = p; if (p->changed) p->changed(); }, T(L"Clear", L"امسح"), 10);
+    auto l = layout_of(e);
+    if (!l) return;
+    float x = 0, y = 0, over = std::max(0.f, l->GetMaxWidth() - e.at.w);
+    DWRITE_HIT_TEST_METRICS k{};
+    l->HitTestTextPosition((UINT32)e.c, FALSE, &x, &y, &k);
+    e.shift = on ? std::min(std::max(0.f, x - 2), std::max(e.shift, x + 3 - e.at.w)) : rtl ? over : 0;
+    e.shift = std::clamp(e.shift, 0.f, over);
+    clip(t);
+    edit_draw(e, l.Get(), on, e.at.x - e.shift, r.cy() - k.height / 2, th.text);
+    unclip();
 }
 void Surface::area(uint64_t i, Rc r, Edit& e, const wstring& hint, float size, Col c) {
     e.multi = true, e.size = size, e.at = m(r);
@@ -335,52 +395,52 @@ void Surface::area(uint64_t i, Rc r, Edit& e, const wstring& hint, float size, C
     if (on) e.shift = std::min(y, std::max(e.shift, y + k.height - e.at.h));
     e.shift = std::clamp(e.shift, 0.f, std::max(0.f, tm.height - e.at.h));
     clip(r);
-    if (on && e.a != e.c) {
-        UINT32 from = (UINT32)std::min(e.a, e.c), len = (UINT32)std::max(e.a, e.c) - from, n = 0;
-        l->HitTestTextRange(from, len, e.at.x, e.at.y - e.shift, nullptr, 0, &n);
-        vector<DWRITE_HIT_TEST_METRICS> v(n);
-        if (n && SUCCEEDED(l->HitTestTextRange(from, len, e.at.x, e.at.y - e.shift, v.data(), n, &n)))
-            for (auto& q : v) rt->FillRectangle({q.left, q.top, q.left + std::max(4.f, q.width), q.top + q.height}, ink(fade(th.accent, .4f)));
-    }
     if (e.t.empty()) text(hint, r, size, th.dim, LEFT, 400, TF_WRAP | TF_TOP);
-    else rt->DrawTextLayout({e.at.x, e.at.y - e.shift}, l.Get(), ink(c), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
-    if (on) {
-        float cx = std::clamp(e.at.x + x, e.at.x + 1, e.at.r() - 1), cy = e.at.y + y - e.shift;
-        rt->DrawLine({cx, cy + 1}, {cx, cy + k.height - 1}, ink(th.accent), 1.6f, round_caps.Get());
-    }
+    edit_draw(e, l.Get(), on, e.at.x, e.at.y - e.shift, c);
     unclip();
     Edit* p = &e;
     hit(i, r, [this, p](const Ev& ev) {
         if (ev.kind == WHEEL) { p->shift -= ev.wheel * 44.f; if (focus == p) focus = nullptr; return; }
-        auto l = layout_of(*p);
-        BOOL after, in;
-        DWRITE_HIT_TEST_METRICS k{};
-        focus = p;
-        if (!l || FAILED(l->HitTestPoint(mx - p->at.x, my - p->at.y + p->shift, &after, &in, &k))) return;
-        p->c = std::min(p->t.size(), (size_t)k.textPosition + (after ? k.length : 0));
-        if (ev.kind == DOWN && GetKeyState(VK_SHIFT) >= 0) p->a = p->c;
+        edit_mouse(*p, ev);
     }, DOWN | DRAG | WHEEL);
 }
-static void area_mark(Edit& e) { // for Ctrl+Z
+static void edit_mark(Edit& e) { // for Ctrl+Z
     if (!e.undo.empty() && e.undo.back() == e.t) return;
     e.undo.push_back(e.t);
     if (e.undo.size() > 40) e.undo.erase(e.undo.begin());
 }
-static bool area_cut(Edit& e) {
+static bool edit_cut(Edit& e) {
     if (e.a == e.c) return false;
     size_t from = std::min(e.a, e.c), to = std::max(e.a, e.c);
-    area_mark(e), e.t.erase(from, to - from), e.a = e.c = from;
+    edit_mark(e), e.t.erase(from, to - from), e.a = e.c = from;
     return true;
 }
-void Surface::area_put(Edit& e, const wstring& s_) {
-    if (!area_cut(e) && (s_.size() > 1 || s_ == L" " || s_ == L"\n")) area_mark(e);
-    if (e.t.size() + s_.size() > 20000) return;
+void Surface::edit_put(Edit& e, const wstring& all) {
+    if (!edit_cut(e) && (all.size() > 1 || all == L" " || all == L"\n")) edit_mark(e);
+    size_t most = e.multi ? 20000 : 500;
+    wstring s_ = all.substr(0, most - std::min(most, e.t.size()));
     e.c = std::min(e.c, e.t.size());
     e.t.insert(e.c, s_), e.c += s_.size(), e.a = e.c;
     if (e.changed) e.changed();
     touch();
 }
-void Surface::area_key(Edit& e, WPARAM w) {
+void Surface::edit_copy(Edit& e, bool cut) {
+    if (e.a == e.c) return;
+    wstring o;
+    for (wchar_t x : e.t.substr(std::min(e.a, e.c), std::max(e.a, e.c) - std::min(e.a, e.c))) { if (x == L'\n') o += L'\r'; o += x; }
+    clip_use(o, false);
+    if (cut && edit_cut(e) && e.changed) e.changed();
+}
+void Surface::edit_paste(Edit& e) {
+    if (!OpenClipboard(h)) return;
+    wstring t;
+    if (HANDLE d = GetClipboardData(CF_UNICODETEXT)) if (auto* p = (const wchar_t*)GlobalLock(d)) t = p, GlobalUnlock(d);
+    CloseClipboard();
+    if (e.multi) std::erase_if(t, [](wchar_t x) { return x < 32 && x != L'\n' && x != L'\t'; });
+    else for (auto& x : t = trim(t)) if (x < 32) x = L' ';
+    if (!t.empty()) edit_put(e, t);
+}
+void Surface::edit_key(Edit& e, WPARAM w) {
     bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0, shift = GetKeyState(VK_SHIFT) < 0, ch = false;
     size_t &c = e.c, n = e.t.size();
     c = std::min(c, n), e.a = std::min(e.a, n);
@@ -403,7 +463,7 @@ void Surface::area_key(Edit& e, WPARAM w) {
         else c = f ? fwd(c, ctrl) : back(c, ctrl);
         moved();
     } else if (w == VK_UP || w == VK_DOWN) {
-        if (auto l = layout_of(e)) {
+        if (auto l = layout_of(e); l && e.multi) {
             float x, y;
             BOOL after, in;
             DWRITE_HIT_TEST_METRICS k{};
@@ -414,7 +474,7 @@ void Surface::area_key(Edit& e, WPARAM w) {
             moved();
         }
     } else if (w == VK_HOME || w == VK_END) {
-        if (ctrl) c = w == VK_HOME ? 0 : n;
+        if (ctrl || !e.multi) c = w == VK_HOME ? 0 : n;
         else if (auto l = layout_of(e)) {
             UINT32 lines = 0;
             l->GetLineMetrics(nullptr, 0, &lines);
@@ -429,26 +489,20 @@ void Surface::area_key(Edit& e, WPARAM w) {
         }
         moved();
     } else if (w == VK_BACK) {
-        if (area_cut(e)) ch = true;
-        else if (c) { size_t f = back(c, ctrl); if (ctrl) area_mark(e); e.t.erase(f, c - f), c = e.a = f, ch = true; }
+        if (edit_cut(e)) ch = true;
+        else if (c) { size_t f = back(c, ctrl); if (ctrl) edit_mark(e); e.t.erase(f, c - f), c = e.a = f, ch = true; }
     } else if (w == VK_DELETE) {
-        if (area_cut(e)) ch = true;
-        else if (c < n) { size_t f = fwd(c, ctrl); if (ctrl) area_mark(e); e.t.erase(c, f - c), ch = true; }
-    } else if (w == VK_RETURN) area_put(e, L"\n");
+        if (edit_cut(e)) ch = true;
+        else if (c < n) { size_t f = fwd(c, ctrl); if (ctrl) edit_mark(e); e.t.erase(c, f - c), ch = true; }
+    } else if (w == VK_RETURN) {
+        if (e.multi) edit_put(e, L"\n");
+        else if (e.enter) e.enter();
+    }
     else if (w == VK_ESCAPE) focus = nullptr;
     else if (ctrl && w == 'A') e.a = 0, c = n;
-    else if (ctrl && (w == 'C' || w == 'X') && e.a != c) {
-        wstring o;
-        for (wchar_t x : e.t.substr(std::min(e.a, c), std::max(e.a, c) - std::min(e.a, c))) { if (x == L'\n') o += L'\r'; o += x; }
-        clip_use(o, false);
-        if (w == 'X') ch = area_cut(e);
-    } else if (ctrl && w == 'V' && OpenClipboard(h)) {
-        wstring t;
-        if (HANDLE d = GetClipboardData(CF_UNICODETEXT)) if (auto* p = (const wchar_t*)GlobalLock(d)) t = p, GlobalUnlock(d);
-        CloseClipboard();
-        std::erase_if(t, [](wchar_t x) { return x < 32 && x != L'\n' && x != L'\t'; });
-        if (!t.empty()) area_put(e, t);
-    } else if (ctrl && w == 'Z' && !e.undo.empty()) e.t = e.undo.back(), e.undo.pop_back(), e.a = c = e.t.size(), ch = true;
+    else if (ctrl && (w == 'C' || w == 'X')) edit_copy(e, w == 'X');
+    else if (ctrl && w == 'V') edit_paste(e);
+    else if (ctrl && w == 'Z' && !e.undo.empty()) e.t = e.undo.back(), e.undo.pop_back(), e.a = c = e.t.size(), ch = true;
     if (ch && e.changed) e.changed();
     touch();
 }
@@ -699,46 +753,12 @@ LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_MBUTTONUP: at(), s->event(MCLICK); return 0;
     case WM_MOUSEWHEEL: s->event(WHEEL, GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1); return 0;
     case WM_CHAR:
-        if (Edit* e = s->focus; e && e->multi) { if (w >= 32 && w != 127) s->area_put(*e, wstring(1, (wchar_t)w)); return 0; }
-        if (Edit* e = s->focus; e && w >= 32 && w != 127) {
-            e->t.insert(std::min(e->c, e->t.size()), 1, (wchar_t)w), e->c++;
-            if (e->changed) e->changed();
-            s->touch();
-        }
+        if (Edit* e = s->focus; e && w >= 32 && w != 127) s->edit_put(*e, wstring(1, (wchar_t)w));
         return 0;
     case WM_KEYDOWN: {
         if (s->key(w)) { s->touch(); return 0; }
-        Edit* e = s->focus;
-        bool ctrl = GetKeyState(VK_CONTROL) < 0, ch = false;
         if (w == VK_ESCAPE && s->panel) { s->hide(true); return 0; }
-        if (!e) return 0;
-        if (e->multi) { s->area_key(*e, w); return 0; }
-        size_t& c = e->c;
-        int fwd = s->rtl ? VK_LEFT : VK_RIGHT, back = s->rtl ? VK_RIGHT : VK_LEFT;
-        if (w == VK_BACK && c > 0) {
-            size_t n = 1;
-            if (ctrl) { n = 0; while (n < c && e->t[c - n - 1] == L' ') ++n; while (n < c && e->t[c - n - 1] != L' ') ++n; }
-            e->t.erase(c - n, n), c -= n, ch = true;
-        } else if (w == VK_DELETE && c < e->t.size()) e->t.erase(c, 1), ch = true;
-        else if ((int)w == back && c > 0) --c;
-        else if ((int)w == fwd && c < e->t.size()) ++c;
-        else if (w == VK_HOME) c = 0;
-        else if (w == VK_END) c = e->t.size();
-        else if (w == VK_RETURN) { if (e->enter) e->enter(); }
-        else if (ctrl && w == 'V' && OpenClipboard(h)) {
-            if (HANDLE d = GetClipboardData(CF_UNICODETEXT)) {
-                if (auto* p = (const wchar_t*)GlobalLock(d)) {
-                    wstring t = p;
-                    for (auto& x : t) if (x < 32) x = L' ';
-                    t = t.substr(0, 500);
-                    e->t.insert(c, t), c += t.size(), ch = true;
-                    GlobalUnlock(d);
-                }
-            }
-            CloseClipboard();
-        } else if (ctrl && w == 'A') e->t.clear(), c = 0, ch = true; // selects all and starts over
-        if (ch && e->changed) e->changed();
-        s->touch();
+        if (s->focus) s->edit_key(*s->focus, w);
         return 0;
     }
     case WM_ACTIVATE:
@@ -747,6 +767,23 @@ LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_CLOSE: s->hide(true); return 0;
     }
     return DefWindowProcW(h, msg, w, l);
+}
+
+LRESULT Window::message(UINT m, WPARAM, LPARAM l, bool&) {
+    if (m == WM_MOVE) px = (short)LOWORD(l), py = (short)HIWORD(l), mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), touch();
+    return 0;
+}
+void Window::start(int w, int h_, const wchar_t* title) {
+    create(false, title);
+    SetWindowLongW(h, GWL_EXSTYLE, (GetWindowLongW(h, GWL_EXSTYLE) & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW);
+    POINT p;
+    GetCursorPos(&p);
+    mon = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), s = dpi_of(mon);
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(mon, &mi);
+    RECT r = mi.rcWork;
+    w = std::min((int)(w * s), (int)(r.right - r.left)), h_ = std::min((int)(h_ * s), (int)(r.bottom - r.top));
+    place((r.left + r.right - w) / 2, (r.top + r.bottom - h_) / 2, w, h_);
 }
 
 // ---------------------------------------------------------------- the label beside the mouse

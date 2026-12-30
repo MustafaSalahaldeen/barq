@@ -1,3 +1,22 @@
+## 0.3.0
+
+**Iqamah**
+- After the call Barq counts down to the iqamah: on the card, in the bar, in the home panel and in the island. Set the minutes for each prayer like your mosque, and Friday on its own. The numbers it starts with are only a guess.
+- The bar shows the time of the next prayer, how long is left, or both. "It is time for Asr" at the call, "iqamah in 11 min" after it, and one more reminder shortly before.
+
+**Start**
+- Your programs stand under their letters. Click a letter at the side, or run along the letters with the button held, and the list jumps there.
+- The text you type can be selected: with the mouse, `Shift` and the arrows, or `Ctrl+A`, which used to empty the field. Copy, cut, paste and `Ctrl+Z` work too.
+- Programs installed while Barq runs show up without a restart.
+
+**Pick up where you left off**
+- After you sign in, Barq offers to open what was open last time, all at once and at the same places. Take out what you do not need, or say not this time. One switch turns it off. For that Barq has to start with Windows (Settings, Startup).
+
+**Task Manager**
+- One in the look of Barq: what runs, how much processor, memory and disk it takes, and a button to end it. It opens from the processor and memory in the bar and with `Ctrl+Shift+Esc`. The one of Windows is still there, and a switch brings it back.
+
+وقت الإقامة لكل صلاة وبتقدر تعدّله زي مسجدك، مع عد تنازلي بالبار والجزيرة والكرت ولوحة البيت. حروف بقائمة ابدأ بتنقلك لبرامج الحرف، والكتابة صارت تتحدد وتنسخ وتنلصق. اقتراح يفتحلك اللي كان مفتوح آخر مرة بنفس أماكنه. ومدير مهام بنفس شكل برق.
+
 ## 0.2.2
 
 - The island stays quiet while you flick through reels and short clips. From a browser it tells only about something long that has stayed for a moment. Players like Spotify are told at once, as before. A switch brings the clips back.
@@ -6,7 +25,7 @@
 
 الجزيرة بتضل هادية وأنت بتقلب ريلز، وبتطلع بس لأغنية طويلة من المتصفح أو لأي أغنية من مشغّل زي سبوتيفاي. والدوك صار بخيارين: كل شاشة ونوافذها، أو نفس النوافذ على كل الشاشات.
 
-New since 0.1.1, with 0.2.0 and 0.2.1:
+With 0.2.0 and 0.2.1 came:
 
 **Prayer and days**
 - The five prayer times on a desktop card, in the bar and in the home panel, worked out on your PC from your town. The method follows your region and can be changed, and every time can be moved by minutes.

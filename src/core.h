@@ -29,7 +29,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-#define BARQ_VERSION L"0.2.2"
+#define BARQ_VERSION L"0.3.0"
 
 // ---------------------------------------------------------------- language
 extern bool ar; // the interface is Arabic
@@ -137,12 +137,12 @@ struct Hit { uint64_t id; Rc r; Fn fn; int want; wstring tip; };
 
 struct Edit {
     wstring t;
-    size_t c = 0;
+    size_t c = 0, a = 0; // the caret, and where the selection began
     std::function<void()> changed, enter;
     void put(const wstring& s) { t = s; c = a = s.size(); }
-    // only where there are several lines, see Surface::area
-    bool multi = false;
-    size_t a = 0; // where the selection began
+    bool multi = false; // several lines, see Surface::area
+    bool right = false; // one line that begins on the right
+    bool word = false;  // picked by a double click: until the button is up the mouse changes nothing
     float size = 14, shift = 0;
     Rc at;
     vector<wstring> undo;
@@ -224,8 +224,11 @@ struct Surface {
     void area(uint64_t i, Rc r, Edit& e, const wstring& hint, float size, Col c); // several lines
 
 private:
-    void area_put(Edit& e, const wstring& s);
-    void area_key(Edit& e, WPARAM w);
+    void edit_put(Edit& e, const wstring& s);
+    void edit_key(Edit& e, WPARAM w);
+    void edit_mouse(Edit& e, const Ev& ev);
+    void edit_copy(Edit& e, bool cut);
+    void edit_paste(Edit& e);
     Rc m(Rc r) const { if (rtl) r.x = W() - r.x - r.w; return r; }
     std::unordered_map<uint64_t, Spring> springs;
     HDC mem = nullptr;
@@ -237,6 +240,11 @@ private:
     friend void save_shot(const wstring&, vector<Surface*>, int, int);
     friend bool frame();
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
+};
+struct Window : Surface { // one that can be moved, like that of any program
+    LRESULT message(UINT m, WPARAM w, LPARAM l, bool& done) override;
+    void start(int w, int h_, const wchar_t* title); // in the middle of the screen with the mouse, not shown yet
+    void drag() { held = 0, ReleaseCapture(), SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION, 0); }
 };
 extern vector<Surface*> surfaces;
 void gfx_init();
@@ -352,6 +360,7 @@ struct Win { HWND h; wstring title, key, path; HMONITOR mon; bool min, flash; };
 struct App { wstring name, target, args, key, low; };
 extern vector<Win> wins;
 extern vector<App> all_apps, pins;
+extern unsigned apps_gen;                  // another number: the list of programs has changed
 extern HWND fg;                            // the window in use, never one of ours
 void apps_init();
 bool wins_refresh();                       // true if something changed
@@ -382,7 +391,7 @@ void icons_desktop(bool show);
 void mark_restore();
 void reserve(HWND h, HMONITOR m, UINT edge, int size, RECT* got);
 void unreserve(HWND h);
-void keys_start();
+void keys_start();                         // or stops, as the settings say
 void keys_stop();
 
 // ---------------------------------------------------------------- prayer, days, the sky (pray.cpp)
@@ -390,13 +399,26 @@ struct Method { const wchar_t *id, *en, *arb; double fajr, isha; int isha_min, m
 extern const vector<Method> pray_methods;
 const Method& pray_method();
 void pray_calc(int y, int m, int d, double lat, double lon, double zone, const Method& k, bool hanafi, bool ramadan, int out[6]);
-struct PrayNow { int m[6]; int next, left; float part; }; // Fajr, sunrise, Dhuhr, Asr, Maghrib, Isha; left in seconds
+struct PrayNow {
+    int m[6];        // Fajr, sunrise, Dhuhr, Asr, Maghrib, Isha: minutes after midnight
+    int next, left;  // the next one, and in how many seconds
+    float part;      // how much of the way there is gone
+    int stage = 0;   // 1: the call to prayer, 2: waiting for the iqamah, 3: the prayer begins, 0: nothing of these
+    int cur = -1;    // whose
+    int togo = 0;    // seconds until the iqamah, or until the call is over where there is none
+    float done = 0;
+};
 PrayNow pray_now();
+int iqama_min(int n, bool friday);         // minutes after the call, 0: none
+int iqama_at(const PrayNow& p, int n);     // minutes after midnight, -1: none
+wstring pray_words(const PrayNow& p, bool seconds = false); // "iqamah in 12 min"
+bool pray_watch(PrayNow& p);               // the island counts down
+enum { SAY_SOON, SAY_ADHAN, SAY_TOGO, SAY_NEAR, SAY_IQAMA };
 bool pray_home();
 bool pray_ready();
 void pray_reset();
 void pray_tick();
-void pray_say(int n, int minutes, bool really);
+void pray_say(int n, int what, int minutes, bool really);
 const wchar_t* pray_name(int n, bool today = true);
 wstring left_text(int sec);
 wstring span_text(int sec);
@@ -433,6 +455,9 @@ void layout_keep(wstring name);
 void layout_apply(size_t i);
 void layout_drop(size_t i);
 void layout_menu(POINT p);
+Place place_of(const Win& w);
+bool place_put(const Win& w, const Place& p); // false: that screen is not there
+bool is_game(const wstring& path);         // lower case
 struct Battery { wstring name; int pct; wchar_t icon; bool plugged; };
 extern vector<Battery> bats;
 void bats_read();
@@ -442,6 +467,21 @@ void play_tick();
 void play_quit();
 struct Played { wstring name; int today, week; wstring exe; };
 vector<Played> played_list();
+
+// ---------------------------------------------------------------- what was open the last time (again.cpp)
+void again_init();
+void again_tick();
+int again_left();                          // how many of them are not open now
+vector<App> again_apps();
+void again_open();
+void again_open(const vector<App>& v);
+void again_drop();
+void again_sample();                       // shows what the question looks like
+
+// ---------------------------------------------------------------- the task manager (tasks.cpp)
+void tasks_open();                         // or that of Windows, as the settings say
+bool tasks_on();
+void tasks_tick();
 
 // ---------------------------------------------------------------- the pieces
 struct Note { wstring emo; wchar_t icon = 0; wstring title, sub; Col col{0, 0, 0, 0}; };
@@ -517,3 +557,4 @@ Surface* demo_surface(const wchar_t* which, int x, int y); // for the sample pic
 Surface* demo_card(const wchar_t* kind, int x, int y, float zoom);
 Surface* demo_calm();
 Surface* demo_settings(const wchar_t* page, int x, int y);
+Surface* demo_tasks(int x, int y);

@@ -106,6 +106,7 @@ struct Calc { // 2*(3+4)^2, 15% , and so on
 };
 struct Page { const wchar_t *uri, *en, *arb; };
 static const Page pages[] = {
+    {L"barq:tasks", L"Task Manager", L"مدير المهام"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -133,7 +134,31 @@ static void used_add(const wstring& k) {
     write_file(data_dir() + L"\\used.txt", o);
 }
 
+static wchar_t letter_of(const wstring& name) { // under which letter a program is found, # for numbers
+    wchar_t c = 0, b[8]{};
+    for (wchar_t x : name) if (IsCharAlphaNumericW(x)) { c = x; break; }
+    if (!c || !FoldStringW(MAP_COMPOSITE, &c, 1, b, 8)) return L'#';
+    c = (wchar_t)(UINT_PTR)CharUpperW((LPWSTR)(UINT_PTR)b[0]);
+    if (c == 0x39c || c == 0x3bc || c == 0xb5) return L'U'; // µTorrent
+    if (c == L'ة') c = L'ه';
+    if (c == L'ى') c = L'ي';
+    return IsCharAlphaW(c) ? c : L'#';
+}
+static bool arabic(wchar_t c) { return c >= 0x600 && c < 0x700; }
+static vector<wchar_t> letters_of(const vector<App>& v) { // in the order of the list; the language of the interface comes first
+    vector<wchar_t> o;
+    for (auto& a : v) if (wchar_t c = letter_of(a.name); std::find(o.begin(), o.end(), c) == o.end()) o.push_back(c);
+    auto rank = [](wchar_t c) { return c == L'#' ? 0 : arabic(c) ? (ar ? 1 : 3) : c <= L'Z' ? 2 : 4; };
+    std::sort(o.begin(), o.end(), [&](wchar_t a, wchar_t b) { return rank(a) != rank(b) ? rank(a) < rank(b) : a < b; });
+    return o;
+}
+
 struct Start : Panel {
+    struct Sec { wchar_t ch; vector<int> app; float y = 0; };
+    vector<Sec> secs;    // the programs under their letters
+    vector<wchar_t> abc; // the letters at the side, also those without a program
+    unsigned gen = 0;
+    wchar_t went = 0;    // the letter that was chosen last
     Edit q;
     struct Res { App a; wstring sub; wchar_t icon = 0; int sc = 0; };
     vector<Res> res;
@@ -143,12 +168,60 @@ struct Start : Panel {
         q.changed = [this] { find(); };
         q.enter = [this] { if (!res.empty()) go(res[sel].a); };
         used_load();
-        if (all_apps.empty()) apps_scan();
+        apps_scan();
     }
+    void group() {
+        if (gen == apps_gen) return;
+        gen = apps_gen, secs.clear();
+        for (wchar_t c : letters_of(all_apps)) secs.push_back({c});
+        for (int i = 0; i < (int)all_apps.size(); ++i)
+            for (auto& s_ : secs) if (s_.ch == letter_of(all_apps[i].name)) { s_.app.push_back(i); break; }
+        abc.clear();
+        for (auto& s_ : secs) abc.push_back(s_.ch);
+        for (wchar_t c = L'A'; c <= L'Z' && abc.size() < 34; ++c) // the whole alphabet, as long as there is room
+            if (std::find(abc.begin(), abc.end(), c) == abc.end()) {
+                auto at = std::find_if(abc.begin(), abc.end(), [&](wchar_t x) { return x > c && x <= L'Z'; });
+                if (at == abc.end()) { at = abc.begin(); for (auto i = abc.begin(); i != abc.end(); ++i) if (*i <= L'Z') at = i + 1; }
+                abc.insert(at, c);
+            }
+    }
+    void jump(float my_, float top, float lh) { // to the letter under the mouse, or the next one that has programs
+        int n = std::clamp((int)((my_ - top) / lh), 0, (int)abc.size()) - 1;
+        if (n < 0) { scroll = 0, went = 0; return; }
+        for (int d = 0; d < (int)abc.size(); ++d)
+            for (int i : {n + d, n - d})
+                if (i >= 0 && i < (int)abc.size())
+                    for (auto& s_ : secs)
+                        if (s_.ch == abc[i]) {
+                            if (went != s_.ch) went = s_.ch, set_to(id("flash", s_.ch), 1);
+                            scroll = std::clamp(s_.y, 0.f, max_scroll);
+                            return;
+                        }
+    }
+    void letters(Rc z) {
+        float lh = std::min(18.f, z.h / (abc.size() + 1)), top = z.cy() - lh * (abc.size() + 1) / 2;
+        wchar_t now = went;
+        if (!now) for (auto& s_ : secs) if (s_.y <= scroll + 40) now = s_.ch;
+        if (!secs.empty() && !went && scroll < secs[0].y - 40) now = 0;
+        auto grow_ = [&](int i) { return hov(id("abc", i)) + .4f * (hov(id("abc", i - 1)) + hov(id("abc", i + 1))); };
+        for (int i = 0; i <= (int)abc.size(); ++i) {
+            Rc c{z.x, top + i * lh, z.w, lh};
+            float g = grow_(i), size = std::min(12.f, lh * .72f) * (1 + .4f * g);
+            if (!i) glyph(0xE718, c, size, now ? mix(th.dim, th.text, g) : th.accent);
+            else {
+                wchar_t ch = abc[i - 1];
+                bool has = std::any_of(secs.begin(), secs.end(), [&](auto& s_) { return s_.ch == ch; });
+                text(wstring(1, ch), c.in(-4), size, now == ch ? th.accent : has ? mix(th.dim, th.text, .4f + .6f * std::min(1.f, g)) : fade(th.dim, .35f), CENTER, now == ch ? 800 : 600);
+            }
+            hit(id("abc", i), c, [this, top, lh](const Ev&) { jump(my, top, lh); }, DOWN | DRAG, i ? L"" : T(L"To the top", L"لأول القائمة"));
+        }
+    }
+    void wheel(int d) override { went = 0, Panel::wheel(d); }
     ~Start() { ui([] { icons_trim(); }); }
     SIZE size() override { return {640, 600}; }
     void go(const App& a, bool admin = false) {
-        if (a.target.rfind(L"copy:", 0) == 0) clip_use(a.target.substr(5), false);
+        if (a.target == L"barq:tasks") tasks_open();
+        else if (a.target.rfind(L"copy:", 0) == 0) clip_use(a.target.substr(5), false);
         else if (a.target == L"control") run(L"control.exe");
         else launch(a, admin), used_add(a.key);
         panels_close();
@@ -165,7 +238,7 @@ struct Start : Panel {
         for (auto& a : all_apps)
             if (int k = score(a.name, s_)) res.push_back({a, T(L"App", L"برنامج"), 0, k + std::min(25, used.count(a.key) ? used[a.key] * 3 : 0)});
         for (auto& p : pages)
-            if (int k = std::max(score(p.en, s_), score(p.arb, s_)); k > 12) res.push_back({{T(p.en, p.arb), p.uri, L"", p.uri, L""}, T(L"Windows settings", L"إعدادات ويندوز"), 0xE713, k - 15});
+            if (int k = std::max(score(p.en, s_), score(p.arb, s_)); k > 12) res.push_back({{T(p.en, p.arb), p.uri, L"", p.uri, L""}, !wcsncmp(p.uri, L"barq:", 5) ? L"Barq" : T(L"Windows settings", L"إعدادات ويندوز"), 0xE713, k - 15});
         std::stable_sort(res.begin(), res.end(), [](auto& a, auto& b) { return a.sc > b.sc; });
         if (res.size() > 8) res.resize(8);
         res.push_back({{q.t, L"search-ms:query=" + url_encode(q.t), L"", L"files", L""}, T(L"Search in files", L"ابحث بالملفات"), 0xE8B7});
@@ -205,7 +278,7 @@ struct Start : Panel {
         float y = b.y - to(id("scroll"), scroll, 24);
         const int N = 7;
         size_t from = hits.size();
-        float cw = b.w / N;
+        float side = 26, cw = (b.w - side) / N;
         if (!trim(q.t).empty()) {
             max_scroll = 0;
             for (int i = 0; i < (int)res.size(); ++i) {
@@ -226,6 +299,20 @@ struct Start : Panel {
             }
         } else {
             float y0 = y;
+            if (int n = again_left()) { // what was open the last time
+                Rc c{b.x + 4, y, b.w - side - 4, 50};
+                fill(c, 14 * th.radius, th.fill);
+                float bw_ = tw(T(L"Open them", L"افتحهم"), 13, 600) + 34, ix = c.x + 14;
+                button(id("again"), {c.r() - bw_ - 8, c.y + 8, bw_, 34}, 0, T(L"Open them", L"افتحهم"), [] { panels_close(), again_open(); }, true);
+                wstring t = fmt(T(L"Open last time: %d", L"كانوا مفتوحين آخر مرة: %d"), n);
+                text(t, {ix, c.y, 220, c.h - 1}, 13, th.text, LEFT, 600), ix += tw(t, 13, 600) + 12;
+                for (auto& a : again_apps()) {
+                    if (ix + 26 > c.r() - bw_ - 18) break;
+                    if (auto* p = icon(a.target)) img(p, {ix, c.cy() - 11, 22, 22});
+                    ix += 28;
+                }
+                y += 60;
+            }
             if (!pins.empty()) {
                 head(T(L"Pinned", L"المثبتة"), b.x + 8, y), y += 26;
                 int n = 0;
@@ -237,15 +324,27 @@ struct Start : Panel {
                 }
                 y += ((n + N - 1) / N) * 82.f + 10;
             }
-            head(all_apps.empty() ? T(L"Looking for your apps...", L"بدوّر على برامجك...") : T(L"All apps", L"كل البرامج"), b.x + 8, y), y += 26;
-            for (int n = 0; n < (int)all_apps.size(); ++n) {
-                float yy = y + (n / N) * 82.f;
-                if (yy < b.b() && yy > b.y - 82) tile(all_apps[n], {b.x + (n % N) * cw, yy, cw, 82}, id("all", n));
+            if (all_apps.empty()) head(T(L"Looking for your apps...", L"بدوّر على برامجك..."), b.x + 8, y), y += 26;
+            group();
+            for (auto& s_ : secs) {
+                s_.y = y - y0;
+                if (y < b.b() && y > b.y - 30) {
+                    float f = to(id("flash", s_.ch), 0, 2.6f);
+                    fill({b.x + 6, y, 26, 24}, 8 * th.radius, fade(th.accent, f));
+                    text(wstring(1, s_.ch), {b.x + 6, y, 26, 23}, 14, mix(th.accent, th.on_accent, f), CENTER, 700);
+                    line(b.x + 42, y + 12, b.r() - side - 8, y + 12, th.line);
+                }
+                y += 28;
+                for (int n = 0; n < (int)s_.app.size(); ++n) {
+                    float yy = y + (n / N) * 82.f;
+                    if (yy < b.b() && yy > b.y - 82) tile(all_apps[s_.app[n]], {b.x + (n % N) * cw, yy, cw, 82}, id("all", s_.app[n]));
+                }
+                y += ((int)s_.app.size() + N - 1) / N * 82.f + 6;
             }
-            y += ((int)all_apps.size() + N - 1) / N * 82.f;
             max_scroll = std::max(0.f, y - y0 - b.h);
         }
         unclip(), trim_hits(from, b);
+        if (trim(q.t).empty() && !abc.empty()) letters({b.r() - 22, b.y, 22, b.h});
         float fy = r.b() - 48;
         line(r.x + 18, fy - 4, r.r() - 18, fy - 4, th.line);
         static wstring me;
@@ -389,7 +488,7 @@ struct Home : Panel {
     }
     int rows() const { return std::min(5, (int)todos.size()); }
     bool prayer() const { return cfg.b("pray.home", true) && cfg.b("pray.on", pray_home()) && pray_ready(); }
-    SIZE size() override { return {420, 92 + (prayer() ? 74 : 0) + (media.any ? 122 : 0) + 64 + 92 + rows() * 34 + 268}; }
+    SIZE size() override { return {420, 92 + (prayer() ? 98 : 0) + (media.any ? 122 : 0) + 64 + 92 + rows() * 34 + 268}; }
     void paint() override {
         grow();
         Rc r = Rc{0, 0, W(), H()}.in(SH);
@@ -408,20 +507,23 @@ struct Home : Panel {
         y += 68;
         if (prayer()) {
             PrayNow p = pray_now();
-            Rc c{x, y, w, 62};
+            Rc c{x, y, w, 86};
             uint64_t k = id("pray");
+            int one = p.stage ? p.cur : p.next, iq = iqama_at(p, one);
             fill(c, 16 * th.radius, mix(th.fill, th.fill2, hov(k) * .5f));
             hit(k, c, [](const Ev&) { settings_open(L"pray"), panels_close(); }, CLICK, wstring(pray_name(p.next, p.next != 0)) + L" " + left_text(p.left));
+            text(wstring(pray_name(one, p.stage || one)) + (p.stage ? L" · " : L" ") + pray_words(p), {c.x + 16, c.y + 8, w * .6f, 20}, 13, p.stage ? th.accent : th.text, LEFT, 650);
+            if (iq >= 0) text(T(L"iqamah ", L"الإقامة ") + clock_text(iq), {c.r() - 156, c.y + 8, 140, 20}, 12.5f, th.dim, RIGHT, 600);
             float cw_ = (w - 12) / 5;
             int at = 0;
             for (int n : {0, 2, 3, 4, 5}) {
-                Rc q{x + 6 + at++ * cw_, y + 6, cw_, 50};
-                bool on = n == p.next;
+                Rc q{x + 6 + at++ * cw_, y + 32, cw_, 50};
+                bool on = n == one;
                 if (on) fill(q.in(2, 0), 12 * th.radius, th.accent);
                 text(pray_name(n), {q.x, q.y + 6, q.w, 18}, 12, on ? th.on_accent : th.dim, CENTER, on ? 650 : 400);
                 text(clock_text(p.m[n]), {q.x, q.y + 24, q.w, 20}, 14, on ? th.on_accent : th.text, CENTER, 650);
             }
-            y += 74;
+            y += 98;
         }
         if (media.any) {
             Rc c{x, y, w, 110};
@@ -653,5 +755,8 @@ bool selftest_panels() {
     ok &= !Calc::eval(L"7zip", v) && !Calc::eval(L"2024", v) && !Calc::eval(L"1/0", v) && !Calc::eval(L"(1+2", v);
     ok &= score(L"Visual Studio Code", L"vsc") == 70 && score(L"Notepad", L"note") == 100 && score(L"Paint", L"zz") == 0;
     ok &= score(L"إعدادات الصوت", norm(L"اعدادات")) == 100;
+    ok &= letter_of(L"brave") == L'B' && letter_of(L"7-Zip") == L'#' && letter_of(L"\"Éclair\"") == L'E' && letter_of(L"إعدادات") == L'ا' && letter_of(L"آلة") == L'ا' && letter_of(L"ى") == L'ي' && letter_of(L"--") == L'#' && letter_of(L"") == L'#';
+    auto l = letters_of({{L"Zed"}, {L"برق"}, {L"2048"}, {L"apple"}, {L"أداة"}, {L"Ant"}});
+    ok &= l == (ar ? vector<wchar_t>{L'#', L'ا', L'ب', L'A', L'Z'} : vector<wchar_t>{L'#', L'A', L'Z', L'ا', L'ب'});
     return ok;
 }

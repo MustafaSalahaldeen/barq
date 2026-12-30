@@ -72,7 +72,7 @@ struct Card : Surface {
             } else if (e.kind == WHEEL) { if (kind == L"music") media_step(-e.wheel); }
             else if (e.kind == CLICK && !moved) {
                 if (kind == L"music") media_cmd(0);
-                else if (kind == L"system") run(L"taskmgr.exe");
+                else if (kind == L"system") tasks_open();
                 else if (kind == L"pray" || kind == L"soon") settings_open(L"pray");
                 else if (kind == L"zikr") zikr_next();
                 else if (kind == L"note") focus = &note;
@@ -139,17 +139,21 @@ struct Card : Surface {
         } else if (kind == L"pray") {
             if (!pray_ready()) { text(T(L"Click to choose your town", L"اكبس لتختار مدينتك"), r, 14, th.dim, CENTER); return; }
             PrayNow p = pray_now();
-            bool soon = p.left < 900;
-            text(hijri_on() ? hijri_text(true) : T(L"Next prayer", L"الصلاة الجاية"), {r.x + 20, r.y + 13, 170, 20}, 12.5f, th.dim, LEFT, 500);
-            text(pray_name(p.next, p.left < 86400 && p.next), {r.x + 20, r.y + 31, 170, 40}, 29, th.text, LEFT, 650);
-            text(clock_text(p.m[p.next]), {r.r() - 160, r.y + 9, 140, 40}, 29, soon ? th.accent : th.text, RIGHT, 600);
-            text(left_text(p.left), {r.r() - 160, r.y + 48, 140, 20}, 13, th.accent, RIGHT, 600);
-            Rc b{r.x + 20, r.y + 81, r.w - 40, 5};
-            fill(b, 3, th.fill2), fill({b.x, b.y, std::max(5.f, b.w * p.part), b.h}, 3, th.accent);
+            int one = p.stage ? p.cur : p.next, iq = iqama_at(p, one); // from the call until the iqamah it stays with this prayer
+            bool soon = p.stage || p.left < 900;
+            text(p.stage == 1 ? T(L"Time for the call", L"حان وقت الأذان") : p.stage == 3 ? T(L"The prayer begins", L"حان وقت الإقامة") : hijri_on() ? hijri_text(true) : T(L"Next prayer", L"الصلاة الجاية"), {r.x + 20, r.y + 13, 170, 20}, 12.5f, p.stage == 1 || p.stage == 3 ? th.accent : th.dim, LEFT, 500);
+            text(pray_name(one, p.stage || one), {r.x + 20, r.y + 31, 170, 40}, 29, th.text, LEFT, 650);
+            text(clock_text(p.m[one]), {r.r() - 160, r.y + 9, 140, 40}, 29, soon ? th.accent : th.text, RIGHT, 600);
+            text(p.stage == 1 && iq >= 0 ? T(L"iqamah in ", L"باقي للإقامة ") + span_text(p.togo) : p.stage == 1 ? L"" : pray_words(p), {r.r() - 170, r.y + 48, 150, 20}, 13, th.accent, RIGHT, 600);
+            wstring at_iq = iq < 0 ? L"" : T(L"iqamah ", L"الإقامة ") + clock_text(iq);
+            float iw = iq < 0 ? 0 : tw(at_iq, 12, 600) + 10;
+            if (iq >= 0) text(at_iq, {r.r() - 20 - iw, r.y + 73, iw, 20}, 12, th.dim, RIGHT, 600);
+            Rc b{r.x + 20, r.y + 81, r.w - 40 - iw, 5};
+            fill(b, 3, th.fill2), fill({b.x, b.y, std::max(5.f, b.w * (p.stage ? p.done : p.part)), b.h}, 3, th.accent);
             float cw = (r.w - 20) / 6;
             for (int i = 0; i < 6; ++i) {
                 Rc c{r.x + 10 + i * cw, r.y + 101, cw, 66};
-                bool on = i == p.next;
+                bool on = i == one;
                 if (on) fill(c.in(2, 0), 13 * th.radius, th.accent);
                 text(pray_name(i), {c.x, c.y + 10, c.w, 20}, 11.5f, on ? th.on_accent : th.dim, CENTER, on ? 650 : 400);
                 text(clock_text(p.m[i]), {c.x, c.y + 32, c.w, 22}, 13.5f, on ? th.on_accent : i == 1 ? th.dim : th.text, CENTER, 650);

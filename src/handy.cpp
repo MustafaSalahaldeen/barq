@@ -272,18 +272,44 @@ wstring layouts_write(const vector<Layout>& v) {
 }
 void layouts_load() { layouts = layouts_parse(wide(read_file(file()))); }
 static void layouts_save() { write_file(file(), utf8(layouts_write(layouts))); settings_touch(); }
+Place place_of(const Win& w) {
+    WINDOWPLACEMENT k{sizeof k};
+    if (!GetWindowPlacement(w.h, &k)) return {};
+    Place p{w.key, mon_name(w.mon), w.title, w.min ? 2 : IsZoomed(w.h) ? 3 : 1, k.rcNormalPosition};
+    if (p.show == 1) GetWindowRect(w.h, &p.r); // a window snapped to one half says something else as its normal place
+    return p;
+}
+bool place_put(const Win& w, const Place& p) {
+    HMONITOR m = mon_find(p.mon);
+    if (!m) return false;
+    bool big = IsZoomed(w.h);
+    if (p.show == 1) {
+        if (big || IsIconic(w.h)) ShowWindowAsync(w.h, SW_SHOWNOACTIVATE);
+        // twice: the first move may change the scale of the window
+        for (int n = 0; n < 2; ++n) SetWindowPos(w.h, nullptr, p.r.left, p.r.top, p.r.right - p.r.left, p.r.bottom - p.r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        return true;
+    }
+    MONITORINFO main{sizeof main}, mi{sizeof mi};
+    GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &main);
+    int ox = main.rcWork.left - main.rcMonitor.left, oy = main.rcWork.top - main.rcMonitor.top; // normal places are counted from the free area
+    WINDOWPLACEMENT k{sizeof k};
+    GetWindowPlacement(w.h, &k);
+    RECT r = p.r;
+    GetMonitorInfoW(m, &mi);
+    if (MonitorFromPoint({(r.left + r.right) / 2 + ox, (r.top + r.bottom) / 2 + oy}, MONITOR_DEFAULTTONEAREST) != m)
+        OffsetRect(&r, (mi.rcWork.left + mi.rcWork.right) / 2 - (r.left + r.right) / 2 - ox, (mi.rcWork.top + mi.rcWork.bottom) / 2 - (r.top + r.bottom) / 2 - oy);
+    k.rcNormalPosition = r, k.flags = WPF_ASYNCWINDOWPLACEMENT;
+    if (!big || w.mon != m) k.showCmd = SW_SHOWNOACTIVATE, SetWindowPlacement(w.h, &k);
+    if (p.show == 3) ShowWindowAsync(w.h, SW_MAXIMIZE);
+    else k.showCmd = SW_SHOWMINNOACTIVE, SetWindowPlacement(w.h, &k);
+    return true;
+}
 void layout_keep(wstring name) {
     wins_refresh();
     name = trim(name);
     if (name.empty()) name = fmt(T(L"Layout %d", L"ترتيب %d"), (int)layouts.size() + 1);
     Layout l{name};
-    for (auto& w : wins) {
-        WINDOWPLACEMENT k{sizeof k};
-        if (!GetWindowPlacement(w.h, &k)) continue;
-        Place p{w.key, mon_name(w.mon), w.title, w.min ? 2 : IsZoomed(w.h) ? 3 : 1, k.rcNormalPosition};
-        if (p.show == 1) GetWindowRect(w.h, &p.r); // a window snapped to one half says something else as its normal place
-        l.v.push_back(p);
-    }
+    for (auto& w : wins) if (Place p = place_of(w); !p.key.empty()) l.v.push_back(p);
     size_t n = l.v.size();
     std::erase_if(layouts, [&](auto& x) { return x.name == name; });
     layouts.insert(layouts.begin(), l), layouts_save();
@@ -297,34 +323,11 @@ void layout_apply(size_t i) {
     vector<HWND> used;
     int done = 0, missing = 0;
     auto free_ = [&](HWND h) { return std::find(used.begin(), used.end(), h) == used.end(); };
-    MONITORINFO main{sizeof main};
-    GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &main);
-    int ox = main.rcWork.left - main.rcMonitor.left, oy = main.rcWork.top - main.rcMonitor.top; // normal places are counted from the free area
     for (auto& p : layouts[i].v) {
         const Win* w = nullptr;
         for (auto& x : wins) if (x.key == p.key && free_(x.h) && (!w || x.title == p.title)) { w = &x; if (x.title == p.title) break; }
-        HMONITOR m = mon_find(p.mon);
-        if (!w || !m) { ++missing; continue; }
-        used.push_back(w->h);
-        bool big = IsZoomed(w->h);
-        if (p.show == 1) {
-            if (big || IsIconic(w->h)) ShowWindowAsync(w->h, SW_SHOWNOACTIVATE);
-            // twice: the first move may change the scale of the window
-            for (int n = 0; n < 2; ++n) SetWindowPos(w->h, nullptr, p.r.left, p.r.top, p.r.right - p.r.left, p.r.bottom - p.r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-        } else {
-            WINDOWPLACEMENT k{sizeof k};
-            GetWindowPlacement(w->h, &k);
-            RECT r = p.r;
-            MONITORINFO mi{sizeof mi};
-            GetMonitorInfoW(m, &mi);
-            if (MonitorFromPoint({(r.left + r.right) / 2 + ox, (r.top + r.bottom) / 2 + oy}, MONITOR_DEFAULTTONEAREST) != m)
-                OffsetRect(&r, (mi.rcWork.left + mi.rcWork.right) / 2 - (r.left + r.right) / 2 - ox, (mi.rcWork.top + mi.rcWork.bottom) / 2 - (r.top + r.bottom) / 2 - oy);
-            k.rcNormalPosition = r, k.flags = WPF_ASYNCWINDOWPLACEMENT;
-            if (!big || w->mon != m) k.showCmd = SW_SHOWNOACTIVATE, SetWindowPlacement(w->h, &k);
-            if (p.show == 3) ShowWindowAsync(w->h, SW_MAXIMIZE);
-            else k.showCmd = SW_SHOWMINNOACTIVE, SetWindowPlacement(w->h, &k);
-        }
-        ++done;
+        if (!w || !place_put(*w, p)) { ++missing; continue; }
+        used.push_back(w->h), ++done;
     }
     if (front) activate(front);
     wstring sub = missing ? fmt(T(L"%d windows, %d not open now", L"%d نافذة، و%d مش مفتوحة هسا"), done, missing) : fmt(T(L"%d windows", L"%d نافذة"), done);

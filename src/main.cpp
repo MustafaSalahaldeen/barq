@@ -49,7 +49,7 @@ void config_changed(const string& k) {
     auto is = [&](const char* p) { return k.empty() || k.rfind(p, 0) == 0; };
     SetTimer(host, T_SAVE, 600, nullptr);
     if (is("general.lang")) language(), settings_language(), SetTimer(host, T_CARDS, 10, nullptr), weather_load();
-    if (is("pray.") || is("weather.") || is("hijri.")) pray_reset(), shell_update();
+    if (is("pray.") || is("iqama.") || is("weather.") || is("hijri.")) pray_reset(), shell_update();
     if (is("look.auto") || is("look.time")) sky_tick(true);
     if (is("keys.tools")) tool_keys();
     if (is("look.")) {
@@ -66,7 +66,7 @@ void config_changed(const string& k) {
     if (is("glass.")) SetTimer(host, T_GLASS, 100, nullptr);
     if (is("overlay.")) overlay_build();
     if (is("weather.unit")) weather_load();
-    if (is("keys.win")) cfg.b("keys.win", true) && !try_mode ? keys_start() : keys_stop();
+    if ((is("keys.") || is("tasks.")) && !try_mode) keys_start();
     // A slider sends sixty changes a second. The window it is in follows at once, all others a few times a second.
     settings_touch(), panels_touch();
     static ULONGLONG at = 0;
@@ -88,11 +88,14 @@ static void tick() {
     if (locked) return; // nobody is looking
     bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
     if (two) play_tick();
+    again_tick();
     bool rest = play.on && cfg.b("game.on", true); // the PC belongs to the game: once in ten seconds is enough
     static bool rested = false;
     if (rest != rested && (rested = rest)) SetTimer(host, T_TRIM, 1500, nullptr); // and so does the memory
-    if (two && !calm_on && (!rest || over || n % 10 == 0)) {
-        { PROF("stats"); stats_tick(over || on_bar(L"gpu")); }
+    bool look = tasks_on();
+    if (two && !calm_on && (!rest || over || look || n % 10 == 0)) {
+        { PROF("stats"); stats_tick(over || look || on_bar(L"gpu")); }
+        tasks_tick();
         overlay_tick();
         if (!rest || n % 10 == 0) windows_changed();
     }
@@ -173,7 +176,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else if (w == T_GLASS) glass_apply();
         else if (w == T_BATS) bats_read();
         return 0;
-    case WM_HOOKKEY: panel_toggle_key(w ? L"clip" : L"start"); return 0;
+    case WM_HOOKKEY: if (w == 2) tasks_open(); else panel_toggle_key(w ? L"clip" : L"start"); return 0;
     case WM_HOTKEY:
         if (w == 1 && !try_mode) cfg.set("bar.replace", !cfg.b("bar.replace", true));
         if (w == 2) cfg.set("overlay.on", !cfg.b("overlay.on", false));
@@ -182,7 +185,9 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
 #ifdef BARQ_PROF
     case WM_APP + 78: // for tests: says things that otherwise need the right moment
-        if (w == 0) pray_say((int)l & 255, (int)l >> 8, false);
+        if (w == 0) pray_say((int)l & 255, (int)l >> 8 & 255, (int)l >> 16, false);
+        if (w == 14) { extern int test_sec; test_sec = (int)l, touch_all(); }
+        if (w == 15) again_sample();
         if (w == 1) bats = {{L"Headphones", (int)l, 0xE7F6, false}, {L"Mouse", 71, 0xE962, false}}, shell_update();
         if (w == 2) media_pause();
         if (w == 3) banner_show(L"!", L"Asr 3:23", L"in 10 min", 4000, true);
@@ -200,7 +205,6 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             for (auto& t : tunes) o += (t.key == media.key ? "* " : "  ") + utf8(t.key + L" | " + t.title) + (t.playing ? " | plays" : " | waits") + utf8(fmt(L" | %.0f s long, told %d, quick %d, here for %d ms\n", t.dur, t.told, t.quick, (int)(GetTickCount64() - t.since)));
             write_file(data_dir() + L"\\tunes.txt", o);
         }
-        extern bool is_game(const wstring&);
         if (w == 11) test_front = (HWND)l;
         if (w == 7) layout_keep(L"Test");
         if (w == 8) layout_apply(0);
@@ -229,6 +233,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         ui([s] {
             if (s == L"+text" || s == L"+color") lens_open(s == L"+color");
             else if (s == L"+windows") layout_apply(0);
+            else if (s == L"+tasks") tasks_open();
             else if (s[0] == L'+') panel_toggle_key(s.c_str() + 1);
             else settings_open(s.c_str());
         });
@@ -295,6 +300,7 @@ static int shots(const wstring& dir) {
     { auto v = base(L"10"); v.push_back(demo_settings(L"pray", 460, 130)), done(L"pray.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"tools", 460, 130)), done(L"tools.png", v); }
     { auto v = base(L"10"); open(L"start", 960, true), open(L"quick", 1760, false), open(L"home", 260, false), done(L"panels.png", v); }
+    { auto v = base(L"10"); v.push_back(demo_tasks(470, 130)), done(L"tasks.png", v); }
     { auto v = base(L"10"); open(L"clip", 1500, false), v.push_back(demo_settings(L"bar", 460, 130)), done(L"settings.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"look", 460, 130)), done(L"look.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"light", 460, 130)), done(L"quieter.png", v); }
@@ -316,6 +322,8 @@ bool selftest_handy();
 bool selftest_read();
 bool selftest_tunes();
 bool selftest_clips();
+bool selftest_again();
+bool selftest_tasks();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -331,6 +339,8 @@ static int selftest() {
     check(selftest_read(), "text in a picture");
     check(selftest_tunes(), "which of several songs is shown");
     check(selftest_clips(), "reels do not move the island, songs do");
+    check(selftest_again(), "what was open the last time");
+    check(selftest_tasks(), "the task manager reads what runs");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");
@@ -391,7 +401,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         if (has(L"--quit")) { PostMessageW(other, WM_CLOSE, 0, 0); return 0; }
         wstring p = has(L"--settings") ? arg(L"--settings") : L"look";
         if (p.empty()) p = L"look";
-        if (auto o = arg(L"--open"); !o.empty()) p = L"+" + o; // start, quick, home, clip, tray, text, color, windows: for shortcuts of your own
+        if (auto o = arg(L"--open"); !o.empty()) p = L"+" + o; // start, quick, home, clip, tray, text, color, windows, tasks: for shortcuts of your own
         COPYDATASTRUCT c{0xBA59, (DWORD)p.size() * 2, p.data()};
         DWORD pid;
         GetWindowThreadProcessId(other, &pid), AllowSetForegroundWindow(pid);
@@ -435,8 +445,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     RegisterHotKey(host, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'B');
     RegisterHotKey(host, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'O');
     tool_keys();
-    if (cfg.b("keys.win", true) && !try_mode) keys_start();
-    media_init(), radios_get(), weather_load();
+    if (!try_mode) keys_start();
+    media_init(), radios_get(), weather_load(), again_init();
     glass_refresh();
     SetCoalescableTimer(host, T_TICK, 1000, nullptr, 150);
     SetTimer(host, T_TRIM, 6000, nullptr);
