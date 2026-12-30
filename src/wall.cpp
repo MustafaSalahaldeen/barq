@@ -52,7 +52,7 @@ static Col accent_of(const vector<uint32_t>& px) {
     return mix(c, rgb(0xffffff), .22f);            // and a little soft
 }
 
-static bool decode(const wstring& path, int w, int h, vector<uint32_t>& out) {
+bool picture_read(const wstring& path, int w, int h, vector<uint32_t>& out) {
     ComPtr<IWICBitmapDecoder> d;
     ComPtr<IWICBitmapFrameDecode> f;
     ComPtr<IWICBitmapScaler> s;
@@ -141,7 +141,13 @@ void wall_load() {
         SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, any, 0);
         wchar_t app[MAX_PATH]{};
         SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, app);
-        if (!decode((*c.pics)[{r->left, r->top}], w, h, px) && !decode(any, w, h, px) && !decode(wstring(app) + L"\\Microsoft\\Windows\\Themes\\TranscodedWallpaper", w, h, px))
+        wstring live = live_of(m); // what moves there is what shines through the glass
+        if (live.rfind(L"gif:", 0) == 0 ? picture_read(live.substr(4), w, h, px) : !live.empty()) {
+            if (px.empty()) {
+                px = pic_pixels(w, h, [&](Pic& p) { scene_still(p, live, w, h); });
+                for (auto& p : px) p |= 0xff000000;
+            }
+        } else if (!picture_read((*c.pics)[{r->left, r->top}], w, h, px) && !picture_read(any, w, h, px) && !picture_read(wstring(app) + L"\\Microsoft\\Windows\\Themes\\TranscodedWallpaper", w, h, px))
             px.assign((size_t)w * h, 0xff000000 | GetRValue(c.back) << 16 | GetGValue(c.back) << 8 | GetBValue(c.back));
         MONITORINFO mi{sizeof mi};
         GetMonitorInfoW(m, &mi);

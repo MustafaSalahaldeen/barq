@@ -5,12 +5,43 @@
 
 void settings_cities(vector<City> v);
 
+// Little pictures of the wallpapers. They can not be painted while the window is being painted.
+static std::map<wstring, ComPtr<ID2D1Bitmap>> thumbs;
+static std::map<HMONITOR, wstring> wall_files;
+static bool thumbs_asked = false;
+static void thumbs_make() {
+    thumbs_asked = false;
+    for (auto& k : scene_kinds) {
+        if (thumbs.count(k.id)) continue;
+        auto px = pic_pixels(384, 216, [&](Pic& p) { p.push(0, 0, .5f, .5f), scene_still(p, k.id, 768, 432), p.pop(); });
+        for (auto& p : px) p |= 0xff000000;
+        thumbs[k.id] = make_bitmap(px.data(), 384, 216);
+    }
+    auto file = [&](const wstring& f) {
+        vector<uint32_t> px;
+        if (!f.empty() && !thumbs.count(f)) thumbs[f] = picture_read(f, 384, 216, px) ? make_bitmap(px.data(), 384, 216) : nullptr;
+    };
+    if (demo) { auto px = demo_wall(384, 216); thumbs[L"demo"] = make_bitmap(px.data(), 384, 216); return; }
+    for (HMONITOR m : screens_all()) {
+        if (!wall_files.count(m)) wall_files[m] = wall_now(m);
+        file(wall_files[m]);
+        if (auto k = cfg.s(live_key(m).c_str()); k.rfind(L"gif:", 0) == 0) file(k.substr(4));
+    }
+}
+static bool ask_file(HWND h, const wchar_t* filter, wstring& out) {
+    wchar_t f[MAX_PATH * 2]{};
+    OPENFILENAMEW o{sizeof o, h};
+    o.lpstrFilter = filter, o.lpstrFile = f, o.nMaxFile = _countof(f), o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+    return GetOpenFileNameW(&o) && (out = f, true);
+}
+
 struct Settings : Window {
     wstring page = L"look";
     float scroll = 0, most = 0, x = 0, w = 0, y = 0;
     int sure = 0; // the page's dangerous button was pressed once
     Edit city, day_name, day_date, own, spot;
-    bool bad_date = false;
+    bool bad_date = false, bad_pic = false;
+    HMONITOR at_mon = nullptr; // whose wallpaper is chosen; none: all of them
     vector<City> cities;
     vector<Startup> starts;
     static constexpr float SW = 224;
@@ -266,6 +297,169 @@ struct Settings : Window {
         head(T(L"Search and calendar", L"البحث والتقويم"));
         pick(T(L"Search the web with", L"محرك البحث"), L"", "start.web", L"https://www.google.com/search?q=", {{L"https://www.google.com/search?q=", L"Google"}, {L"https://duckduckgo.com/?q=", L"DuckDuckGo"}, {L"https://www.bing.com/search?q=", L"Bing"}}, 320);
         sw(T(L"The week begins on Sunday", L"الأسبوع بيبدأ الأحد"), L"", "general.sunday", true);
+    }
+    // ------------------------------------------------------------ wallpapers
+    ID2D1Bitmap* thumb(const wstring& k) {
+        auto i = thumbs.find(k);
+        if (i != thumbs.end()) return i->second.Get();
+        if (!thumbs_asked && !demo) thumbs_asked = true, ui([] { thumbs_make(), settings_touch(); });
+        return nullptr;
+    }
+    void p_wall() {
+        title(T(L"Wallpapers", L"الخلفيات"), T(L"A picture for each screen, or one that moves behind your icons.", L"صورة لكل شاشة، أو خلفية بتتحرك ورا الأيقونات."));
+        auto ms = demo ? vector<HMONITOR>{nullptr} : screens_all();
+        if (std::find(ms.begin(), ms.end(), at_mon) == ms.end()) at_mon = nullptr;
+        auto now = [&](HMONITOR m) { return demo ? wstring(L"zombies") : cfg.s(live_key(m).c_str()); };
+        if (ms.size() > 1) { // the screens as they stand on the desk
+            RECT all{};
+            vector<RECT> rs;
+            for (HMONITOR m : ms) { MONITORINFO mi{sizeof mi}; GetMonitorInfoW(m, &mi), rs.push_back(mi.rcMonitor), UnionRect(&all, &all, &rs.back()); }
+            float k = std::min((w - 170) / (all.right - all.left), 112.f / (all.bottom - all.top)), h_ = (all.bottom - all.top) * k;
+            fill({x, y, w, h_ + 28}, 16 * th.radius, th.fill);
+            float x0 = x + 14;
+            for (size_t i = 0; i < ms.size(); ++i) {
+                Rc r{x0 + (rs[i].left - all.left) * k, y + 14 + (rs[i].top - all.top) * k, (rs[i].right - rs[i].left) * k, (rs[i].bottom - rs[i].top) * k};
+                if (rtl) r.x = 2 * x0 + (all.right - all.left) * k - r.r(); // left stays left
+                r = r.in(2);
+                uint64_t id_ = id("scr", i);
+                wstring l = now(ms[i]);
+                fill(r, 7, th.fill2), img(thumb(l.empty() || !cfg.b("live.on", true) ? wall_files[ms[i]] : l.rfind(L"gif:", 0) == 0 ? l.substr(4) : l), r, 7);
+                bool on = !at_mon || at_mon == ms[i];
+                stroke(r.in(on ? -2.f : 0), 9, on ? th.accent : mix(th.line, th.text, hov(id_) * .5f), on ? 2.5f : 1);
+                Rc n{r.cx() - 11, r.cy() - 11, 22, 22};
+                fill(n, 11, rgb(0x101018, .72f)), text(std::to_wstring(i + 1), {n.x, n.y, 22, 21}, 12, rgb(0xffffff), CENTER, 700);
+                hit(id_, r, [this, m = ms[i]](const Ev&) { at_mon = at_mon == m ? nullptr : m; });
+            }
+            button(id("scrall"), {x + w - 136, y + (h_ + 28) / 2 - 18, 122, 36}, 0, T(L"All screens", L"كل الشاشات"), [this] { at_mon = nullptr; }, !at_mon);
+            y += h_ + 40;
+        }
+        HMONITOR first = at_mon ? at_mon : ms[0];
+        bool same = true;
+        for (HMONITOR m : ms) same &= at_mon || now(m) == now(first);
+        wstring cur = same && (demo || cfg.b("live.on", true)) ? now(first) : same ? L"" : L"?";
+        auto use = [this, ms](const wstring& k) {
+            for (HMONITOR m : ms) if (!at_mon || at_mon == m) cfg.set(live_key(m).c_str(), k);
+            if (!k.empty() && !cfg.b("live.on", true)) cfg.set("live.on", true);
+        };
+        struct Tile { wstring k, n; ID2D1Bitmap* b; };
+        vector<Tile> v{{L"", T(L"The one of Windows", L"خلفية الويندوز"), thumb(demo ? L"demo" : wall_files[first])}};
+        for (auto& k : scene_kinds) v.push_back({k.id, T(k.en, k.arb), thumb(k.id)});
+        if (cur.rfind(L"gif:", 0) == 0) v.push_back({cur, T(L"Your own", L"خلفيتك المتحركة"), thumb(cur.substr(4))});
+        float tw_ = (w - 24) / 3, th_ = tw_ * 9 / 16;
+        for (size_t i = 0; i < v.size(); ++i) {
+            Rc r{x + (i % 3) * (tw_ + 12), y + (i / 3) * (th_ + 34), tw_, th_};
+            uint64_t k = idw("walltile", v[i].k);
+            bool on = cur == v[i].k;
+            float g = hov(k);
+            fill(r, 14 * th.radius, th.fill2), img(v[i].b, r.in(-g), 14 * th.radius);
+            stroke(r.in(on ? -3.f : 0), (on ? 17 : 14) * th.radius, on ? th.accent : fade(th.text, .10f + .25f * g), on ? 3.f : 1.f);
+            if (i && i <= scene_kinds.size()) { Rc q{r.r() - 34, r.b() - 30, 24, 20}; fill(q, 10, rgb(0x101018, .66f)), glyph(0xE768, q, 9, rgb(0xffffff)); }
+            text(v[i].n, {r.x + 4, r.b() + 5, tw_ - 8, 22}, 12.5f, on ? th.text : th.dim, LEFT, on ? 700 : 500);
+            hit(k, r, [use, kk = v[i].k](const Ev&) { use(kk); });
+        }
+        y += ((v.size() + 2) / 3) * (th_ + 34) + 6;
+        button(id("wpic"), {x, y, 170, 38}, 0xEB9F, T(L"My picture", L"صورة من عندي"), [this, use] {
+            wstring f;
+            if (ask_file(h, L"JPG, PNG, BMP, WEBP, HEIC\0*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.heic;*.jxl;*.tif\0", f)) use(L""), wall_set(at_mon, f);
+        }, true);
+        button(id("wgif"), {x + 180, y, 170, 38}, 0xE8B2, T(L"My GIF", L"GIF من عندي"), [this, use] {
+            wstring f;
+            if (!ask_file(h, L"GIF\0*.gif\0", f)) return;
+            Gif g;
+            bad_pic = !g.open(f);
+            if (!bad_pic) use(L"gif:" + f), thumbs_asked = false;
+        });
+        if (!demo && wall_had(at_mon)) button(id("wold"), {x + 360, y, 220, 38}, 0xE7A7, T(L"The one from before", L"رجّع القديمة"), [this, use] { use(L""), wall_back(at_mon); });
+        y += 48;
+        if (bad_pic) text(T(L"This file can not be read as a picture.", L"هاد الملف ما قدرت أقرأه كصورة."), {x + 4, y, w, 24}, 13, rgb(0xff6b6b)), y += 28;
+        pick(T(L"My picture on the screen", L"الصورة على الشاشة"), L"", "wall.fit", L"fill", {{L"fill", T(L"Fill", L"تعبّي")}, {L"fit", T(L"Whole", L"كاملة")}, {L"stretch", T(L"Stretch", L"تنمط")}, {L"center", T(L"Middle", L"بالنص")}});
+        head(T(L"Moving wallpapers", L"الخلفيات المتحركة"));
+        sw(T(L"Moving wallpapers", L"تشغيل الخلفيات المتحركة"), T(L"Off: the picture of Windows is back at once, and no memory is used", L"إذا طفيتها بترجع خلفية الويندوز فوراً وما بتاخذ رام"), "live.on", true);
+        pick(T(L"Smoothness", L"نعومة الحركة"), T(L"Smoother needs more of the processor", L"كل ما زادت أخذت من المعالج أكثر"), "live.fps", L"15", {{L"8", T(L"Light", L"خفيفة")}, {L"15", T(L"Normal", L"عادية")}, {L"24", T(L"Smooth", L"ناعمة")}});
+        sw(T(L"They notice the mouse", L"بينتبهوا للماوس"), T(L"Eyes follow it, fish swim away", L"العيون بتلحقه، والسمك بيهرب منه"), "live.mouse", true);
+        sw(T(L"Rest on battery", L"توقف على البطارية"), L"", "live.bat", true);
+        if (static wstring fit; !demo) { wstring f = cfg.s("wall.fit", L"fill"); if (!fit.empty() && f != fit) wall_set(nullptr, L""); fit = f; }
+        text(T(L"They stand still by themselves while windows cover the screen, in a game, and when the PC is locked.", L"بتوقف لحالها لما النوافذ تغطي الشاشة، ووقت اللعب، ولما الجهاز يكون مقفول."), {x + 4, y, w - 8, 40}, 12.5f, th.dim, LEFT, 400, TF_WRAP), y += 44;
+    }
+    // ------------------------------------------------------------ characters
+    void p_pets() {
+        title(T(L"Characters", L"الشخصيات"), T(L"They walk about on your screen. Pick them up, throw them, click to pet them.", L"بتمشي على شاشتك. امسكها وارميها، واكبس عليها تدلّلها."));
+        sw(T(L"Characters on the screen", L"شخصيات على الشاشة"), T(L"Off: they are gone, and use nothing", L"إذا طفيتها بيختفوا وما بياخذوا إشي من الجهاز"), "pet.on", false);
+        auto v = cfg.list("pet.list", L"cat");
+        head(T(L"Who comes along", L"مين بدك يمشي"));
+        struct Tile { wstring k, n; };
+        vector<Tile> t;
+        for (auto& k : pet_kinds) t.push_back({k.id, T(k.en, k.arb)});
+        auto mine = cfg.list("pet.mine", L"", L'|');
+        for (auto& f : mine) t.push_back({L"own:" + f, f.substr(0, f.find_last_of(L'.'))});
+        const int cols = 4;
+        float cw = (w - (cols - 1) * 10) / cols, ch = 128;
+        for (size_t i = 0; i < t.size(); ++i) {
+            Rc r{x + (i % cols) * (cw + 10), y + (i / cols) * (ch + 10), cw, ch};
+            uint64_t k = idw("pet", t[i].k);
+            bool on = std::find(v.begin(), v.end(), t[i].k) != v.end();
+            float g = hov(k);
+            fill(r, 16 * th.radius, mix(th.fill, th.fill2, std::max(g, on ? 1.f : 0.f)));
+            if (on) stroke(r, 16 * th.radius, th.accent, 2.5f);
+            Rc q{r.cx() - 42, r.y + 6, 84, 84};
+            if (t[i].k.rfind(L"own:", 0) == 0) {
+                if (!thumbs.count(t[i].k)) {
+                    Gif gf;
+                    ComPtr<ID2D1Bitmap> b;
+                    if (gf.open(pet_file(t[i].k))) { gf.next(); auto px = gf.px; cut_out(px, gf.w, gf.h); b = make_bitmap(px.data(), gf.w, gf.h); }
+                    thumbs[t[i].k] = b;
+                }
+                if (auto* b = thumbs[t[i].k].Get()) { auto z = b->GetSize(); float f = std::min(78 / z.width, 78 / z.height); img(b, {q.cx() - z.width * f / 2, q.b() - 4 - z.height * f, z.width * f, z.height * f}); }
+            } else {
+                Pose o;
+                float a = to(k ^ 5, hot == k ? 1.f : 0.f, 8);
+                if (hot == k) { // shows what it can do while you point at it
+                    static ULONGLONG t0 = GetTickCount64();
+                    o.t = (GetTickCount64() - t0) / 1000.f, o.phase = o.t * 8, o.st = PET_WALK, set_to(id("walks"), 0), to(id("walks"), 1);
+                } else o.st = i % 3 == 1 ? PET_SIT : PET_IDLE, o.t = .8f, o.happy = on && a < .5f && i % 2 == 0;
+                pic(q, 120, [&](Pic& p) { pet_draw(p, t[i].k, o); });
+            }
+            text(t[i].n, {r.x + 8, r.b() - 32, r.w - 16, 22}, 12.5f, on ? th.text : th.dim, CENTER, on ? 700 : 500);
+            hit(k, r, [v, kk = t[i].k, on](const Ev&) mutable {
+                if (on) std::erase(v, kk); else if (v.size() < 8) v.push_back(kk);
+                cfg.setlist("pet.list", v);
+                if (!on && !cfg.b("pet.on", false)) cfg.set("pet.on", true);
+            });
+            if (i >= pet_kinds.size()) iconbtn(k + 1, {r.r() - 32, r.y + 6, 26, 26}, 0xE711, [v, mine, f = t[i].k.substr(4)]() mutable {
+                std::erase(v, L"own:" + f), std::erase(mine, f), thumbs.erase(L"own:" + f);
+                cfg.setlist("pet.list", v), cfg.setlist("pet.mine", mine, L'|'), DeleteFileW(pet_file(L"own:" + f).c_str()); // our copy, not the picture itself
+            }, T(L"Remove", L"إزالة"), 10);
+        }
+        y += ((t.size() + cols - 1) / cols) * (ch + 10) + 4;
+        button(id("petadd"), {x, y, 260, 38}, 0xE710, T(L"Add a character of my own", L"أضف شخصية من عندي"), [this, v, mine]() mutable {
+            wstring f;
+            if (!ask_file(h, L"PNG, GIF, JPG, WEBP\0*.png;*.gif;*.jpg;*.jpeg;*.webp;*.bmp\0", f)) return;
+            Gif g;
+            bad_pic = !g.open(f) || g.w > 4096 || g.h > 4096;
+            if (bad_pic) return;
+            g.shut();
+            SHCreateDirectoryExW(nullptr, (data_dir() + L"\\pets").c_str(), nullptr);
+            wstring n = f.substr(f.find_last_of(L'\\') + 1);
+            for (auto& c : n) if (c == L',' || c == L'|') c = L' '; // lists are written with these
+            size_t dot = n.find_last_of(L'.');
+            wstring stem = n.substr(0, dot), ext = dot == wstring::npos ? L"" : n.substr(dot);
+            for (int i = 2; PathFileExistsW(pet_file(L"own:" + n).c_str()); ++i) n = stem + fmt(L" %d", i) + ext;
+            bad_pic = !CopyFileW(f.c_str(), pet_file(L"own:" + n).c_str(), TRUE);
+            if (bad_pic) return;
+            mine.push_back(n), cfg.setlist("pet.mine", mine, L'|');
+            if (v.size() < 8) v.push_back(L"own:" + n), cfg.setlist("pet.list", v);
+            if (!cfg.b("pet.on", false)) cfg.set("pet.on", true);
+        }, true);
+        text(bad_pic ? T(L"This file can not be read as a picture.", L"هاد الملف ما قدرت أقرأه كصورة.") : T(L"A PNG or a GIF. A plain background goes away by itself.", L"صورة PNG أو GIF. والخلفية السادة بتنشال لحالها."), {x + 274, y, w - 278, 38}, 12.5f, bad_pic ? rgb(0xff6b6b) : th.dim);
+        y += 50;
+        head(T(L"How they live", L"كيف بيعيشوا"));
+        num(T(L"Size", L"الحجم"), L"", "pet.size", .5f, 2, 1, L"%.0f%%", .1f, 100);
+        num(T(L"Speed", L"السرعة"), L"", "pet.speed", .4f, 2, 1, L"%.0f%%", .1f, 100);
+        pick(T(L"Screens", L"الشاشات"), T(L"You can also carry one to another screen", L"وبتقدر تحملها بإيدك لشاشة ثانية"), "pet.screen", L"main", where());
+        sw(T(L"Climb on windows", L"بيطلعوا على النوافذ"), T(L"They jump up and walk along the top edge", L"بينطّوا لفوق وبيمشوا على حافتها"), "pet.climb", true);
+        sw(T(L"Run after the mouse", L"بيلحقوا الماوس"), L"", "pet.follow", false);
+        sw(T(L"In front of windows", L"قدّام النوافذ"), T(L"Off: they stay on the desktop, behind everything", L"إذا طفيتها بيضلوا على سطح المكتب ورا كل إشي"), "pet.top", true);
+        text(T(L"They fall asleep when you are away, and hide while you play or watch in full screen.", L"بيناموا لما تبعد عن الجهاز، وبيتخبّوا وقت اللعب والأفلام."), {x + 4, y, w, 24}, 12.5f, th.dim), y += 30;
     }
     void p_cards() {
         title(T(L"Desktop cards", L"كروت سطح المكتب"), T(L"Drag them where you like. Right-click one to change or remove it.", L"اسحبها وين ما بدك. وكليك يمين على الكرت بتغيّره أو بتشيله."));
@@ -587,7 +781,7 @@ struct Settings : Window {
         text(T(L"Settings", L"الإعدادات"), {r.x + 70, r.y + 43, 130, 18}, 12, th.dim);
         struct P { const wchar_t *k, *n; wchar_t i; };
         const P ps[] = {{L"look", T(L"Look", L"المظهر"), 0xE790}, {L"bar", T(L"Bar", L"البار"), 0xE700}, {L"dock", T(L"Dock", L"الدوك"), 0xE90E}, {L"island", T(L"Island", L"الجزيرة"), 0xE7F4}, {L"panels", T(L"Panels and weather", L"اللوحات والطقس"), 0xE71D},
-            {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
+            {L"wall", T(L"Wallpapers", L"الخلفيات"), 0xEB9F}, {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
             {L"tools", T(L"Quick tools", L"الأدوات السريعة"), 0xE90F}, {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Games", L"الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
         float sy = r.y + 80;
         for (auto& p : ps) {
@@ -614,6 +808,8 @@ struct Settings : Window {
         else if (page == L"dock") p_dock();
         else if (page == L"island") p_island();
         else if (page == L"panels") p_panels();
+        else if (page == L"wall") p_wall();
+        else if (page == L"pets") p_pets();
         else if (page == L"cards") p_cards();
         else if (page == L"glass") p_glass();
         else if (page == L"calm") p_calm();
@@ -636,12 +832,13 @@ struct Settings : Window {
             fill({r.r() - 12, c.y + (c.h - hh) * (at / std::max(1.f, most)), 4, hh}, 2, th.fill2);
         }
     }
-    void go(const wstring& p) { page = p, scroll = 0, bad_date = false, sure = 0, set_to(id("scroll"), 0), starts.clear(), focus = nullptr, touch(); }
+    void go(const wstring& p) { page = p, scroll = 0, bad_date = bad_pic = false, sure = 0, set_to(id("scroll"), 0), starts.clear(), focus = nullptr, touch(); }
 };
 static Settings* win = nullptr;
-void Settings::closed() { dead = true, win = nullptr, junk.clear(), junk_freed = 0; }
+void Settings::closed() { dead = true, win = nullptr, thumbs.clear(), wall_files.clear(), junk.clear(), junk_freed = 0; }
 void settings_cities(vector<City> v) { if (win) win->cities = v, win->city.put(L""), win->touch(); }
 void settings_touch() { if (win) win->touch(); }
+void settings_walls() { wall_files.clear(); if (win) thumbs_make(), win->touch(); }
 void settings_open(const wchar_t* page) {
     if (!win) {
         win = new Settings;
@@ -654,6 +851,7 @@ void settings_open(const wchar_t* page) {
 void settings_language() { if (win) win->rtl = ar, win->touch(); }
 Surface* demo_settings(const wchar_t* page, int x, int y) {
     auto* s = new Settings;
+    if (!wcscmp(page, L"wall")) thumbs_make();
     s->page = page, s->create(false), s->place(x, y, 1000, 720);
     return s;
 }

@@ -116,12 +116,42 @@ int guard_main(DWORD pid) {
 }
 
 // ---------------------------------------------------------------- room at the edge of the screen
+// Explorer takes its time to give back the strip of its hidden taskbar, and on some PCs keeps it. Whoever
+// wants the lower edge is then pushed up by just that much, although nothing is to be seen there.
+#ifdef BARQ_PROF
+int test_strip = 0;
+#endif
+static int strip_of(HMONITOR m) { // how high the hidden taskbar of this screen is
+#ifdef BARQ_PROF
+    if (test_strip) return test_strip;
+#endif
+    if (!hidden_bar) return 0;
+    int h = 0;
+    each_bar([&](HWND x) { RECT r; if (MonitorFromWindow(x, MONITOR_DEFAULTTONEAREST) == m && GetWindowRect(x, &r)) h = r.bottom - r.top; });
+    return h;
+}
+Room room_at(int edge, int given, int size, int strip) {
+    int gap = edge - given;
+    if (gap <= 0 || !strip || gap > strip + 2) return {given - size, given, given, true}; // nothing in the way, or a bar of somebody else
+    return {given - std::max(1, size - gap), given, edge, false}; // together with that strip it is the size that was asked for
+}
+bool selftest_room() {
+    Room a = room_at(1920, 1920, 74, 48), b = room_at(1920, 1872, 74, 48), c = room_at(1920, 1860, 74, 48), d = room_at(1920, 1872, 74, 0);
+    return a.top == 1846 && a.floor == 1920 && a.settled && b.top == 1846 && b.floor == 1920 && !b.settled && c.top == 1786 && c.floor == 1860 && c.settled && d.floor == 1872;
+}
+void taskbar_nudge(bool hard) { // asks for the strip once more
+    HWND h = real_tray();
+    if (!h || !hidden_bar) return;
+    APPBARDATA d{sizeof d, h};
+    if (!((UINT)SHAppBarMessage(ABM_GETSTATE, &d) & ABS_AUTOHIDE)) set_state(h, ABS_AUTOHIDE);
+    else if (hard) set_state(h, 0), set_state(h, ABS_AUTOHIDE), taskbar_keep();
+}
 // Our own requests go to Explorer directly: the stand-in steps back for a moment.
 struct StepBack {
     StepBack() { if (fake) SetWindowPos(fake, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
     ~StepBack() { if (fake) SetWindowPos(fake, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
 };
-void reserve(HWND h, HMONITOR m, UINT edge, int size, RECT* got) {
+bool reserve(HWND h, HMONITOR m, UINT edge, int size, int* floor) {
     StepBack back;
     APPBARDATA d{sizeof d, h};
     d.uCallbackMessage = WM_APPBAR;
@@ -132,8 +162,14 @@ void reserve(HWND h, HMONITOR m, UINT edge, int size, RECT* got) {
     if (edge == ABE_TOP) d.rc.bottom = d.rc.top + size;
     else d.rc.top = d.rc.bottom - size;
     [[maybe_unused]] auto r2 = SHAppBarMessage(ABM_QUERYPOS, &d);
+    Room q{0, 0, 0, true};
     if (edge == ABE_TOP) d.rc.bottom = d.rc.top + size;
-    else d.rc.top = d.rc.bottom - size;
+    else {
+#ifdef BARQ_PROF
+        d.rc.bottom = std::min(d.rc.bottom, mi.rcMonitor.bottom - test_strip);
+#endif
+        q = room_at(mi.rcMonitor.bottom, d.rc.bottom, size, strip_of(m)), d.rc.top = q.top;
+    }
     [[maybe_unused]] auto r3 = SHAppBarMessage(ABM_SETPOS, &d);
 #ifdef BARQ_PROF
     GetMonitorInfoW(m, &mi);
@@ -141,7 +177,8 @@ void reserve(HWND h, HMONITOR m, UINT edge, int size, RECT* got) {
     log += utf8(fmt(L"%llu edge %u size %d: new %d query %d set %d rc %d,%d,%d,%d work %d..%d front %p fake %p\n", GetTickCount64() % 1000000, edge, size, (int)r1, (int)r2, (int)r3, d.rc.left, d.rc.top, d.rc.right, d.rc.bottom, mi.rcWork.top, mi.rcWork.bottom, FindWindowW(L"Shell_TrayWnd", nullptr), fake));
     write_file(data_dir() + L"\\ab.txt", log);
 #endif
-    if (got) *got = d.rc;
+    if (floor) *floor = q.floor;
+    return q.settled;
 }
 void unreserve(HWND h) {
     StepBack back;

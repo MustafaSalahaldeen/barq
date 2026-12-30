@@ -1,0 +1,617 @@
+// The moving wallpapers. Each one is a still picture with a few things on it that move, so that
+// only small parts of the screen are painted again. All of it is drawn here, no picture is loaded.
+#include "core.h"
+
+const vector<SceneKind> scene_kinds = {
+    {L"zombies", L"Zombies behind the glass", L"زومبيز ورا الشاشة"}, {L"eyes", L"Eyes in the dark", L"عيون بالعتمة"}, {L"sea", L"Under the sea", L"تحت البحر"},
+    {L"space", L"Space", L"الفضاء"}, {L"rain", L"Rain at night", L"مطر بالليل"},
+};
+
+static unsigned seed = 7;
+static float rnd(float a = 0, float b = 1) { seed = seed * 1664525u + 1013904223u; return a + (b - a) * ((seed >> 8) & 0xffff) / 65535.f; }
+static float ease(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
+static const float PI = 3.14159265f;
+
+struct Sprite { // drawn once, then only copied; key: what it looked like
+    ComPtr<ID2D1RenderTarget> of;
+    int key = -1;
+    ComPtr<ID2D1Bitmap> b;
+    void draw(Pic& p, int k, Rc box, float scale, const std::function<void(Pic&)>& f) {
+        if (of.Get() != p.t || key != k || !b) {
+            ComPtr<ID2D1BitmapRenderTarget> t;
+            b.Reset(), of = p.t, key = k;
+            if (FAILED(p.t->CreateCompatibleRenderTarget(D2D1::SizeF(ceilf(box.w * scale), ceilf(box.h * scale)), &t))) return f(p);
+            t->BeginDraw(), t->SetTransform(D2D1::Matrix3x2F::Identity()), t->Clear(D2D1::ColorF(0, 0));
+            { Pic q(t.Get()); q.push(-box.x * scale, -box.y * scale, scale, scale), f(q), q.pop(); }
+            if (FAILED(t->EndDraw()) || FAILED(t->GetBitmap(&b))) return f(p);
+        }
+        p.img(b.Get(), {box.x, box.y, ceilf(box.w * scale) / scale, ceilf(box.h * scale) / scale});
+    }
+};
+
+// ================================================================ zombies
+struct Zombies : Scene {
+    enum { SWAY, POUND, PRESS, DUCK };
+    struct Z {
+        float x, y, size;
+        int look;
+        int st = SWAY, hits = 0, hand = 0;
+        float t = 0, dur = 3, up = 1, close = 0, jaw = .2f, phase = 0, back = 0;
+        float to_x = 0;
+        P2 rest[2], eye;
+        bool blink = false;
+        Sprite body, head, open, flat;
+    };
+    struct Crack { float x = 0, y = 0, r = 0, a = 0; vector<vector<P2>> l; };
+    vector<Z> z;
+    vector<Crack> cr;
+    int next_crack = 0;
+    unsigned n = 0;
+    float shake = 0;
+
+    Zombies(float w, float h) : Scene(w, h) {
+        int count = std::clamp((int)std::lround(w / h * 3.3f), 3, 9);
+        for (int i = 0; i < count; ++i) {
+            Z a;
+            a.look = i * 5 % 7, a.size = k * (i % 2 ? rnd(1.12f, 1.34f) : rnd(.86f, 1.f)); // the big ones in front
+            a.x = w * (i + .5f) / count + rnd(-30, 30) * k, a.y = h - (i % 2 ? 300 : 345) * a.size + rnd(-20, 20) * k;
+            a.phase = rnd(0, 6), a.dur = rnd(1, 7), a.back = i % 2 ? 0 : .22f;
+            hands(a), z.push_back(a);
+        }
+        std::stable_sort(z.begin(), z.end(), [](auto& a, auto& b) { return a.size < b.size; });
+        cr.resize(7);
+        for (int i = 0; i < count; ++i) bits.push_back({{}, {}, true, i});
+        for (int i = 0; i < (int)cr.size(); ++i) bits.push_back({{}, {}, false, 100 + i});
+        crack(w * .24f, h * .47f, 120 * k), crack(w * .71f, h * .4f, 150 * k); // somebody has been at it already
+        for (auto& b : bits) box(b), b.was = b.box;
+    }
+    static void hands(Z& a) { a.rest[0] = {rnd(-165, -120), rnd(-20, 90)}, a.rest[1] = {rnd(120, 165), rnd(-20, 90)}; }
+    void crack(float x, float y, float r) {
+        Crack& c = cr[next_crack];
+        bits[z.size() + next_crack].dirty = true, next_crack = (next_crack + 1) % (int)cr.size();
+        c.x = x, c.y = y, c.r = r, c.a = 1, c.l.clear();
+        int rays = 9;
+        vector<float> ang;
+        for (int i = 0; i < rays; ++i) {
+            float a = (i + rnd(-.3f, .3f)) * 2 * PI / rays, len = r * rnd(.55f, 1.f);
+            ang.push_back(a);
+            vector<P2> l{{0, 0}};
+            for (int s = 1; s <= 4; ++s) a += rnd(-.13f, .13f), l.push_back({cosf(a) * len * s / 4, sinf(a) * len * s / 4});
+            if (rnd() > .4f) { P2 m = l[2]; float q = a + (rnd() > .5f ? .6f : -.6f); c.l.push_back({m, {m.x + cosf(q) * len * .3f, m.y + sinf(q) * len * .3f}}); }
+            c.l.push_back(l);
+        }
+        for (float d : {.26f, .52f})
+            for (int i = 0; i < rays; ++i) if (rnd() > .62f) {
+                float a = ang[i], b = ang[(i + 1) % rays] + (i + 1 == rays ? 2 * PI : 0);
+                c.l.push_back({{cosf(a) * r * d, sinf(a) * r * d}, {cosf((a + b) / 2) * r * d * .9f, sinf((a + b) / 2) * r * d * .9f}, {cosf(b) * r * d, sinf(b) * r * d}});
+            }
+    }
+    void box(Bit& b) {
+        if (b.n >= 100) { Crack& c = cr[b.n - 100]; b.box = {c.x - c.r - 6, c.y - c.r - 6, 2 * c.r + 12, 2 * c.r + 12}; return; }
+        Z& a = z[b.n];
+        float s = a.size * (1 + .2f * a.close), y = a.y + (1 - a.up) * 640 * a.size;
+        b.box = {a.x - 270 * s, y - 330 * s, 540 * s, H - y + 330 * s};
+        b.keep = a.st == SWAY && a.close == 0 ? std::max(0.f, H - y - 205 * s) : 0; // who only sways moves the arms and the head
+    }
+
+    // ------------------------------------------------------------ what moves
+    void step(float dt, P2 mouse) override {
+        ++n;
+        for (size_t i = 0; i < z.size(); ++i) {
+            Z& a = z[i];
+            Bit& b = bits[i];
+            a.t += dt, a.phase += dt;
+            bool busy = a.st != SWAY;
+            float dx = mouse.x - a.x, dy = mouse.y - a.y + 80 * a.size, d = std::max(1.f, sqrtf(dx * dx + dy * dy)), f = std::min(1.f, d / (160 * k));
+            a.eye.x += (dx / d * f - a.eye.x) * std::min(1.f, dt * 7), a.eye.y += (dy / d * f - a.eye.y) * std::min(1.f, dt * 7);
+            bool blink = fmodf(a.phase + a.look, 3.7f) < .14f;
+            if (a.st == SWAY) {
+                a.close = a.close < .004f ? 0 : a.close - a.close * std::min(1.f, dt * 4), a.jaw += (.16f + .08f * sinf(a.phase * 1.7f) - a.jaw) * std::min(1.f, dt * 5);
+                if (a.t > a.dur) {
+                    float r = rnd();
+                    int active = 0;
+                    for (auto& o : z) active += o.st != SWAY;
+                    a.t = 0;
+                    if (active > 1) a.dur = rnd(1, 3); // two at a time are enough, the others wait
+                    else if (r < .62f) a.st = POUND, a.hits = 2 + (int)rnd(0, 3.9f), a.hand = rnd() > .5f, a.dur = .5f;
+                    else if (r < .86f) a.st = PRESS, a.dur = rnd(2.4f, 4);
+                    else a.st = DUCK, a.dur = 2.6f, a.to_x = std::clamp(a.x + rnd(-150, 150) * k, W * .06f, W * .94f);
+                }
+            } else if (a.st == POUND) {
+                a.jaw += (.75f - a.jaw) * std::min(1.f, dt * 8), a.close += (.35f - a.close) * std::min(1.f, dt * 6);
+                if (a.t >= a.dur) { // the hand is on the glass
+                    P2 h = hand_at(a, a.hand, 1);
+                    float s = a.size * (1 + .2f * a.close);
+                    if (rnd() < .55f) crack(a.x + h.x * s, a.y + h.y * s, rnd(80, 170) * k);
+                    a.t = 0, a.hand ^= 1;
+                    if (--a.hits <= 0) a.st = SWAY, a.dur = rnd(3, 8), hands(a);
+                }
+            } else if (a.st == PRESS) {
+                float q = ease(a.t / .7f) * ease((a.dur - a.t) / .6f);
+                a.close = q, a.jaw = .3f + .6f * q * (.6f + .4f * sinf(a.phase * 5));
+                if (a.t > a.dur) a.st = SWAY, a.t = 0, a.dur = rnd(3, 7);
+            } else {
+                a.up = a.t < 1 ? 1 - ease(a.t) : ease((a.t - 1.5f) / 1.1f);
+                if (a.t > 1.2f && a.to_x) a.x = a.to_x, a.to_x = 0, a.look = (a.look + 3) % 7, hands(a);
+                if (a.t > a.dur) a.up = 1, a.st = SWAY, a.t = 0, a.dur = rnd(2, 6);
+            }
+            if (busy || a.st != SWAY || blink != a.blink || (n + i) % 3 == 0) b.dirty = true; // who only sways needs few pictures
+            a.blink = blink;
+            if (b.dirty) box(b);
+        }
+        for (size_t i = 0; i < cr.size(); ++i) {
+            if (cr[i].a <= 0) continue;
+            float was = cr[i].a;
+            cr[i].a = std::max(0.f, was - dt / 26); // they close again, slowly
+            Bit& b = bits[z.size() + i];
+            if (b.dirty || (int)(was * 14) != (int)(cr[i].a * 14)) b.dirty = true, box(b);
+        }
+    }
+    P2 hand_at(const Z& a, int side, float q) const { // q 0: drawn back, 1: on the glass
+        P2 r = a.rest[side];
+        if (a.st != POUND || side != a.hand) return {r.x + 5 * sinf(a.phase * 1.3f + side * 2), r.y + 7 * sinf(a.phase * 1.1f + side)};
+        P2 hi{(side ? 1 : -1) * 150.f, -170}, to{(side ? 1 : -1) * 105.f, -60};
+        return {hi.x + (to.x - hi.x) * q, hi.y + (to.y - hi.y) * q};
+    }
+
+    // ------------------------------------------------------------ how it looks
+    static void hand(Pic& p, float x, float y, float s, int side, Col skin, bool flat) {
+        Col pale = mix(skin, rgb(0xf0f2cf), flat ? .55f : .25f), dark = mix(skin, rgb(0x16231c), .55f);
+        p.push(x, y, side ? s : -s, s, side ? 8.f : -8.f);
+        const float an[] = {-34, -13, 7, 27}, len[] = {52, 62, 60, 48};
+        for (int pass = 0; pass < 2; ++pass) {
+            float w = pass ? 19.f : 24.f;
+            Col c = pass ? skin : dark;
+            for (int i = 0; i < 4; ++i) {
+                float a = (an[i] - 90) * PI / 180, bx = -21 + i * 14.f;
+                p.line(bx, -18, bx + cosf(a) * len[i], -18 + sinf(a) * len[i], w, c);
+            }
+            p.line(-24, 14, -58, -10, w, c);
+            p.ell(0, 6, pass ? 34.f : 37.f, pass ? 37.f : 40.f, c);
+        }
+        if (flat) { // the skin turns pale where it touches
+            p.ell(0, 14, 24, 20, fade(pale, .8f));
+            for (int i = 0; i < 4; ++i) {
+                float a = (an[i] - 90) * PI / 180, bx = -21 + i * 14.f;
+                p.ell(bx + cosf(a) * len[i], -18 + sinf(a) * len[i], 8, 9, pale), p.ell(bx + cosf(a) * len[i] * .5f, -18 + sinf(a) * len[i] * .5f, 6.5f, 8, fade(pale, .5f));
+            }
+            p.ell(-56, -9, 8, 8, pale);
+        } else for (int i = 0; i < 4; ++i) {
+            float a = (an[i] - 90) * PI / 180, bx = -21 + i * 14.f;
+            p.ell(bx + cosf(a) * (len[i] + 4), -18 + sinf(a) * (len[i] + 4), 5, 6, dark);
+        }
+        p.pop();
+    }
+    void zombie(Pic& p, Z& a) {
+        static const unsigned skins[] = {0x8fb07a, 0x7fa392, 0xa3ab70, 0x86a86c, 0x93a58c, 0x79a07e, 0xaab37e};
+        static const unsigned shirts[] = {0x6b4d78, 0x8a4038, 0x3f6283, 0x7a6d3f, 0x51605c, 0x8c5a2e, 0x46507e};
+        Col night = rgb(0x12241f), skin = mix(rgb(skins[a.look]), night, a.back), dark = mix(skin, rgb(0x14211b), .5f), shirt = mix(rgb(shirts[a.look]), night, .15f + a.back), shirt2 = mix(shirt, rgb(0x0c1412), .4f);
+        float s = a.size * (1 + .2f * a.close), sway = sinf(a.phase * 1.1f) * 3;
+        p.push(a.x, a.y + (1 - a.up) * 640 * a.size, s, s);
+        a.body.draw(p, a.look, {-176, 30, 352, 372}, a.size, [&](Pic& p) {
+        p.shape({{-58, 34}, {-140, 70}, {-172, 170}, {-160, 620}, {160, 620}, {172, 170}, {140, 70}, {58, 34}}, shirt);
+        p.shape({{-40, 38}, {0, 118}, {40, 38}}, dark, false), p.shape({{-34, 36}, {0, 100}, {34, 36}}, skin, false);
+        p.shape({{-96, 150}, {-60, 172}, {-84, 186}, {-52, 214}, {-104, 200}}, dark, false), p.shape({{70, 230}, {110, 214}, {98, 250}, {126, 268}, {76, 262}}, dark, false);
+        if (a.look == 2) p.shape({{-10, 96}, {10, 96}, {17, 210}, {0, 232}, {-17, 210}}, mix(rgb(0xb03a3a), night, a.back), false); // came from the office
+        if (a.look == 4) for (int i = 0; i < 5; ++i) p.line(-150, 170 + i * 44.f, 150, 176 + i * 44.f, 13, fade(shirt2, .6f));
+        });
+        // arms
+        P2 h[2];
+        float on[2];
+        for (int side : {0, 1}) {
+            bool hits = a.st == POUND && side == a.hand;
+            float q = hits ? (a.t < a.dur * .72f ? 0.f : ease((a.t - a.dur * .72f) / (a.dur * .28f))) : 1.f;
+            if (hits && a.t < a.dur * .3f) q = 0;
+            h[side] = hand_at(a, side, q), on[side] = q;
+            float sx = side ? 1.f : -1.f;
+            P2 sh{sx * 132, 118}, el{sx * (198 - 24 * on[side]), h[side].y * .35f + 132}, wr{h[side].x + sx * 4, h[side].y + 40};
+            p.curve({sh, {(sh.x + el.x) / 2 + sx * 8, (sh.y + el.y) / 2 + 6}, el}, 62, shirt2), p.curve({sh, {(sh.x + el.x) / 2 + sx * 8, (sh.y + el.y) / 2 + 6}, el}, 53, shirt);
+            p.line(el.x, el.y, wr.x, wr.y, 43, dark), p.line(el.x, el.y, wr.x, wr.y, 35, skin);
+        }
+        // head
+        p.push(sway, 0, 1, 1, sinf(a.phase * .9f + a.look) * 5);
+        const float jaw = std::lround(a.jaw * 16) / 16.f;
+        const P2 eye{std::lround(a.eye.x * 12) / 12.f, std::lround(a.eye.y * 12) / 12.f};
+        const int key = a.look | (int)(jaw * 16) << 3 | (int)std::lround(eye.x * 12 + 16) << 10 | (int)std::lround(eye.y * 12 + 16) << 16 | a.blink << 22;
+        a.head.draw(p, key, {-122, -246, 244, 330}, a.size, [&](Pic& p) {
+        p.rect({-27, -12, 54, 70}, dark, 14);
+        if (a.look == 3) p.shape({{-92, -120}, {-104, 10}, {-84, 74}, {-40, 40}, {40, 40}, {84, 74}, {104, 10}, {92, -120}, {0, -205}}, mix(rgb(0x2a2024), night, a.back)); // long hair, behind
+        p.ell(-79, -74, 15, 23, dark), p.ell(79, -74, 15, 23, dark), p.ell(-79, -74, 11, 18, skin), p.ell(79, -74, 11, 18, skin);
+        vector<P2> face{{0, -180}, {56, -166}, {82, -112}, {74, -46}, {47, 6 + 14 * jaw}, {0, 24 + 26 * jaw}, {-47, 6 + 14 * jaw}, {-74, -46}, {-82, -112}, {-56, -166}};
+        p.push(0, -78, 1.045f, 1.035f), p.push(0, 78), p.shape(face, dark), p.pop(), p.pop(), p.shape(face, skin);
+        p.ell(-50, -22, 13, 25, fade(dark, .4f), 14), p.ell(50, -22, 13, 25, fade(dark, .4f), -14);
+        // hair
+        Col hair = mix(rgb(a.look % 2 ? 0x2b2320 : 0x3d3a2c), night, a.back);
+        if (a.look == 0 || a.look == 5) for (int i = 0; i < 9; ++i) { float x = -56 + i * 14.f; p.line(x, -156 - 20 * sinf((i + .5f) / 9 * PI), x * 1.25f + (i % 3 - 1) * 9, -194 - 26 * sinf((i + .5f) / 9 * PI) - (i * 7 % 4) * 5, 11, hair); }
+        if (a.look == 1) { // no lid any more
+            Col br = mix(rgb(0xe39aa6), night, a.back);
+            p.shape({{-58, -150}, {-52, -186}, {-20, -205}, {20, -205}, {52, -186}, {58, -150}, {0, -162}}, mix(br, rgb(0x5a1f2c), .5f)), p.shape({{-50, -154}, {-45, -183}, {-18, -199}, {18, -199}, {45, -183}, {50, -154}, {0, -166}}, br);
+            for (int i = 0; i < 3; ++i) p.curve({{-34 + i * 28.f, -192}, {-26 + i * 28.f, -182}, {-38 + i * 28.f, -174}, {-27 + i * 28.f, -165}}, 3.4f, fade(rgb(0x8a3b4b), .8f));
+        }
+        if (a.look == 2) p.shape({{-84, -108}, {-80, -160}, {-30, -196}, {40, -192}, {80, -160}, {86, -112}, {58, -150}, {10, -150}, {-30, -158}, {-62, -140}}, hair);
+        if (a.look == 3) p.shape({{-84, -96}, {-82, -160}, {-20, -200}, {40, -196}, {84, -150}, {84, -100}, {50, -150}, {0, -160}, {-54, -148}}, hair), p.shape({{30, -196}, {66, -222}, {62, -184}}, mix(rgb(0xc74b6b), night, a.back), false), p.shape({{30, -196}, {0, -226}, {-2, -190}}, mix(rgb(0xc74b6b), night, a.back), false);
+        if (a.look == 4) p.shape({{-86, -120}, {-76, -176}, {0, -206}, {76, -176}, {86, -120}, {0, -142}}, mix(rgb(0x9b3b2f), night, a.back)), p.shape({{-88, -122}, {0, -146}, {88, -122}, {112, -108}, {0, -128}, {-80, -108}}, mix(rgb(0x7a2c23), night, a.back));
+        if (a.look == 6) for (int i = 0; i < 4; ++i) p.line(-20 + i * 14.f, -172, -28 + i * 19.f, -198.f - i % 2 * 9, 5, hair);
+        // eyes: they follow the mouse
+        float big = a.look % 3 == 0 ? 29.f : 23.f;
+        for (int e : {0, 1}) {
+            float ex = e ? 34.f : -34.f, r = e ? 46 - big + 3 : big;
+            p.ell(ex, -84, r + 7, r + 6, mix(dark, rgb(0x1a0f16), .4f));
+            if (a.blink) { p.line(ex - r + 3, -82, ex + r - 3, -80, 4, rgb(0x141014)); continue; }
+            p.ell(ex, -84, r, r, mix(rgb(0xf6f0bd), night, a.back * .7f));
+            p.ell(ex + eye.x * r * .5f, -84 + eye.y * r * .5f, r * .42f, r * .42f, rgb(0xa8322a)), p.ell(ex + eye.x * r * .55f, -84 + eye.y * r * .55f, r * .22f, r * .24f, rgb(0x120a0a));
+            p.shape({{ex - r - 4, -84 - r * .2f}, {ex - r, -84 - r - 5}, {ex + r, -84 - r - 5}, {ex + r + 4, -84 - r * .2f}, {ex, -84 - r * (e ? .55f : .35f)}}, skin); // heavy lids
+        }
+        p.line(-62, -122, -16, -110, 8, dark), p.line(62, -124, 18, -108, 8, dark);
+        p.ell(-7, -42, 5, 9, rgb(0x1f1416), 14), p.ell(7, -42, 5, 9, rgb(0x1f1416), -14);
+        // mouth
+        float j = jaw;
+        p.shape({{-38, -20}, {0, -24}, {38, -20}, {34, -6 + 24 * j}, {0, 2 + 40 * j}, {-34, -6 + 24 * j}}, rgb(0x3a0d14));
+        if (j > .3f) p.ell(0, -4 + 36 * j, 17, 9 * j, rgb(0x8c3a48));
+        for (int i = 0; i < 6; ++i) if (i != a.look % 6) p.rect({-31 + i * 10.5f, -23 + std::abs(i - 2.5f) * 1.2f, 8.5f, 10 + (i * 5 % 4) * 1.5f}, rgb(0xe9e2b8), 2);
+        for (int i = 0; i < 4; ++i) if (i != (a.look + 1) % 4) p.rect({-22 + i * 11.5f, -10 + 33 * j - std::abs(i - 1.5f) * 4 * j, 8.5f, 8}, rgb(0xd9d0a0), 2);
+        if (a.look % 2) { p.line(44, -60, 66, -20, 3.5f, rgb(0x4a1c22)); for (int i = 0; i < 4; ++i) p.line(43 + i * 6.f, -46 + i * 9.f, 55 + i * 6.f, -53 + i * 9.f, 2.6f, rgb(0x2a1a1c)); }
+        else p.ell(-46, -30, 9, 6, fade(rgb(0x7a2a2a), .7f), 20);
+        });
+        p.pop();
+        for (int side : {0, 1}) {
+            float grow = a.st == POUND && side == a.hand ? .82f + .36f * on[side] : 1.f;
+            bool flat = on[side] > .9f;
+            p.push(h[side].x, h[side].y, side ? grow : -grow, grow);
+            (flat ? a.flat : a.open).draw(p, a.look, {-86, -104, 172, 166}, a.size, [&](Pic& p) { hand(p, 0, 0, 1, 1, skin, flat); });
+            p.pop();
+        }
+        p.pop();
+    }
+    void draw(Pic& p, Bit& b) override {
+        if (b.n < 100) return zombie(p, z[b.n]);
+        Crack& c = cr[b.n - 100];
+        if (c.a <= 0) return;
+        float a = std::min(1.f, c.a * 1.6f);
+        p.push(c.x, c.y);
+        for (auto& l : c.l) p.push(1.4f * k, 1.8f * k), p.curve(l, 2.6f * k, rgb(0, .4f * a), false), p.pop(), p.curve(l, 1.7f * k, rgb(0xe9fff6, .72f * a), false);
+        p.ell(0, 0, 9 * k, 8 * k, rgb(0xf2fffa, .5f * a)), p.glow(0, 0, c.r * .6f, rgb(0xd8fff0, .16f * a));
+        p.pop();
+    }
+    void back(Pic& p) override {
+        unsigned keep = seed;
+        seed = 99;
+        p.sky({0, 0, W, H}, rgb(0x081316), rgb(0x26463b));
+        p.glow(W * .78f, H * .2f, H * .55f, rgb(0xb9e6b0, .30f)), p.ell(W * .78f, H * .2f, 74 * k, 74 * k, rgb(0xdff0c4)), p.ell(W * .78f - 20 * k, H * .2f - 14 * k, 15 * k, 13 * k, rgb(0xc3d8a6)), p.ell(W * .78f + 26 * k, H * .2f + 20 * k, 20 * k, 17 * k, rgb(0xc9ddac));
+        for (int i = 0; i < 7; ++i) p.ell(rnd(0, W), rnd(.1f, .45f) * H, rnd(180, 420) * k, rnd(16, 40) * k, rgb(0x9cc7ae, .045f));
+        for (float x = -40 * k; x < W;) { // a town nobody lives in
+            float w = rnd(80, 190) * k, h = rnd(140, 380) * k, y = H * .7f - h;
+            p.rect({x, y, w, h + 80 * k}, rgb(0x10211f));
+            if (rnd() > .5f) p.shape({{x, y + 2}, {x + w * .3f, y - 34 * k}, {x + w * .5f, y + 2}, {x + w * .8f, y - 18 * k}, {x + w, y + 2}}, rgb(0x10211f), false);
+            for (int i = 0; i < 10; ++i) p.rect({x + rnd(.1f, .8f) * w, y + rnd(.08f, .8f) * h, 9 * k, 14 * k}, rnd() > .86f ? rgb(0xd8b45a, .55f) : rgb(0x0a1716));
+            x += w + rnd(-10, 60) * k;
+        }
+        for (float x : {.06f, .43f, .93f}) { // dead trees
+            float X = W * x, Y = H * .76f;
+            Col c = rgb(0x0b1817);
+            p.curve({{X, Y}, {X + 8 * k, Y - 150 * k}, {X - 10 * k, Y - 290 * k}}, 24 * k, c);
+            for (int i = 0; i < 6; ++i) { float s = i % 2 ? 1.f : -1.f, y = Y - (120 + i * 30) * k; p.curve({{X, y}, {X + s * 50 * k, y - 46 * k}, {X + s * (80 + i * 7) * k, y - (104 - i * 5) * k}}, (10 - i) * k, c); p.line(X + s * 50 * k, y - 46 * k, X + s * 94 * k, y - 50 * k, 4 * k, c); }
+        }
+        p.sky({0, H * .6f, W, H * .4f}, rgb(0x2f5546, 0), rgb(0x17302a));
+        for (int i = 0; i < (int)(W / (92 * k)); ++i) { // the rest of them, further away
+            float x = (i + rnd(-.2f, .2f)) * 92 * k + 40 * k, y = H * .73f + rnd(-30, 30) * k, s = rnd(.75f, 1) * k;
+            Col c = mix(rgb(0x0d1f1b), rgb(0x1a3730), rnd());
+            p.ell(x, y, 30 * s, 37 * s, c, rnd(-16, 16)), p.shape({{x - 26 * s, y + 26 * s}, {x - 62 * s, y + 60 * s}, {x - 66 * s, y + 420 * s}, {x + 66 * s, y + 420 * s}, {x + 62 * s, y + 60 * s}, {x + 26 * s, y + 26 * s}}, c);
+            if (rnd() > .45f) { float d = rnd() > .5f ? 1.f : -1.f; p.curve({{x + d * 50 * s, y + 70 * s}, {x + d * 82 * s, y - 6 * s}, {x + d * 74 * s, y - 76 * s}}, 17 * s, c); }
+            p.ell(x - 10 * s, y - 4 * s, 3.4f * s, 3.4f * s, rgb(0xe9e07a, .75f)), p.ell(x + 12 * s, y - 3 * s, 3.4f * s, 3.4f * s, rgb(0xe9e07a, .75f));
+        }
+        for (int i = 0; i < 9; ++i) p.ell(rnd(0, W), H * rnd(.8f, .98f), rnd(220, 460) * k, rnd(26, 60) * k, rgb(0x86b39c, .07f));
+        p.shape({{W * .1f, 0}, {W * .2f, 0}, {-W * .02f, H}, {-W * .12f, H}}, rgb(0xffffff, .022f), false), p.shape({{W * .62f, 0}, {W * .66f, 0}, {W * .44f, H}, {W * .4f, H}}, rgb(0xffffff, .026f), false);
+        seed = keep;
+    }
+};
+
+// ================================================================ eyes
+struct Eyes : Scene {
+    struct E { float x, y, r, gap; Col c; int kind; float t, open = 1; P2 look; bool awake = true; };
+    vector<E> e;
+    Eyes(float w, float h) : Scene(w, h) {
+        const unsigned cs[] = {0xffd75a, 0x9dff7a, 0xff7a5a, 0x7ad7ff, 0xf6f2d0, 0xffa8e0, 0xc6a0ff};
+        for (int tries = 0; tries < 900 && e.size() < 19; ++tries) {
+            E a;
+            a.r = rnd(.35f, 1) * rnd(.6f, 1) * 62 * k, a.gap = a.r * rnd(1.25f, 1.7f), a.x = rnd(.05f, .95f) * W, a.y = rnd(.12f, .9f) * H;
+            if (std::any_of(e.begin(), e.end(), [&](auto& b) { return std::abs(b.x - a.x) < (b.r + a.r) * 2.9f && std::abs(b.y - a.y) < (b.r + a.r) * 1.6f; })) continue;
+            a.c = rgb(cs[e.size() % 7]), a.kind = (int)rnd(0, 3.99f), a.t = rnd(0, 6);
+            e.push_back(a), bits.push_back({{a.x - a.gap - a.r * 1.7f, a.y - a.r * 1.7f, (a.gap + a.r * 1.7f) * 2, a.r * 3.4f}, {}, true, (int)e.size() - 1});
+        }
+    }
+    void step(float dt, P2 m) override {
+        for (size_t i = 0; i < e.size(); ++i) {
+            E& a = e[i];
+            a.t += dt;
+            float dx = m.x - a.x, dy = m.y - a.y, d = std::max(1.f, sqrtf(dx * dx + dy * dy)), f = std::min(1.f, d / (a.r * 3));
+            P2 to{dx / d * f, dy / d * f}, was = a.look;
+            a.look.x += (to.x - a.look.x) * std::min(1.f, dt * 8), a.look.y += (to.y - a.look.y) * std::min(1.f, dt * 8);
+            float cyc = fmodf(a.t + i * 1.7f, 6.5f + i % 4), want = cyc < .13f || (cyc > .3f && cyc < .4f && i % 3 == 0) ? 0.f : 1.f;
+            if (d < a.r * 2.4f) want = .0f; // too close: they shut
+            float o = a.open;
+            a.open += (want - a.open) * std::min(1.f, dt * 22);
+            if (std::abs(a.look.x - was.x) + std::abs(a.look.y - was.y) > .004f || std::abs(o - a.open) > .004f) bits[i].dirty = true;
+        }
+    }
+    void draw(Pic& p, Bit& b) override {
+        E& a = e[b.n];
+        Col night = rgb(0x070910);
+        for (int s : {-1, 1}) {
+            float x = a.x + s * a.gap, r = a.r, h = r * (a.kind == 1 ? .8f : 1) * a.open;
+            p.glow(x, a.y, r * 1.65f, fade(a.c, .16f * a.open));
+            if (a.open < .08f) { p.curve({{x - r * .8f, a.y}, {x, a.y + r * .16f}, {x + r * .8f, a.y}}, 3 * k, fade(a.c, .4f)); continue; }
+            p.ell(x, a.y, r, h, a.c);
+            if (a.kind == 3) p.ell(x + a.look.x * r * .45f, a.y + a.look.y * h * .4f, r * .2f, h * .74f, night); // a cat
+            else p.ell(x + a.look.x * r * .45f, a.y + a.look.y * h * .45f, r * .46f, std::min(h, r * .46f), night);
+            p.ell(x + a.look.x * r * .45f - r * .14f, a.y + a.look.y * h * .45f - h * .18f, r * .12f, h * .12f, rgb(0xffffff, .9f));
+            if (a.kind == 0) p.shape({{x - s * r * 1.2f, a.y - h * .2f}, {x - s * r * 1.2f, a.y - h * 1.2f}, {x + s * r * 1.2f, a.y - h * 1.2f}, {x + s * r * 1.2f, a.y - h * .95f}}, night, false); // angry
+            if (a.kind == 2) p.rect({x - r * 1.1f, a.y - h * 1.1f, r * 2.2f, h * .8f}, night); // tired
+        }
+    }
+    void back(Pic& p) override {
+        p.rect({0, 0, W, H}, rgb(0x070910));
+        p.glow(W * .5f, H * 1.1f, H * .9f, rgb(0x1a2340, .5f));
+    }
+};
+
+// ================================================================ under the sea
+struct Sea : Scene {
+    struct F { float x, y, v, size, y0, t, turn = 1; int kind; };
+    struct B { float x, y, r, v, t; };
+    vector<F> f;
+    vector<B> b;
+    P2 jelly;
+    float t = 0, floor;
+    unsigned n = 0;
+    Sea(float w, float h) : Scene(w, h) {
+        floor = h * .87f;
+        for (int i = 0; i < 9; ++i) {
+            F a{rnd(0, w), rnd(.16f, .74f) * h, (rnd() > .5f ? 1 : -1) * rnd(34, 84) * k, rnd(.55f, 1.25f) * k, 0, rnd(0, 9)};
+            a.y0 = a.y, a.kind = i % 5, a.turn = a.v > 0 ? 1.f : -1.f, f.push_back(a);
+            bits.push_back({{}, {}, true, i});
+        }
+        for (int i = 0; i < 11; ++i) b.push_back({rnd(0, w), rnd(0, h), rnd(4, 13) * k, rnd(46, 90) * k, rnd(0, 9)}), bits.push_back({{}, {}, true, 100 + i});
+        for (int i = 0; i < 5; ++i) bits.push_back({{weed_x(i) - 70 * k, floor - 210 * k, 140 * k, 250 * k}, {}, true, 200 + i});
+        jelly = {w * .2f, h * .4f}, bits.push_back({{}, {}, true, 300});
+        boxes();
+    }
+    float weed_x(int i) const { const float x[] = {.09f, .15f, .47f, .83f, .9f}; return W * x[i]; }
+    void boxes() {
+        for (auto& q : bits) {
+            if (q.n < 100) { F& a = f[q.n]; q.box = {a.x - 92 * a.size, a.y - 62 * a.size, 184 * a.size, 124 * a.size}; }
+            else if (q.n < 200) { B& a = b[q.n - 100]; q.box = {a.x - a.r - 3, a.y - a.r - 3, 2 * a.r + 6, 2 * a.r + 6}; }
+            else if (q.n == 300) q.box = {jelly.x - 66 * k, jelly.y - 66 * k, 132 * k, 220 * k};
+        }
+    }
+    void step(float dt, P2 m) override {
+        ++n, t += dt;
+        for (auto& a : f) {
+            float dx = a.x - m.x, dy = a.y - m.y, d = sqrtf(dx * dx + dy * dy), scare = std::max(0.f, 1 - d / (230 * k)); // the mouse is a shark
+            if (scare > 0 && dx * a.v < 0) a.v = -a.v;
+            a.t += dt * (1 + 3 * scare), a.x += a.v * (1 + 4 * scare) * dt, a.y0 += (dy > 0 ? 1 : -1) * 90 * k * scare * dt;
+            a.y0 = std::clamp(a.y0, H * .1f, H * .78f), a.y = a.y0 + sinf(a.t * .9f) * 13 * k, a.turn += ((a.v > 0 ? 1.f : -1.f) - a.turn) * std::min(1.f, dt * 7);
+            if (a.x < -110 * k) a.v = std::abs(a.v), a.y0 = rnd(.16f, .74f) * H;
+            if (a.x > W + 110 * k) a.v = -std::abs(a.v), a.y0 = rnd(.16f, .74f) * H;
+        }
+        for (auto& a : b) { a.t += dt, a.y -= a.v * dt, a.x += sinf(a.t * 2.2f) * 13 * k * dt; if (a.y < -20 * k) a.y = floor, a.x = rnd(0, W); }
+        jelly.x += 9 * k * dt, jelly.y = H * .38f + sinf(t * .5f) * 60 * k;
+        if (jelly.x > W + 80 * k) jelly.x = -80 * k;
+        for (auto& q : bits) q.dirty = q.n < 200 || (n + q.n) % 3 == 0;
+        boxes();
+    }
+    void draw(Pic& p, Bit& q) override {
+        if (q.n < 100) {
+            F& a = f[q.n];
+            static const unsigned c1[] = {0xff8a3c, 0x4fc3ff, 0xffd34d, 0xff6f91, 0x7be0a8}, c2[] = {0xffffff, 0x1f6fb2, 0x2b2b3a, 0xffc1cf, 0x2f9e6e};
+            Col c = rgb(c1[a.kind]), d = rgb(c2[a.kind]);
+            float w = sinf(a.t * 9) * 12, sx = std::abs(a.turn) < .15f ? .15f : a.turn;
+            p.push(a.x, a.y, a.size * sx, a.size, sinf(a.t * .9f + 1.4f) * 4 * (a.turn > 0 ? 1 : -1));
+            p.shape({{-44, 0}, {-84, -30 + w}, {-74, w * .7f}, {-84, 30 + w}}, mix(c, d, .35f), false);
+            p.shape({{-22, -26}, {6, -52}, {24, -26}}, mix(c, d, .3f)), p.shape({{-14, 26}, {0, 46}, {16, 26}}, mix(c, d, .3f));
+            p.shape({{60, 2}, {32, -27}, {-10, -32}, {-50, 0}, {-10, 32}, {32, 27}}, c);
+            if (a.kind == 0) p.curve({{26, -29}, {20, 0}, {26, 29}}, 11, d), p.curve({{-16, -30}, {-22, 0}, {-16, 30}}, 11, d);
+            if (a.kind == 2) for (int i = 0; i < 3; ++i) p.line(-24 + i * 22.f, -24, -24 + i * 22.f, 24, 6, d);
+            if (a.kind == 1 || a.kind == 4) p.shape({{44, 14}, {0, 30}, {-40, 6}, {0, 16}}, mix(c, rgb(0xffffff), .55f));
+            p.ell(4, 8, 13, 7 + w * .25f, mix(c, d, .4f), 24);
+            p.ell(38, -7, 8.5f, 8.5f, rgb(0xffffff)), p.ell(40, -7, 4.6f, 4.6f, rgb(0x10131f)), p.ell(41.5f, -9, 1.6f, 1.6f, rgb(0xffffff));
+            p.curve({{57, 8}, {50, 11}, {45, 9}}, 2.4f, mix(c, rgb(0x20101a), .6f));
+            p.pop();
+        } else if (q.n < 200) {
+            B& a = b[q.n - 100];
+            p.ell(a.x, a.y, a.r, a.r, rgb(0xcdf6ff, .16f)), p.ell(a.x - a.r * .3f, a.y - a.r * .35f, a.r * .28f, a.r * .28f, rgb(0xffffff, .7f));
+            p.curve({{a.x + a.r * .8f, a.y + a.r * .2f}, {a.x + a.r * .5f, a.y + a.r * .7f}, {a.x, a.y + a.r * .86f}}, 1.3f * k, rgb(0xe9fcff, .55f));
+        } else if (q.n < 300) {
+            int i = q.n - 200;
+            float x = weed_x(i);
+            for (int j = 0; j < 4; ++j) {
+                float s = sinf(t * .9f + i + j * .8f), h = (118 + j * 23) * k, X = x + (j - 1.5f) * 17 * k;
+                p.curve({{X, floor + 24 * k}, {X + 7 * s * k, floor - h * .4f}, {X + (j - 1.5f) * 9 * k + 24 * s * k, floor - h}}, (13 - j) * k, mix(rgb(0x1e7d5a), rgb(0x52b56a), j / 3.f));
+            }
+        } else {
+            float s = 1 + .07f * sinf(t * 3);
+            p.push(jelly.x, jelly.y, k, k);
+            for (int i = 0; i < 6; ++i) { float x = -34 + i * 13.6f; p.curve({{x, 14}, {x + 8 * sinf(t * 2 + i), 56}, {x - 8 * sinf(t * 2 + i), 98}, {x + 5 * sinf(t * 2 + i + 1), 136}}, 3.6f, rgb(0xffc0f0, .5f)); }
+            p.glow(0, 0, 62, rgb(0xff9ae6, .3f)), p.shape({{-46 * s, 16}, {-42 * s, -20}, {0, -46 / s}, {42 * s, -20}, {46 * s, 16}, {23 * s, 9}, {0, 18}, {-23 * s, 9}}, rgb(0xff9ae0, .72f));
+            p.ell(-14, -22, 12, 7, rgb(0xffffff, .4f), -24);
+            p.pop();
+        }
+    }
+    void back(Pic& p) override {
+        unsigned keep = seed;
+        seed = 41;
+        p.sky({0, 0, W, H}, rgb(0x1aa0b4), rgb(0x06213f));
+        for (int i = 0; i < 6; ++i) { float x = W * (.06f + i * .17f), w = rnd(50, 130) * k; p.shape({{x, -10}, {x + w, -10}, {x + w * 2.4f - 190 * k, H * .9f}, {x - 260 * k, H * .9f}}, rgb(0xd6fbff, .035f), false); }
+        for (int n_ = 0; n_ < 2; ++n_) { vector<P2> v{{-20, H + 20}}; for (int i = 0; i <= 10; ++i) v.push_back({W * i / 10, H * (.7f + n_ * .07f) + rnd(-60, 50) * k}); v.push_back({W + 20, H + 20}); p.shape(v, n_ ? rgb(0x0b3a56) : rgb(0x0d4a66)); }
+        vector<P2> v{{-20, H + 20}};
+        for (int i = 0; i <= 12; ++i) v.push_back({W * i / 12, floor + rnd(-14, 18) * k});
+        v.push_back({W + 20, H + 20}), p.shape(v, rgb(0x9c8a62)), p.sky({0, floor, W, H - floor}, rgb(0x06213f, .15f), rgb(0x06213f, .65f));
+        for (int i = 0; i < 60; ++i) p.ell(rnd(0, W), rnd(floor + 30 * k, H), rnd(2, 6) * k, rnd(1, 3) * k, rgb(0xe8d9a8, .35f));
+        const unsigned co[] = {0xd9576f, 0xe58b4a, 0xb05fc4};
+        for (int i = 0; i < 6; ++i) { // corals
+            float x = W * (.04f + i * .19f) + rnd(-40, 40) * k, y = floor + 26 * k;
+            Col c = mix(rgb(co[i % 3]), rgb(0x0b3a56), .35f);
+            for (int j = 0; j < 5; ++j) { float a = (-90 + (j - 2) * 24) * PI / 180, l = rnd(50, 105) * k; p.curve({{x, y}, {x + cosf(a) * l * .55f, y + sinf(a) * l * .7f}, {x + cosf(a) * l + (j - 2) * 6 * k, y + sinf(a) * l}}, 15 * k, c); p.ell(x + cosf(a) * l + (j - 2) * 6 * k, y + sinf(a) * l, 11 * k, 11 * k, mix(c, rgb(0xffffff), .15f)); }
+        }
+        p.shape({{W * .6f, floor + 40 * k}, {W * .62f, floor - 60 * k}, {W * .67f, floor - 88 * k}, {W * .73f, floor - 40 * k}, {W * .75f, floor + 40 * k}}, rgb(0x2c4a5c));
+        seed = keep;
+    }
+};
+
+// ================================================================ space
+struct Space : Scene {
+    struct S { float x, y, r, t, v; };
+    vector<S> s;
+    float t = 0, shot = 2;
+    P2 star, dir, man;
+    unsigned n = 0;
+    Space(float w, float h) : Scene(w, h) {
+        for (int i = 0; i < 22; ++i) s.push_back({rnd(.02f, .98f) * w, rnd(.03f, .9f) * h, rnd(2, 4.6f) * k, rnd(0, 9), rnd(.6f, 1.7f)}), bits.push_back({{s[i].x - s[i].r * 4, s[i].y - s[i].r * 4, s[i].r * 8, s[i].r * 8}, {}, true, i});
+        bits.push_back({{}, {}, false, 100}), bits.push_back({{}, {}, true, 101});
+        man = {w * .3f, h * .48f}, boxes();
+    }
+    void boxes() {
+        float r = 150 * k;
+        bits[22].box = {std::min(star.x, star.x - dir.x * 190 * k) - 8, std::min(star.y, star.y - dir.y * 190 * k) - 8, std::abs(dir.x) * 190 * k + 16, std::abs(dir.y) * 190 * k + 16};
+        bits[23].box = {man.x - r, man.y - r, 2 * r, 2 * r};
+    }
+    void step(float dt, P2) override {
+        ++n, t += dt, shot -= dt;
+        for (size_t i = 0; i < s.size(); ++i) s[i].t += dt * s[i].v, bits[i].dirty = (n + i) % 4 == 0;
+        if (shot < -1.1f) shot = rnd(4, 13), star = {rnd(.1f, .7f) * W, rnd(.02f, .3f) * H}, dir = {rnd(.75f, .95f), rnd(.25f, .5f)};
+        if (shot < 0 && dir.x) star.x += dir.x * 1150 * k * dt, star.y += dir.y * 1150 * k * dt, bits[22].dirty = true;
+        man.x = W * .3f + sinf(t * .13f) * 130 * k, man.y = H * .48f + sinf(t * .21f) * 70 * k, bits[23].dirty = n % 2 == 0;
+        boxes();
+    }
+    void draw(Pic& p, Bit& b) override {
+        if (b.n < 100) {
+            S& a = s[b.n];
+            float q = .45f + .55f * sinf(a.t * 2);
+            q = std::max(.1f, q);
+            p.glow(a.x, a.y, a.r * 3.6f, rgb(0xbcd4ff, .5f * q)), p.ell(a.x, a.y, a.r * .7f, a.r * .7f, rgb(0xffffff, .5f + .5f * q));
+            p.line(a.x - a.r * 2.6f * q, a.y, a.x + a.r * 2.6f * q, a.y, 1.1f * k, rgb(0xffffff, .7f * q)), p.line(a.x, a.y - a.r * 2.6f * q, a.x, a.y + a.r * 2.6f * q, 1.1f * k, rgb(0xffffff, .7f * q));
+        } else if (b.n == 100) {
+            if (shot >= 0 || !dir.x) return;
+            float a = std::max(0.f, 1 + shot / 1.1f);
+            for (int i = 0; i < 6; ++i) p.line(star.x, star.y, star.x - dir.x * (190 - i * 30) * k, star.y - dir.y * (190 - i * 30) * k, (1 + i * .5f) * k, rgb(0xdfeaff, .2f * a));
+            p.ell(star.x, star.y, 3.2f * k, 3.2f * k, rgb(0xffffff, a));
+        } else { // an astronaut on a line
+            p.push(man.x, man.y, k, k, sinf(t * .17f) * 26 - 12);
+            float a = sinf(t * .8f) * 6;
+            Col suit = rgb(0xeef1f7), sh = rgb(0xb7bfd0), or_ = rgb(0xff8a3c);
+            p.rect({-40, -24, 80, 82}, rgb(0x9aa4b8), 16);
+            p.curve({{-24, 46}, {-30, 78 + a}, {-26, 106}}, 28, sh), p.curve({{22, 46}, {30, 78 - a}, {40, 102}}, 28, suit);
+            p.ell(-27, 112, 18, 12, or_), p.ell(43, 108, 18, 12, or_, -14);
+            p.curve({{-30, -8}, {-62, 14 + a}, {-80, -14 + a}}, 24, sh), p.curve({{30, -8}, {66, -20 - a}, {84, -58 - a}}, 24, suit);
+            p.ell(-82, -20 + a, 14, 14, or_), p.ell(86, -64 - a, 14, 14, or_);
+            p.rect({-34, -28, 68, 84}, suit, 24), p.rect({-20, 10, 40, 24}, rgb(0x5b6a86), 6);
+            for (int i = 0; i < 3; ++i) p.ell(-11 + i * 11.f, 22, 3.4f, 3.4f, i == 1 ? rgb(0x7bffb0) : or_);
+            p.ell(0, -56, 42, 40, suit), p.ell(4, -55, 32, 28, rgb(0x16264d)), p.shape({{-16, -66}, {2, -78}, {22, -72}, {8, -64}, {-10, -54}}, rgb(0x9fd0ff, .65f)), p.ell(20, -42, 5, 4, rgb(0xffffff, .4f));
+            p.pop();
+        }
+    }
+    void back(Pic& p) override {
+        unsigned keep = seed;
+        seed = 5;
+        p.sky({0, 0, W, H}, rgb(0x05060f), rgb(0x140c30));
+        const unsigned c[] = {0x5a2f9e, 0x2342a0, 0x9e2f74, 0x1f6d8f};
+        for (int i = 0; i < 9; ++i) p.glow(W * (.1f + .1f * i) + rnd(-90, 90) * k, H * (.75f - .06f * i) + rnd(-90, 90) * k, rnd(260, 480) * k, rgb(c[i % 4], .17f));
+        for (int i = 0; i < 420; ++i) { float r = rnd() * rnd() * 1.9f * k + .5f; p.ell(rnd(0, W), rnd(0, H), r, r, rgb(rnd() > .8f ? 0xffe2b8 : 0xffffff, rnd(.25f, .95f))); }
+        float x = W * .78f, y = H * .34f, r = 150 * k; // a planet with a ring, half of it behind
+        auto ring = [&](bool front) { for (int j = 0; j < 4; ++j) { vector<P2> v; for (int i = 0; i <= 24; ++i) { float a = (front ? 0 : PI) + PI * i / 24, R = r * (1.55f + j * .12f), X = cosf(a) * R, Y = sinf(a) * R * .24f; v.push_back({x + X * .94f - Y * .34f * -1, y + X * -.2f + Y}); } p.curve(v, (j == 1 ? 13 : 8) * k, rgb(j % 2 ? 0xe9c9a0 : 0xbf94c9, .62f)); } };
+        ring(false), p.glow(x, y, r * 1.5f, rgb(0xffb27a, .25f)), p.ell(x, y, r, r, rgb(0xe08a5b));
+        for (int i = 0; i < 5; ++i) { float Y = -.62f + i * .31f, w = sqrtf(1 - Y * Y); p.ell(x, y + Y * r, w * r * .985f, r * .085f, i % 2 ? rgb(0xf2b083, .75f) : rgb(0xb9623f, .6f), -5); }
+        p.ell(x + r * .3f, y + r * .28f, r * .19f, r * .1f, rgb(0x9e4a35, .75f), -5);
+        for (int i = 0; i < 9; ++i) p.shape({{x - r * .2f - i * 7 * k, y - r}, {x - r * .98f, y - r * .3f}, {x - r * .98f, y + r * .3f}, {x - r * .2f - i * 7 * k, y + r}, {x - r * (.42f + i * .05f), y}}, rgb(0x0a0618, .1f));
+        ring(true);
+        p.ell(W * .12f, H * .2f, 38 * k, 38 * k, rgb(0xb8c0d4)), p.ell(W * .12f - 11 * k, H * .2f - 8 * k, 9 * k, 9 * k, rgb(0x98a1b8)), p.ell(W * .12f + 12 * k, H * .2f + 10 * k, 12 * k, 11 * k, rgb(0x9da6bc)), p.ell(W * .12f + 10 * k, H * .2f - 18 * k, 6 * k, 5 * k, rgb(0x98a1b8));
+        seed = keep;
+    }
+};
+
+// ================================================================ rain
+struct Rain : Scene {
+    struct D { float x, y, r, v, wait; };
+    vector<D> d;
+    struct L { float x, y, w, h; Col c; bool on; };
+    vector<L> lights;
+    unsigned n = 0;
+    Rain(float w, float h) : Scene(w, h) {
+        for (int i = 0; i < 40; ++i) d.push_back({rnd(0, w), rnd(-.1f, 1) * h, rnd(5, 13) * k, 0, rnd(0, 14)}), bits.push_back({{}, {}, true, i});
+        for (int i = 0; i < 8; ++i) lights.push_back({rnd(.05f, .95f) * w, rnd(.52f, .72f) * h, 11 * k, 15 * k, rgb(0xffd98a), true}), bits.insert(bits.begin(), {{lights[i].x - 3, lights[i].y - 3, lights[i].w + 6, lights[i].h + 6}, {}, true, 100 + i});
+        boxes();
+    }
+    void boxes() { for (auto& b : bits) if (b.n < 100) { D& a = d[b.n]; float tail = std::min(70.f * k, a.v * .28f); b.box = {a.x - a.r - 3, a.y - a.r * 1.5f - tail - 3, 2 * a.r + 6, a.r * 2.7f + tail + 6}; } }
+    void step(float dt, P2) override {
+        ++n;
+        for (auto& b : bits) {
+            if (b.n >= 100) { L& l = lights[b.n - 100]; if (rnd() < dt * .12f) l.on = !l.on, b.dirty = true; continue; }
+            D& a = d[b.n];
+            a.wait -= dt;
+            if (a.wait > 0) { if ((n + b.n) % 9 == 0) a.r = std::min(15 * k, a.r + .5f * k * dt * 9), b.dirty = true; continue; } // it grows until it is too heavy
+            a.v += ((sinf(a.y * .02f / k + b.n) > -.2f ? 420 : 60) * k - a.v) * std::min(1.f, dt * 3), a.y += a.v * dt, a.x += sinf(a.y * .035f / k + b.n) * 16 * k * dt, a.r = std::max(5 * k, a.r - dt * 1.6f * k), b.dirty = true;
+            if (a.y > H + 90 * k) a = {rnd(0, W), rnd(-.05f, .8f) * H, rnd(4, 9) * k, 0, rnd(2, 15)};
+        }
+        boxes();
+    }
+    void draw(Pic& p, Bit& b) override {
+        if (b.n >= 100) { L& l = lights[b.n - 100]; p.rect({l.x, l.y, l.w, l.h}, l.on ? l.c : rgb(0x1a2238)); return; }
+        D& a = d[b.n];
+        float tail = std::min(70.f * k, a.v * .28f);
+        if (tail > 6 * k) p.shape({{a.x, a.y - a.r - tail}, {a.x + a.r * .55f, a.y}, {a.x - a.r * .55f, a.y}}, rgb(0xcfe0ff, .13f), false);
+        p.ell(a.x, a.y + 1.5f * k, a.r, a.r * 1.18f, rgb(0x050812, .5f)), p.ell(a.x, a.y, a.r * .94f, a.r * 1.12f, rgb(0x6f86b5, .55f));
+        p.ell(a.x, a.y + a.r * .36f, a.r * .62f, a.r * .52f, rgb(0xdbe8ff, .5f)), p.ell(a.x - a.r * .32f, a.y - a.r * .42f, a.r * .24f, a.r * .24f, rgb(0xffffff, .92f));
+    }
+    void back(Pic& p) override {
+        unsigned keep = seed;
+        seed = 23;
+        p.sky({0, 0, W, H}, rgb(0x0a1022), rgb(0x2b3358));
+        p.glow(W * .5f, H * .8f, W * .5f, rgb(0xff9a6a, .2f));
+        for (int l = 0; l < 3; ++l) // houses, the near ones darker
+            for (float x = rnd(-60, 0) * k; x < W;) {
+                float w = rnd(70, 170) * k, h = (rnd(170, 430) - l * 60) * k, y = H * (.78f + l * .06f) - h;
+                p.rect({x, y, w, H - y}, l == 0 ? rgb(0x1c2546) : l == 1 ? rgb(0x141b36) : rgb(0x0c1125));
+                for (float yy = y + 16 * k; yy < H * .93f; yy += 27 * k) for (float xx = x + 12 * k; xx < x + w - 16 * k; xx += 23 * k) if (rnd() > .67f) p.rect({xx, yy, 10 * k, 14 * k}, rgb(rnd() > .3f ? 0xffd27a : 0x9fc8ff, l == 0 ? .35f : .7f));
+                x += w + rnd(-4, 26) * k;
+            }
+        const unsigned c[] = {0xffb35a, 0xff6a5a, 0x7ad0ff, 0xffe28a, 0xff8ad0};
+        for (int i = 0; i < 34; ++i) { float r = rnd(16, 58) * k, x = rnd(0, W), y = H * rnd(.7f, 1); p.ell(x, y, r, r, rgb(c[i % 5], rnd(.05f, .17f))), p.ell(x, y, r * .9f, r * .9f, rgb(c[i % 5], .05f)); } // lights out of focus
+        for (int i = 0; i < 420; ++i) { float r = rnd(.8f, 3.2f) * k, x = rnd(0, W), y = rnd(0, H); p.ell(x, y, r, r * 1.15f, rgb(0x9fb4e0, .28f)), p.ell(x - r * .3f, y - r * .3f, r * .35f, r * .35f, rgb(0xffffff, .55f)); } // fine drops on the pane
+        seed = keep;
+    }
+};
+
+std::unique_ptr<Scene> scene_make(const wstring& k, int w, int h) {
+    seed = 7;
+    if (k == L"zombies") return std::make_unique<Zombies>((float)w, (float)h);
+    if (k == L"eyes") return std::make_unique<Eyes>((float)w, (float)h);
+    if (k == L"sea") return std::make_unique<Sea>((float)w, (float)h);
+    if (k == L"space") return std::make_unique<Space>((float)w, (float)h);
+    if (k == L"rain") return std::make_unique<Rain>((float)w, (float)h);
+    return nullptr;
+}
+void scene_still(Pic& p, const wstring& kind, int w, int h) {
+    auto s = scene_make(kind, w, h);
+    if (!s) return;
+    for (int i = 0; i < 60; ++i) s->step(.066f, {w * .46f, h * .3f});
+    s->back(p);
+    for (auto& b : s->bits) s->draw(p, b);
+}
+bool selftest_scenes() { // what a step moves stays inside the box that is painted again
+    bool ok = scene_kinds.size() == 5;
+    for (auto& k : scene_kinds) {
+        auto s = scene_make(k.id, 480, 270);
+        if (!s) return false;
+        vector<uint32_t> back = pic_pixels(480, 270, [&](Pic& p) { s->back(p); });
+        for (int i = 0; i < 45; ++i) {
+            s->step(.066f, {200, 90});
+            if (i % 15) continue;
+            for (auto& b : s->bits) {
+                auto one = pic_pixels(480, 270, [&](Pic& p) { s->back(p), s->draw(p, b); });
+                for (int y = 0; y < 270; ++y) for (int x = 0; x < 480; ++x)
+                    if (one[y * 480 + x] != back[y * 480 + x] && (x + 1 < b.box.x || y + 1 < b.box.y || x > b.box.r() + 1 || y > b.box.b() + 1)) ok = false;
+            }
+        }
+    }
+    return ok;
+}

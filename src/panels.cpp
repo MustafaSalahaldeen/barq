@@ -720,6 +720,7 @@ void panel_open(const wchar_t* which, RECT anchor, HMONITOR m) {
     tip_hide();
     Panel* p = make(which);
     p->mon = m, p->s = demo ? 1 : dpi_of(m), p->anchor = anchor;
+    if (MONITORINFO mi{sizeof mi}; !demo && GetMonitorInfoW(m, &mi)) p->s = std::min(p->s, (mi.rcMonitor.right - mi.rcMonitor.left) / (p->size().cx + 16.f)); // a narrow, upright screen
     p->create(true);
     p->put();
     if (demo) return;

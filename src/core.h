@@ -150,6 +150,30 @@ struct Edit {
 
 struct Spring { float x = 0, v = 0; };
 
+// Drawing by hand: the moving wallpapers and the little characters.
+struct P2 { float x = 0, y = 0; };
+struct Pic {
+    ID2D1RenderTarget* t;
+    ComPtr<ID2D1SolidColorBrush> b;        // brushes belong to the thing that is painted on
+    ID2D1SolidColorBrush* ink(Col c);
+    D2D1_MATRIX_3X2_F start;
+    vector<D2D1_MATRIX_3X2_F> stack;
+    explicit Pic(ID2D1RenderTarget* t_);
+    ~Pic();
+    void push(float x, float y, float sx = 1, float sy = 1, float deg = 0); // moved, turned and scaled until pop()
+    void pop();
+    void rect(Rc r, Col c, float rad = 0);
+    void ell(float x, float y, float rx, float ry, Col c, float deg = 0);
+    void sky(Rc r, Col top, Col bottom);
+    void glow(float x, float y, float r, Col c);
+    void line(float x1, float y1, float x2, float y2, float w, Col c);
+    void shape(const vector<P2>& p, Col c, bool round = true); // closed and filled
+    void curve(const vector<P2>& p, float w, Col c, bool round = true);
+    void img(ID2D1Bitmap* b, Rc r, float a = 1);
+};
+vector<uint32_t> pic_pixels(int w, int h, const std::function<void(Pic&)>& f);
+void pic_on(HDC dc, int w, int h, const std::function<void(Pic&)>& f); // onto a 32 bit picture, over what is there
+
 // A window that paints itself into a small bitmap and hands that to Windows. It is painted
 // only when something changed; while nothing moves the program sleeps.
 struct Surface {
@@ -221,6 +245,7 @@ struct Surface {
     void segs(uint64_t i, Rc r, const vector<wstring>& labels, int cur, std::function<void(int)> fn);
     void field(uint64_t i, Rc r, Edit& e, const wstring& hint, wchar_t icon = 0);
     void dots(float x, float cy, int n, int at); // which one of several, from top to bottom
+    void pic(Rc r, float units, const std::function<void(Pic&)>& f); // drawn by hand; so many units are as wide as the place
     void area(uint64_t i, Rc r, Edit& e, const wstring& hint, float size, Col c); // several lines
 
 private:
@@ -237,7 +262,7 @@ private:
     ULONGLONG last = 0;
     float dt = 0;
     bool wants = false, tracking = false;
-    friend void save_shot(const wstring&, vector<Surface*>, int, int);
+    friend void save_shot(const wstring&, vector<Surface*>, int, int, const vector<uint32_t>*);
     friend bool frame();
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
 };
@@ -253,7 +278,8 @@ void touch_all();
 ComPtr<ID2D1Bitmap> make_bitmap(const void* bgra, int w, int h);
 ComPtr<ID2D1Bitmap> decode_image(const string& bytes, int max_size, Col* mean = nullptr);
 extern ComPtr<IWICImagingFactory> wic;
-void save_shot(const wstring& file, vector<Surface*> list, int w, int h);
+extern ComPtr<ID2D1Factory> d2;
+void save_shot(const wstring& file, vector<Surface*> list, int w, int h, const vector<uint32_t>* back = nullptr);
 void tip_show(const wstring& t, RECT near_, bool above);
 void tip_hide();
 float dpi_of(HMONITOR m);
@@ -266,6 +292,7 @@ struct Wall {
     ComPtr<ID2D1Bitmap> bmp;
 };
 Wall* wall_of(HMONITOR m);
+vector<uint32_t> demo_wall(int w, int h);
 void wall_load();              // reads the pictures and the accent colour again
 extern Col wall_accent;
 
@@ -389,8 +416,12 @@ void restore_everything(DWORD by = 0);                 // also run by the guard 
 int guard_main(DWORD pid);
 void icons_desktop(bool show);
 void mark_restore();
-void reserve(HWND h, HMONITOR m, UINT edge, int size, RECT* got);
+struct Room { int top, bottom, floor; bool settled; };
+Room room_at(int edge, int given, int size, int strip);
+bool reserve(HWND h, HMONITOR m, UINT edge, int size, int* floor); // false: the taskbar of Windows still keeps its strip, ask again
+void taskbar_nudge(bool hard);
 void unreserve(HWND h);
+void shell_settle();                       // once a second
 void keys_start();                         // or stops, as the settings say
 void keys_stop();
 
@@ -483,6 +514,62 @@ void tasks_open();                         // or that of Windows, as the setting
 bool tasks_on();
 void tasks_tick();
 
+// ---------------------------------------------------------------- moving wallpapers and characters
+// They live in a process of their own (Barq.exe --live), which is only there while one of them is wanted.
+struct Scene { // a still picture, and the bits on it that move
+    struct Bit { Rc box, was; bool dirty = true; int n = 0; float keep = 0; }; // keep: so much of its lower end looks as before
+    float W, H, k;                         // k: 1 on a screen 1080 pixels high
+    vector<Bit> bits;                      // from back to front
+    Scene(float w, float h) : W(w), H(h), k(std::min(h / 1080, w / 900)) {} // an upright screen is high, but narrow
+    virtual ~Scene() {}
+    virtual void back(Pic& p) = 0;
+    virtual void draw(Pic& p, Bit& b) = 0;
+    virtual void step(float dt, P2 mouse) = 0; // marks what has to be painted again
+};
+struct SceneKind { const wchar_t *id, *en, *arb; };
+extern const vector<SceneKind> scene_kinds;
+std::unique_ptr<Scene> scene_make(const wstring& kind, int w, int h);
+void scene_still(Pic& p, const wstring& kind, int w, int h); // one moment of it
+struct Gif { // or any other picture, which then is one single frame
+    HANDLE f = INVALID_HANDLE_VALUE;       // opened so that the file can still be moved or deleted
+    ComPtr<IWICBitmapDecoder> d;
+    UINT n = 0, w = 0, h = 0, at = 0;
+    vector<uint32_t> px, before;
+    int undo = 0;
+    RECT last{};
+    Gif() {}
+    Gif(const Gif&) = delete;
+    ~Gif() { shut(); }
+    void shut();
+    bool open(const wstring& file);
+    int next();                            // paints the next frame onto px, returns how long it stays in ms
+};
+struct PetKind { const wchar_t *id, *en, *arb; };
+extern const vector<PetKind> pet_kinds;
+enum { PET_IDLE, PET_WALK, PET_RUN, PET_SIT, PET_SLEEP, PET_HELD, PET_FALL };
+struct Pose { int st = PET_IDLE; float phase = 0, t = 0, squash = 0; bool blink = false, happy = false; };
+void pet_draw(Pic& p, const wstring& kind, const Pose& o); // 120 units wide and high, looks to the right
+void pets_build();
+UINT pets_tick();                          // moves them, returns in how many ms it wants to be asked again; 0: there are none
+void pets_slow(const vector<std::pair<HWND, RECT>>& open, bool rest); // once a second
+void cut_out(vector<uint32_t>& px, int w, int h);
+wstring pet_file(const wstring& kind);     // of an own picture, "own:x.gif"
+extern bool pets_now;                      // somebody has been touched: ask at once
+wstring mon_name(HMONITOR m);
+string live_key(HMONITOR m);
+wstring live_of(HMONITOR m);               // "zombies", "gif:C:\\x.gif" or nothing
+void live_sync();                          // starts, tells or ends that process, as the settings say
+void live_tick(bool rest);
+void live_say(const wstring& s);           // from there to Barq
+void live_end();
+int live_main(DWORD parent);
+vector<HMONITOR> screens_all();            // the main one first
+bool picture_read(const wstring& file, int w, int h, vector<uint32_t>& out); // fills that size
+wstring wall_now(HMONITOR m);
+void wall_set(HMONITOR m, const wstring& file); // the wallpaper of Windows; no screen: all of them
+void wall_back(HMONITOR m);                // the one from before
+bool wall_had(HMONITOR m);
+
 // ---------------------------------------------------------------- the pieces
 struct Note { wstring emo; wchar_t icon = 0; wstring title, sub; Col col{0, 0, 0, 0}; };
 void note_say(const Note& n, int ms, bool all = false); // the island tells it
@@ -501,6 +588,7 @@ bool panel_is(const wchar_t* which);
 void menu_shell(POINT p, const wstring& item, int zone);
 void settings_open(const wchar_t* page = L"");
 void settings_touch();
+void settings_walls();                     // the wallpapers have changed: new little pictures
 void cards_build();
 void cards_tick(bool minute);
 void calm_tick();

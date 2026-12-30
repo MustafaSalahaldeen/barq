@@ -238,7 +238,7 @@ void lens_soon(int mode) { // after the panel it was started from is gone
 // ================================================================ places of windows
 vector<Layout> layouts;
 static wstring file() { return data_dir() + L"\\windows.txt"; }
-static wstring mon_name(HMONITOR m) {
+wstring mon_name(HMONITOR m) {
     MONITORINFOEXW mi{};
     mi.cbSize = sizeof mi;
     GetMonitorInfoW(m, &mi);

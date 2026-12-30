@@ -14,7 +14,7 @@ bool test_hold = false;
 #endif
 static bool locked = false, ready = false;
 
-static void language() {
+void language() {
     wstring l = cfg.s("general.lang", L"auto");
     ar = l == L"ar" || (l != L"en" && PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_ARABIC);
 }
@@ -66,6 +66,7 @@ void config_changed(const string& k) {
     if (is("glass.")) SetTimer(host, T_GLASS, 100, nullptr);
     if (is("overlay.")) overlay_build();
     if (is("weather.unit")) weather_load();
+    if (is("live.")) SetTimer(host, T_WALL, 900, nullptr);
     if ((is("keys.") || is("tasks.")) && !try_mode) keys_start();
     // A slider sends sixty changes a second. The window it is in follows at once, all others a few times a second.
     settings_touch(), panels_touch();
@@ -85,6 +86,7 @@ static void tick() {
     ++n;
     PROF("tick");
     pray_tick();
+    live_tick(locked || calm_on || play.on);
     if (locked) return; // nobody is looking
     bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
     if (two) play_tick();
@@ -123,7 +125,7 @@ static void tick() {
     wstring now = time_text();
     bool minute = now != last;
     last = now;
-    taskbar_keep(), tray_keep();
+    taskbar_keep(), tray_keep(), shell_settle();
     calm_tick();
     if (minute && !play.on) sky_tick(false);
     cards_tick(minute);
@@ -137,7 +139,7 @@ static void quit() {
     ready = false;
     play_quit(), notes_save();
     if (cfg.dirty) cfg.save();
-    glass_end(), keys_stop(), tray_stop();
+    live_end(), glass_end(), keys_stop(), tray_stop();
     for (auto* s : surfaces) if (s->h) unreserve(s->h), ShowWindow(s->h, SW_HIDE);
     taskbar_hide(false), icons_desktop(true);
 #ifdef BARQ_PROF
@@ -168,8 +170,8 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else if (w == T_WINS) windows_changed();
         else if (w == T_WALL) wall_load(), touch_all(), glass_refresh();
         else if (w == T_ALL) touch_all();
-        else if (w == T_BUILD) shell_build();
-        else if (w == T_SAVE) cfg.save();
+        else if (w == T_BUILD) shell_build(), live_sync();
+        else if (w == T_SAVE) cfg.save(), live_sync();
         else if (w == T_TRIM) trim();
         else if (w == T_EXPLORER) taskbar_again();
         else if (w == T_CARDS) cards_build();
@@ -188,6 +190,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 0) pray_say((int)l & 255, (int)l >> 8 & 255, (int)l >> 16, false);
         if (w == 14) { extern int test_sec; test_sec = (int)l, touch_all(); }
         if (w == 15) again_sample();
+        if (w == 16) { extern int test_strip; test_strip = (int)l, SetTimer(h, T_BUILD, 50, nullptr); }
         if (w == 1) bats = {{L"Headphones", (int)l, 0xE7F6, false}, {L"Mouse", 71, 0xE962, false}}, shell_update();
         if (w == 2) media_pause();
         if (w == 3) banner_show(L"!", L"Asr 3:23", L"in 10 min", 4000, true);
@@ -234,6 +237,10 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (s == L"+text" || s == L"+color") lens_open(s == L"+color");
             else if (s == L"+windows") layout_apply(0);
             else if (s == L"+tasks") tasks_open();
+            else if (s.rfind(L"-pet:", 0) == 0) { // somebody was put away with the menu
+                auto v = cfg.list("pet.list", L"cat");
+                std::erase(v, s.substr(5)), cfg.setlist("pet.list", v);
+            }
             else if (s[0] == L'+') panel_toggle_key(s.c_str() + 1);
             else settings_open(s.c_str());
         });
@@ -324,6 +331,10 @@ bool selftest_tunes();
 bool selftest_clips();
 bool selftest_again();
 bool selftest_tasks();
+bool selftest_room();
+bool selftest_scenes();
+bool selftest_pets();
+bool selftest_live();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -341,6 +352,11 @@ static int selftest() {
     check(selftest_clips(), "reels do not move the island, songs do");
     check(selftest_again(), "what was open the last time");
     check(selftest_tasks(), "the task manager reads what runs");
+    check(selftest_room(), "the dock stands at the edge of the screen");
+    gfx_init();
+    check(selftest_scenes(), "moving wallpapers paint inside their boxes");
+    check(selftest_pets(), "characters in every pose, pictures without their background");
+    check(selftest_live(), "GIF pictures move");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");
@@ -395,7 +411,29 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (has(L"--restore")) { restore_everything(); return 0; }
     if (has(L"--install") || lower(exe_path()).find(L"setup", exe_path().find_last_of(L'\\')) != wstring::npos) return install(has(L"--quiet"));
     if (has(L"--uninstall")) return uninstall();
+    if (has(L"--live")) return live_main((DWORD)_wtoi(arg(L"--live").c_str()));
     if (has(L"--shots")) { gfx_init(); return shots(arg(L"--shots")); }
+#ifdef BARQ_PROF
+    if (has(L"--sheet")) { // for tests: every wallpaper on a wide and an upright screen, every character in every pose
+        gfx_init(), demo = true;
+        wstring d = arg(L"--sheet") + L"\\";
+        for (auto& k : scene_kinds) for (int up = 0; up < 2; ++up) {
+            int w = up ? 1080 : 1920, h = up ? 1920 : 1080;
+            auto px = pic_pixels(w, h, [&](Pic& p) { scene_still(p, k.id, w, h); });
+            save_shot(d + k.id + (up ? L"-up.png" : L".png"), {}, w, h, &px);
+        }
+        auto px = pic_pixels(1500, 1140, [&](Pic& p) {
+            p.rect({0, 0, 1500, 1140}, rgb(0x4a5a78));
+            for (int y = 0; y < (int)pet_kinds.size(); ++y) for (int x = 0; x < 8; ++x) {
+                Pose o;
+                o.st = x < 7 ? x : PET_SIT, o.happy = x == 7, o.t = 1.3f, o.phase = 1.1f;
+                p.push(20 + x * 186.f, 6 + y * 188.f, 1.5f, 1.5f), p.line(0, 114, 118, 114, 1, rgb(0xffffff, .3f)), pet_draw(p, pet_kinds[y].id, o), p.pop();
+            }
+        });
+        save_shot(d + L"pets.png", {}, 1500, 1140, &px);
+        return 0;
+    }
+#endif
 
     if (HWND other = FindWindowW(L"BarqHost", nullptr)) { // already running
         if (has(L"--quit")) { PostMessageW(other, WM_CLOSE, 0, 0); return 0; }
@@ -447,7 +485,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     tool_keys();
     if (!try_mode) keys_start();
     media_init(), radios_get(), weather_load(), again_init();
-    glass_refresh();
+    glass_refresh(), live_sync();
     SetCoalescableTimer(host, T_TICK, 1000, nullptr, 150);
     SetTimer(host, T_TRIM, 6000, nullptr);
     if (has(L"--settings")) settings_open(arg(L"--settings").c_str());

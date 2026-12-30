@@ -437,6 +437,8 @@ struct Dock : Surface {
     uint64_t peeked = 0;
     wstring sig;
     bool veil = false;
+    bool settled = true; // the room it keeps begins at the very edge of the screen
+    int tries = 0;
     static float size() { return cfg.f("dock.size", 44); }
     static float pad() { return 8; }
     static float bar() { return size() + 2 * pad() + 4; }
@@ -455,6 +457,11 @@ struct Dock : Surface {
         if (g == sig) return; // a new title alone changes nothing here
         sig = g;
         fit();
+    }
+    void keep_room() { // when it never hides
+        int low = strip.bottom;
+        settled = reserve(h, mon, ABE_BOTTOM, (int)((bar() + 10) * s), &low);
+        strip.bottom = low;
     }
     void fit() { // the window is just wide enough for the icons at their largest
         int n = (int)items.size() + 2;
@@ -542,6 +549,10 @@ struct Dock : Surface {
         if (mx < -1e5f) for (auto& q : v) q.k = 0;
         float x = W() / 2 - (all + grown) / 2, by = H() - B - 6 + down;
         Rc back{x - pad(), by, all + grown + 2 * pad(), B};
+        if (h) { // for the characters, which walk on it
+            const std::pair<const wchar_t*, float> at[] = {{L"BarqL", px + back.x * s}, {L"BarqT", py + back.y * s}, {L"BarqR", px + back.r() * s}};
+            for (auto& [n, v] : at) SetPropW(h, n, (HANDLE)(INT_PTR)((int)std::lround(v) + 100000));
+        }
         float bx = to(id("bx"), back.x, 26), bw_ = to(id("bw"), back.w, 26);
         back.x = bx, back.w = bw_;
         shadow(back, 20 * th.radius, 12, .09f);
@@ -629,6 +640,7 @@ struct Peek : Surface {
     DockItem item;
     vector<HTHUMBNAIL> thumbs;
     static constexpr float TW = 208, TH = 128;
+    int most = 6;
     void clear() { for (auto t : thumbs) DwmUnregisterThumbnail(t); thumbs.clear(); }
     void closed() override { clear(); }
     void left() override { peek_hide(); }
@@ -636,10 +648,11 @@ struct Peek : Surface {
     void set(const DockItem& i, RECT near_, HMONITOR m) {
         clear();
         item = i, mon = m, s = dpi_of(m);
-        int n = std::min(6, (int)i.win.size());
-        int w = (int)((n * (TW + 10) + 26) * s), hh = (int)((TH + 62) * s);
         MONITORINFO mi{sizeof mi};
         GetMonitorInfoW(m, &mi);
+        most = std::clamp((int)((mi.rcMonitor.right - mi.rcMonitor.left) / s - 34) / (int)(TW + 10), 1, 6); // an upright screen has room for fewer
+        int n = std::min(most, (int)i.win.size());
+        int w = (int)((n * (TW + 10) + 26) * s), hh = (int)((TH + 62) * s);
         int x = std::clamp((int)(near_.left + near_.right) / 2 - w / 2, (int)mi.rcMonitor.left + 4, std::max((int)mi.rcMonitor.left + 4, (int)mi.rcMonitor.right - w - 4));
         place(x, near_.top - hh - 2, w, hh);
         show(false), touch();
@@ -660,7 +673,7 @@ struct Peek : Surface {
     }
     void paint() override {
         glass({6, 6, W() - 12, H() - 12}, 18 * th.radius, .25f);
-        for (int k = 0; k < std::min(6, (int)item.win.size()); ++k) {
+        for (int k = 0; k < std::min(most, (int)item.win.size()); ++k) {
             HWND w = item.win[k];
             Rc c{13 + k * (TW + 10), 10, TW + 10, H() - 20};
             uint64_t i = id("peek", k), q = id("peekx", k);
@@ -745,19 +758,24 @@ void shell_build() {
         if (ok(where_dock) && cfg.b("dock.on", true)) {
             sc.dock = new Dock;
             sc.dock->mon = m, sc.dock->s = s;
-            sc.dock->create(true);
+            sc.dock->create(true, L"Barq dock");
             sc.dock->strip = r;
-            if (cfg.s("dock.mode", L"smart") == L"always") {
-                RECT got = r;
-                reserve(sc.dock->h, m, ABE_BOTTOM, (int)((Dock::bar() + 10) * s), &got);
-                sc.dock->strip.bottom = got.bottom;
-            }
+            if (cfg.s("dock.mode", L"smart") == L"always") sc.dock->keep_room();
             sc.dock->build();
             sc.dock->show();
         }
         screens.push_back(sc);
     }
     shell_full_screen();
+}
+void shell_settle() {
+    for (auto& s : screens) {
+        if (!s.dock || s.dock->settled || s.full) continue;
+        int n = ++s.dock->tries;
+        if (n > 12 && n % 60) continue;
+        taskbar_nudge(n == 5);
+        s.dock->keep_room(), s.dock->build();
+    }
 }
 void shell_update(bool layout) {
     for (auto& s : screens) {

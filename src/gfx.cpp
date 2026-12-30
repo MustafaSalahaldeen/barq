@@ -2,7 +2,7 @@
 // process, which alone saves some 50 MB, and nothing is painted while nothing changes.
 #include "core.h"
 
-static ComPtr<ID2D1Factory> d2;
+ComPtr<ID2D1Factory> d2;
 static ComPtr<IDWriteFactory> dw;
 static ComPtr<ID2D1DCRenderTarget> rt;
 static ComPtr<ID2D1SolidColorBrush> br;
@@ -178,6 +178,90 @@ void Surface::img(ID2D1Bitmap* b, Rc r, float rad, float a) {
     ComPtr<ID2D1BitmapBrush> bb;
     rt->CreateBitmapBrush(b, D2D1::BitmapBrushProperties(), D2D1::BrushProperties(a, D2D1::Matrix3x2F::Scale(k, k) * D2D1::Matrix3x2F::Translation(r.cx() - z.width * k / 2, r.cy() - z.height * k / 2)), &bb);
     if (bb) rt->FillRoundedRectangle({rf(r), rad, rad}, bb.Get());
+}
+// ---------------------------------------------------------------- by hand
+Pic::Pic(ID2D1RenderTarget* t_) : t(t_) { t->GetTransform(&start); if (t == rt.Get()) b = br; else t->CreateSolidColorBrush(D2D1::ColorF(0), &b); }
+ID2D1SolidColorBrush* Pic::ink(Col c) { b->SetColor(cf(c)); return b.Get(); }
+Pic::~Pic() { t->SetTransform(start); }
+void Pic::push(float x, float y, float sx, float sy, float deg) {
+    D2D1::Matrix3x2F now;
+    t->GetTransform(&now);
+    stack.push_back(now);
+    auto m = D2D1::Matrix3x2F::Scale(sx, sy) * D2D1::Matrix3x2F::Rotation(deg) * D2D1::Matrix3x2F::Translation(x, y);
+    t->SetTransform(m * now);
+}
+void Pic::pop() { t->SetTransform(stack.back()), stack.pop_back(); }
+void Pic::rect(Rc r, Col c, float rad) {
+    if (rad > 0) t->FillRoundedRectangle({rf(r), rad, rad}, ink(c));
+    else t->FillRectangle(rf(r), ink(c));
+}
+void Pic::ell(float x, float y, float rx, float ry, Col c, float deg) {
+    if (deg) push(x, y, 1, 1, deg), t->FillEllipse({{0, 0}, rx, ry}, ink(c)), pop();
+    else t->FillEllipse({{x, y}, rx, ry}, ink(c));
+}
+void Pic::sky(Rc r, Col a, Col b) {
+    ComPtr<ID2D1GradientStopCollection> gs;
+    ComPtr<ID2D1LinearGradientBrush> g;
+    D2D1_GRADIENT_STOP st[2] = {{0, cf(a)}, {1, cf(b)}};
+    t->CreateGradientStopCollection(st, 2, &gs);
+    t->CreateLinearGradientBrush({{r.x, r.y}, {r.x, r.b()}}, gs.Get(), &g);
+    if (g) t->FillRectangle(rf(r), g.Get());
+}
+void Pic::glow(float x, float y, float r, Col c) {
+    ComPtr<ID2D1GradientStopCollection> gs;
+    ComPtr<ID2D1RadialGradientBrush> g;
+    D2D1_GRADIENT_STOP st[3] = {{0, cf(c)}, {.5f, cf(fade(c, .35f))}, {1, cf(fade(c, 0))}};
+    t->CreateGradientStopCollection(st, 3, &gs);
+    t->CreateRadialGradientBrush({{x, y}, {0, 0}, r, r}, gs.Get(), &g);
+    if (g) t->FillEllipse({{x, y}, r, r}, g.Get());
+}
+void Pic::line(float x1, float y1, float x2, float y2, float w, Col c) { t->DrawLine({x1, y1}, {x2, y2}, ink(c), w, round_caps.Get()); }
+static ComPtr<ID2D1PathGeometry> path_of(const vector<P2>& p, bool closed, bool round) {
+    ComPtr<ID2D1PathGeometry> g;
+    ComPtr<ID2D1GeometrySink> k;
+    int n = (int)p.size();
+    if (n < 2) return g;
+    d2->CreatePathGeometry(&g), g->Open(&k);
+    auto at = [&](int i) { return closed ? p[(i + n) % n] : p[std::clamp(i, 0, n - 1)]; };
+    k->BeginFigure({p[0].x, p[0].y}, closed ? D2D1_FIGURE_BEGIN_FILLED : D2D1_FIGURE_BEGIN_HOLLOW);
+    for (int i = 0; i < (closed ? n : n - 1); ++i) {
+        P2 a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2);
+        if (round) k->AddBezier({{b.x + (c.x - a.x) / 6, b.y + (c.y - a.y) / 6}, {c.x - (d.x - b.x) / 6, c.y - (d.y - b.y) / 6}, {c.x, c.y}});
+        else k->AddLine({c.x, c.y});
+    }
+    k->EndFigure(closed ? D2D1_FIGURE_END_CLOSED : D2D1_FIGURE_END_OPEN), k->Close();
+    return g;
+}
+void Pic::shape(const vector<P2>& p, Col c, bool round) { if (auto g = path_of(p, true, round)) t->FillGeometry(g.Get(), ink(c)); }
+void Pic::curve(const vector<P2>& p, float w, Col c, bool round) { if (auto g = path_of(p, false, round)) t->DrawGeometry(g.Get(), ink(c), w, round_caps.Get()); }
+void Pic::img(ID2D1Bitmap* b, Rc r, float a) { if (b) t->DrawBitmap(b, rf(r), a, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR); }
+void pic_on(HDC dc, int w, int h, const std::function<void(Pic&)>& f) {
+    RECT rc{0, 0, w, h};
+    { PROF("bind"); if (FAILED(rt->BindDC(dc, &rc))) return; }
+    { PROF("begin"); rt->BeginDraw(), rt->SetTransform(D2D1::Matrix3x2F::Identity()); }
+    { PROF("draw"); Pic p(rt.Get()); f(p); }
+    { PROF("end"); rt->EndDraw(), GdiFlush(); }
+}
+vector<uint32_t> pic_pixels(int w, int h, const std::function<void(Pic&)>& f) {
+    BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}};
+    void* bits = nullptr;
+    HDC dc = CreateCompatibleDC(nullptr);
+    HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    vector<uint32_t> o((size_t)w * h);
+    if (b) {
+        HGDIOBJ old = SelectObject(dc, b);
+        pic_on(dc, w, h, f);
+        memcpy(o.data(), bits, o.size() * 4);
+        SelectObject(dc, old), DeleteObject(b);
+    }
+    DeleteDC(dc);
+    return o;
+}
+void Surface::pic(Rc r, float units, const std::function<void(Pic&)>& f) {
+    r = m(r);
+    rt->PushAxisAlignedClip(rf(r), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+    { Pic p(rt.Get()); p.push(r.x, r.y, r.w / units, r.w / units), f(p); }
+    rt->PopAxisAlignedClip();
 }
 void Surface::ring(float cx, float cy, float rad, float w, float v, Col c, Col back) {
     if (rtl) cx = W() - cx;
@@ -782,6 +866,7 @@ void Window::start(int w, int h_, const wchar_t* title) {
     MONITORINFO mi{sizeof mi};
     GetMonitorInfoW(mon, &mi);
     RECT r = mi.rcWork;
+    s = std::min(s, std::max(.6f, (r.right - r.left - 8) / (float)w)); // an upright screen is narrow: everything a little smaller, nothing cut off
     w = std::min((int)(w * s), (int)(r.right - r.left)), h_ = std::min((int)(h_ * s), (int)(r.bottom - r.top));
     place((r.left + r.right - w) / 2, (r.top + r.bottom - h_) / 2, w, h_);
 }
@@ -848,9 +933,9 @@ ComPtr<ID2D1Bitmap> decode_image(const string& bytes, int max_size, Col* mean) {
 
 // Sample pictures for the README: painted by the program itself, never taken from a real screen.
 vector<uint32_t> demo_wall(int, int); // wall.cpp
-void save_shot(const wstring& file, vector<Surface*> list, int w, int h) {
+void save_shot(const wstring& file, vector<Surface*> list, int w, int h, const vector<uint32_t>* back) {
     vector<uint32_t> out((size_t)w * h);
-    out = demo_wall(w, h);
+    out = back ? *back : demo_wall(w, h);
     for (auto* s : list) {
         s->shown = true, s->alpha = 1;
         s->render(), s->render(); // the second time with everything in its place
