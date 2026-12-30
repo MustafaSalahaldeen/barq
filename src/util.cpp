@@ -130,6 +130,7 @@ void Config::set(const char* k, const wstring& value) {
     dirty = true;
     config_changed(key);
 }
+void Config::keep(const char* k, const wstring& value) { v[k] = value, dirty = true, config_soon(); }
 void Config::set(const char* k, float value) { set(k, fmt(L"%.4g", value)); }
 void Config::setlist(const char* k, const vector<wstring>& items, wchar_t sep) {
     wstring o;

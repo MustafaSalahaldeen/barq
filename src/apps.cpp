@@ -55,6 +55,7 @@ static wstring window_exe(HWND h, wstring& store) { // store: the id of a progra
     }
     return b;
 }
+wstring window_path(HWND h) { wstring s; return h ? window_exe(h, s) : s; }
 static bool wanted(HWND h) {
     if (!IsWindowVisible(h)) return false;
     LONG ex = GetWindowLongW(h, GWL_EXSTYLE);

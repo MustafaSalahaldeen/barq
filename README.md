@@ -1,6 +1,6 @@
 <p align="center"><img src="res/barq.png" width="96" alt=""></p>
 <h1 align="center">Barq · برق</h1>
-<p align="center">A new face for Windows 11: a bar, a dock, an island, panels, desktop cards and a handful of tools.<br>One file of 0.9 MB. No browser inside, no account, no tracking, free.</p>
+<p align="center">A new face for Windows 11: a bar, a dock, an island, panels, desktop cards and a handful of tools.<br>One file of about 1 MB. No browser inside, no account, no tracking, free.</p>
 <p align="center"><a href="../../releases/latest">Download</a> · <a href="#بالعربي">بالعربي</a></p>
 
 ![Desktop](docs/desktop.png)
@@ -11,14 +11,19 @@
 |---|---|
 | **Bar** | Window in front, music, network speed, processor, memory, disk, weather, language, sound, background apps. Three shapes, on every screen or only some. |
 | **Dock** | Your programs with magnification, live previews and unread marks. Each screen shows its own windows. Hides never, always, or only when a window needs the room. |
-| **Island** | The time in a pill that grows for a song, the volume, a timer, the keyboard language. |
+| **Island** | The time in a pill that grows for a song, the volume, a timer, the keyboard language. When several things play, scroll on it to go from one to the next: songs with their buttons, calls and games with their own volume. |
 | **Panels** | Start with search and a calculator, quick settings, a home panel with player, to-dos and calendar, and a clipboard history. |
-| **Desktop** | Cards you drag where you like, blurred glass behind the programs you choose, and a calm screen while you are away. |
+| **Prayer** | The five times on a card, in the bar and in the home panel, worked out on your PC. A reminder before, music pauses when it is time, also shown over games. Hijri date, remembrance and beads, a countdown to Ramadan, both Eids and days of your own. |
+| **Desktop** | Cards you drag where you like, notes you type straight onto the desktop, blurred glass behind the programs you choose, and a calm screen while you are away. |
+| **Quick tools** | Copy text out of anything on the screen, pick a colour, keep the places of your windows on all screens, a volume for each program, batteries of Bluetooth devices. |
+| **By itself** | Light by day and dark by night, glass in the colours of the hour, and a play mode that calms Barq while you are in a game and tells you afterwards how long it was. |
 | **Tools** | Cleaner, 17 switches for a quieter Windows, startup programs, and a monitor on top of games. |
 
 Everything can be added, removed, sorted and changed in the settings, in English and in Arabic. Changes show at once.
 
 ![Panels](docs/panels.png)
+
+![Cards](docs/cards.png)
 
 | Neon | Light |
 |---|---|
@@ -33,7 +38,7 @@ Measured on a Ryzen 5 3600 with three screens, the bar and dock on all of them a
 | Memory (private working set) | 8 to 11 MB, plus 0.1 MB for the guard |
 | Committed memory | about 34 MB |
 | Processor | 0.08 to 0.14 % |
-| Program | 0.9 MB, one file |
+| Program | 1.2 MB, one file |
 
 That was in everyday use, with a game running and browser, chat and file windows open. On an empty desktop it is about 6 MB and 0.03 %. An open panel takes up to about 30 MB, which is given back when it closes, and while you move sliders or run the mouse along the dock it works harder for that moment.
 
@@ -49,8 +54,11 @@ Windows may warn about an unknown publisher, because the program is not signed. 
 |---|---|
 | `Ctrl+Alt+B` | Windows taskbar back, and away again |
 | `Ctrl+Alt+O` | Monitor over games |
+| `Ctrl+Alt+T` | Copy text from the screen |
+| `Ctrl+Alt+C` | Pick a colour |
+| `Ctrl+Alt+W` | Windows back to their saved places |
 | `Barq.exe --try` | Beside the Windows taskbar, hides nothing |
-| `Barq.exe --open start` | Also `quick`, `home`, `clip`, `tray`: for shortcuts of your own |
+| `Barq.exe --open start` | Also `quick`, `home`, `clip`, `tray`, `text`, `color`, `windows`: for shortcuts of your own |
 | `Barq.exe --quit` | Ends it and brings everything back |
 | `Barq.exe --restore` | Brings the taskbar and desktop icons back by hand |
 
@@ -59,8 +67,10 @@ Windows may warn about an unknown publisher, because the program is not signed. 
 You should not have to trust a program that replaces your taskbar. So:
 
 - **The taskbar** is hidden, not removed. What was changed is written to a file first, and a second tiny process waits: should Barq crash, it brings the taskbar back.
-- **The network** is used for the weather only ([open-meteo.com](https://open-meteo.com)). It gets the position of the town you chose, and the name you type when you look for a town. Searching the web opens your own browser.
+- **The network** is used for the weather only ([open-meteo.com](https://open-meteo.com)). It gets the position of the town you chose, and the name you type when you look for a town. Searching the web opens your own browser. Prayer times and text on the screen never leave the PC.
 - **The keyboard**: Barq needs to notice the Windows key, and `Win+V`. It looks at nothing else and keeps nothing. One switch turns it off.
+- **The screen** is looked at only when you open the text or colour tool. Windows reads the text itself, without internet.
+- **Games**: Barq asks Windows which program is in front, and writes the minutes into a file in your settings folder. It never touches the game. One switch turns it off.
 - **The clipboard** stays in memory, and what password managers mark as secret is left out.
 - **The cleaner** empties a fixed list of cache folders, follows no links, shows the sizes first and asks twice.
 - **The Windows switches** remember the value from before and put exactly that back.
@@ -80,6 +90,9 @@ Nothing is downloaded: Barq uses only what comes with Windows. The script also r
 
 - Windows 11, 64 bit.
 - The monitor shows graphics load and temperature for NVIDIA cards only, and appears over games in a borderless window, not in exclusive full screen.
+- Prayer times are calculated and may differ from your mosque by a few minutes. Choose the method and move each time in the settings.
+- Text is read in the languages this Windows has text recognition for (Settings, Time & language, Language).
+- Batteries show up only for devices that tell Windows their charge.
 - Brightness needs a laptop screen or a monitor that allows it over the cable (DDC/CI).
 - Windows of programs that run as administrator can't get glass.
 
@@ -91,11 +104,19 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 
 ## بالعربي
 
-برق بيعطي ويندوز 11 شكل جديد: بار فوق، دوك تحت، جزيرة بالنص، لوحات، كروت على سطح المكتب، وشوية أدوات. ملف واحد حجمه 0.9 ميجا، مجاني، بدون حساب وبدون تتبع.
+برق بيعطي ويندوز 11 شكل جديد: بار فوق، دوك تحت، جزيرة بالنص، لوحات، كروت على سطح المكتب، وشوية أدوات. ملف واحد حجمه حوالي 1 ميجا، مجاني، بدون حساب وبدون تتبع.
 
 ![اللوحات](docs/panels-ar.png)
 
 **كل إشي بتقدر تضيفه وتشيله وترتبه وتعدله** من الإعدادات، والتغيير بيبيّن فوراً.
+
+![الكروت](docs/cards-ar.png)
+
+- **الصلاة:** المواقيت الخمسة على كرت وبالبار وبلوحة البيت، محسوبة على جهازك. تذكير قبل الأذان، وبتوقف الأغاني لما يحين الوقت، والتنبيه بيطلع حتى فوق اللعبة. ومعها التاريخ الهجري، أذكار ومسبحة، وعد تنازلي لرمضان والعيد ولأي مناسبة بتضيفها.
+- **أكثر من صوت شغّال؟** اسكرول على الجزيرة وبتتنقل بينهم: كل أغنية بأزرارها، والمكالمات والألعاب بصوتها وكتمها.
+- **أدوات سريعة:** نسخ نص من أي إشي على الشاشة <code dir="ltr">Ctrl+Alt+T</code>، لاقط ألوان <code dir="ltr">Ctrl+Alt+C</code>، حفظ أماكن النوافذ على كل الشاشات وترجيعها <code dir="ltr">Ctrl+Alt+W</code>، صوت لكل برنامج، وبطارية أجهزة البلوتوث.
+- **لحاله:** فاتح بالنهار وغامق بالليل، ألوان بتتغير مع الوقت، ووضع لعب بيهدّي برق وأنت بتلعب وبيحكيلك بعدها كم لعبت.
+- **ورقة ملاحظات** بتكتب عليها مباشرة على سطح المكتب.
 
 ![الإعدادات](docs/settings-ar.png)
 
@@ -104,6 +125,7 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 - **بدك تجرّب بس؟** شغّل <code dir="ltr">Barq.exe --try</code>، بيشتغل جنب شريط الويندوز وما بخبي إشي.
 - **بدك ترجع لشريط الويندوز؟** <code dir="ltr">Ctrl+Alt+B</code> بأي وقت. ولو البرنامج وقع، في عملية صغيرة بترجّعه لحالها.
 - **النت:** للطقس بس. **الحافظة:** بالذاكرة بس. **الكيبورد:** بيشوف زر الويندوز و <code dir="ltr">Win+V</code>، وما بيحفظ إشي.
+- **المواقيت** محسوبة وممكن تفرق كم دقيقة عن مسجدك، وبتقدر تعدّل كل وقت بالدقيقة من الإعدادات.
 - **التحذير من ناشر غير معروف** طبيعي لأن البرنامج مش موقّع (الشهادة بمصاري). الملف بيبنيه GitHub من نفس الكود اللي قدامك.
 
 </div>

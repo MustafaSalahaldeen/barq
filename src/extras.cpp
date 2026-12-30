@@ -5,22 +5,35 @@
 const vector<Kind> card_kinds = {
     {L"clock", L"Clock", L"الساعة", 0xE823},      {L"date", L"Calendar", L"التقويم", 0xE787},  {L"weather", L"Weather", L"الطقس", 0xE706},
     {L"system", L"This PC", L"حالة الجهاز", 0xE9D9}, {L"todo", L"To do", L"المهام", 0xE73E}, {L"music", L"Music", L"الموسيقى", 0xE8D6},
+    {L"pray", L"Prayer times", L"مواقيت الصلاة", 0xE823}, {L"zikr", L"Remembrance and beads", L"أذكار ومسبحة", 0xE734}, {L"soon", L"Days that are coming", L"مناسبات جاية", 0xE787},
+    {L"note", L"Note", L"ورقة ملاحظات", 0xE70B},
 };
 
 // ================================================================ cards
-// Settings: "kind:x:y:size" for each card, x and y in screen pixels.
+// Settings: "kind:x:y:size" for each card, x and y in screen pixels. A note has its number at the end.
+static std::map<wstring, wstring> notes_new; // not on the disk yet
+void notes_save() {
+    for (auto& [n, t] : notes_new) write_file(data_dir() + L"\\note-" + n + L".txt", utf8(t));
+    notes_new.clear();
+}
 struct Card : Surface {
     wstring kind;
     int index = 0;
     float zoom = 1;
     POINT grab{};
     bool moved = false;
+    wstring number; // of a note
+    Edit note;
     static SIZE base(const wstring& k) {
         if (k == L"clock") return {340, 170};
         if (k == L"date") return {190, 190};
         if (k == L"weather") return {340, 190};
         if (k == L"system") return {340, 170};
         if (k == L"todo") return {300, 236};
+        if (k == L"pray") return {340, 190};
+        if (k == L"zikr") return {340, 200};
+        if (k == L"soon") return {340, 176};
+        if (k == L"note") return {290, 290};
         return {340, 130};
     }
     LRESULT message(UINT m, WPARAM, LPARAM l, bool& done) override {
@@ -29,11 +42,12 @@ struct Card : Surface {
             if (!(p->flags & SWP_NOZORDER)) p->hwndInsertAfter = HWND_BOTTOM;
             done = true;
         }
+        if (m == WM_KILLFOCUS && focus) focus = nullptr, touch();
         return 0;
     }
     void store() {
         auto v = cfg.list("cards", L"", L';');
-        if (index < (int)v.size()) v[index] = fmt(L"%s:%d:%d:%.2f", kind.c_str(), px, py, zoom), cfg.v["cards"] = L"", cfg.setlist("cards", v, L';');
+        if (index < (int)v.size()) v[index] = fmt(L"%s:%d:%d:%.2f", kind.c_str(), px, py, zoom) + (number.empty() ? L"" : L":" + number), cfg.v["cards"] = L"", cfg.setlist("cards", v, L';');
     }
     void paint() override {
         SIZE z = base(kind);
@@ -55,19 +69,25 @@ struct Card : Surface {
                 if (c == 1 || c == 2) zoom = std::clamp(zoom + (c == 1 ? .15f : -.15f), .7f, 2.2f), store();
                 if (c == 3) { auto v = cfg.list("cards", L"", L';'); if (index < (int)v.size()) v.erase(v.begin() + index), cfg.setlist("cards", v, L';'); }
                 if (c == 4) settings_open(L"cards");
-            } else if (e.kind == CLICK && !moved) {
+            } else if (e.kind == WHEEL) { if (kind == L"music") media_step(-e.wheel); }
+            else if (e.kind == CLICK && !moved) {
                 if (kind == L"music") media_cmd(0);
                 else if (kind == L"system") run(L"taskmgr.exe");
+                else if (kind == L"pray" || kind == L"soon") settings_open(L"pray");
+                else if (kind == L"zikr") zikr_next();
+                else if (kind == L"note") focus = &note;
                 else panel_open(L"home", {px, py, px + pw, py + ph}, mon);
             }
-        }, CLICK | RCLICK | DOWN | DRAG | UP);
+        }, CLICK | RCLICK | DOWN | DRAG | UP | WHEEL);
         if (kind == L"clock") {
             text(time_text(), {r.x, r.y + 18, r.w, 92}, 80, th.text, CENTER, 600);
             text(date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM"), {r.x, r.y + 112, r.w, 26}, 16, th.dim, CENTER, 500);
         } else if (kind == L"date") {
             text(date_text(L"MMMM"), {r.x, r.y + 18, r.w, 24}, 16, th.accent, CENTER, 700);
             text(date_text(L"d"), {r.x, r.y + 40, r.w, 88}, 76, th.text, CENTER, 600);
-            text(date_text(L"dddd"), {r.x, r.y + 132, r.w, 24}, 15, th.dim, CENTER, 500);
+            bool hj = hijri_on();
+            text(date_text(L"dddd"), {r.x, r.y + (hj ? 122 : 132), r.w, 24}, 15, th.dim, CENTER, 500);
+            if (hj) text(hijri_text(true), {r.x, r.y + 145, r.w, 22}, 13, th.accent, CENTER, 600);
         } else if (kind == L"weather") {
             if (!weather.ok) { text(T(L"Looking at the sky...", L"بشوف الجو..."), r, 14, th.dim, CENTER); return; }
             emoji(weather_emoji(weather.code, weather.day), {r.x + 18, r.y + 14, 60, 60}, 42);
@@ -110,7 +130,68 @@ struct Card : Surface {
             else fill(a, 18 * th.radius, th.fill2), glyph(0xE8D6, a, 30, th.dim);
             text(media.any ? media.title : T(L"Nothing is playing", L"ما في إشي شغّال"), {a.r() + 16, r.y + 28, r.w - 138, 26}, 16, th.text, LEFT, 650);
             text(media.artist, {a.r() + 16, r.y + 54, r.w - 138, 22}, 13.5f, th.dim);
-            if (media.any) glyph(media.playing ? 0xE769 : 0xE768, {rtl ? r.x : a.r() + 12, r.y + 80, 26, 22}, 14, th.accent);
+            if (media.any) glyph(media.playing ? 0xE769 : 0xE768, {a.r() + 12, r.y + 80, 26, 22}, 14, th.accent);
+            if (tunes.size() > 1) {
+                int at = 0;
+                for (size_t i = 0; i < tunes.size(); ++i) if (tunes[i].key == media.key) at = (int)i;
+                dots(r.r() - 11, r.cy(), (int)tunes.size(), at);
+            }
+        } else if (kind == L"pray") {
+            if (!pray_ready()) { text(T(L"Click to choose your town", L"اكبس لتختار مدينتك"), r, 14, th.dim, CENTER); return; }
+            PrayNow p = pray_now();
+            bool soon = p.left < 900;
+            text(hijri_on() ? hijri_text(true) : T(L"Next prayer", L"الصلاة الجاية"), {r.x + 20, r.y + 13, 170, 20}, 12.5f, th.dim, LEFT, 500);
+            text(pray_name(p.next, p.left < 86400 && p.next), {r.x + 20, r.y + 31, 170, 40}, 29, th.text, LEFT, 650);
+            text(clock_text(p.m[p.next]), {r.r() - 160, r.y + 9, 140, 40}, 29, soon ? th.accent : th.text, RIGHT, 600);
+            text(left_text(p.left), {r.r() - 160, r.y + 48, 140, 20}, 13, th.accent, RIGHT, 600);
+            Rc b{r.x + 20, r.y + 81, r.w - 40, 5};
+            fill(b, 3, th.fill2), fill({b.x, b.y, std::max(5.f, b.w * p.part), b.h}, 3, th.accent);
+            float cw = (r.w - 20) / 6;
+            for (int i = 0; i < 6; ++i) {
+                Rc c{r.x + 10 + i * cw, r.y + 101, cw, 66};
+                bool on = i == p.next;
+                if (on) fill(c.in(2, 0), 13 * th.radius, th.accent);
+                text(pray_name(i), {c.x, c.y + 10, c.w, 20}, 11.5f, on ? th.on_accent : th.dim, CENTER, on ? 650 : 400);
+                text(clock_text(p.m[i]), {c.x, c.y + 32, c.w, 22}, 13.5f, on ? th.on_accent : i == 1 ? th.dim : th.text, CENTER, 650);
+            }
+        } else if (kind == L"zikr") {
+            wstring head_, z = zikr_text(head_);
+            text(head_, {r.x + 20, r.y + 12, r.w - 40, 20}, 12.5f, th.accent, LEFT, 650);
+            text(z, {r.x + 20, r.y + 34, r.w - 40, 86}, z.size() > 60 ? 16.f : 19.f, th.text, CENTER, 600, TF_WRAP);
+            Beads c = beads();
+            Rc q{r.x + 12, r.y + 126, r.w - 24, 54};
+            uint64_t k = id("bead"), kz = id("bead0");
+            fill(q, 17 * th.radius, mix(th.fill, th.fill2, hov(k)));
+            ring(q.x + 29, q.cy(), 17, 4, to(id("bn"), (float)c.n / c.of, 26), th.accent, th.fill2);
+            text(std::to_wstring(c.n), {q.x + 9, q.y, 40, q.h - 1}, 13, th.text, CENTER, 700);
+            text(c.word, {q.x + 60, q.y + 7, 130, 22}, 15, th.text, LEFT, 650);
+            text(fmt(L"اليوم %d", c.today), {q.x + 60, q.y + 28, 130, 18}, 12, th.dim);
+            hit(k, q, [](const Ev&) { beads_count(1); });
+            iconbtn(kz, {q.r() - 44, q.y + 10, 34, 34}, 0xE72C, [] { beads_count(0); }, T(L"Start over", L"من الأول"), 12);
+        } else if (kind == L"soon") {
+            auto v = soon_list();
+            if (v.empty()) { text(T(L"Click to add a day you look forward to", L"اكبس لتضيف مناسبة بتستناها"), r.in(20, 0), 14, th.dim, CENTER, 400, TF_WRAP); return; }
+            auto& a = v[0];
+            emoji(a.emo, {r.x + 18, r.y + 18, 54, 54}, 36);
+            text(a.name, {r.x + 84, r.y + 16, r.w - 190, 28}, 19, th.text, LEFT, 650);
+            wchar_t d[64];
+            GetDateFormatEx(ar ? L"ar-JO" : L"en-GB", 0, &a.day, ar ? L"dddd، d MMMM" : L"ddd, d MMMM", d, 64, nullptr);
+            text(d, {r.x + 84, r.y + 45, r.w - 170, 20}, 12.5f, th.dim);
+            text(a.days > 1 ? std::to_wstring(a.days) : wstring(T(a.days ? L"1" : L"0", a.days ? L"1" : L"0")), {r.r() - 106, r.y + 8, 88, 44}, 34, th.accent, RIGHT, 700);
+            text(a.days == 0 ? T(L"today", L"اليوم") : a.days == 1 ? T(L"day", L"يوم") : ar && a.days > 10 ? L"يوم" : T(L"days", L"أيام"), {r.r() - 106, r.y + 47, 88, 20}, 12.5f, th.dim, RIGHT);
+            for (int i = 1; i < std::min(3, (int)v.size()); ++i) {
+                float y = r.y + 86 + (i - 1) * 38.f;
+                fill({r.x + 12, y, r.w - 24, 34}, 11 * th.radius, th.fill);
+                emoji(v[i].emo, {r.x + 18, y, 34, 34}, 15);
+                text(v[i].name, {r.x + 58, y, r.w - 190, 33}, 13.5f, th.text, LEFT, 500), text(days_text(v[i].days), {r.r() - 136, y, 112, 33}, 12.5f, th.dim, RIGHT);
+            }
+        } else if (kind == L"note") {
+            static const unsigned paper[] = {0, 0xffd95e, 0xff9ec7, 0x8fe0a8, 0x8cc8ff};
+            int n = std::clamp((int)cfg.f("note.paper", 0), 0, 4);
+            if (n) fill(r, 26 * th.radius, rgb(paper[n], .94f));
+            Col c = n ? rgb(0x24211a) : th.text;
+            for (int i = -1; i <= 1; ++i) fill({r.cx() - 2 + i * 9.f, r.y + 12, 4, 4}, 2, fade(c, .35f)); // here it is held
+            area(id("note"), {r.x + 18, r.y + 28, r.w - 36, r.h - 44}, note, T(L"Write here...", L"اكتب هون..."), cfg.f("note.size", 16), c);
         }
     }
     float scale_() { return dpi_of(mon) * zoom; }
@@ -118,6 +199,7 @@ struct Card : Surface {
 static vector<Card*> cards;
 void cards_build() {
     if (demo) return;
+    notes_save();
     for (auto* c : cards) c->hide(), c->dead = true;
     cards.clear();
     if (!cfg.b("cards.on", true)) return;
@@ -127,7 +209,13 @@ void cards_build() {
         int at = n++;
         if (f.size() < 3) continue;
         auto* c = new Card;
-        c->kind = f[0], c->index = at, c->zoom = f.size() > 3 ? (float)_wtof(f[3].c_str()) : 1, c->rtl = ar && f[0] != L"system";
+        c->kind = f[0], c->index = at, c->zoom = f.size() > 3 ? (float)_wtof(f[3].c_str()) : 1, c->rtl = f[0] == L"zikr" || (ar && f[0] != L"system" && f[0] != L"note");
+        if (f[0] == L"note") {
+            c->number = f.size() > 4 ? std::to_wstring(_wtoi(f[4].c_str())) : L"1", c->focusable = c->quiet = true;
+            wstring t = wide(read_file(data_dir() + L"\\note-" + c->number + L".txt"));
+            std::erase(t, L'\r'), c->note.put(t);
+            c->note.changed = [c] { notes_new[c->number] = c->note.t; SetTimer(host, 91, 900, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), notes_save(); }); };
+        }
         POINT p{_wtoi(f[1].c_str()), _wtoi(f[2].c_str())};
         SIZE z = Card::base(f[0]);
         c->mon = MonitorFromPoint({p.x + z.cx / 2, p.y + z.cy / 2}, MONITOR_DEFAULTTONEAREST);
@@ -163,7 +251,7 @@ struct Calm : Surface {
         if (!main) return;
         Col w = rgb(0xffffff, .97f), d = rgb(0xffffff, .72f);
         text(time_text(), {0, H() * .30f, W(), 170}, 150, w, CENTER, 600);
-        text(date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM"), {0, H() * .30f + 168, W(), 40}, 26, d, CENTER, 500);
+        text(date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM") + (hijri_on() ? L"  ·  " + hijri_text(false) : L""), {0, H() * .30f + 168, W(), 40}, 26, d, CENTER, 500);
         float y = H() * .30f + 236;
         if (weather.ok) {
             wstring t = fmt(L"%.0f°  ", weather.t) + weather_text(weather.code) + L" · " + weather.city;
@@ -235,6 +323,32 @@ void calm_tick() {
         if (SUCCEEDED(SHQueryUserNotificationState(&q)) && (q == QUNS_BUSY || q == QUNS_RUNNING_D3D_FULL_SCREEN || q == QUNS_PRESENTATION_MODE)) return;
     }
     calm_begin();
+}
+
+// ================================================================ a word over a game
+struct Banner : Surface {
+    wstring emo, title, sub;
+    void paint() override {
+        Rc r = Rc{0, 0, W(), H()}.in(4);
+        fill(r, r.h / 2 * th.radius, rgb(0x0b0b10, .9f)), stroke(r, r.h / 2 * th.radius, rgb(0xffffff, .12f));
+        emoji(emo.c_str(), {r.x + 14, r.y, 40, r.h}, 24);
+        text(title, {r.x + 62, r.y + 9, r.w - 80, 24}, 16, rgb(0xffffff), LEFT, 650), text(sub, {r.x + 62, r.y + 32, r.w - 80, 20}, 13, rgb(0xffffff, .7f));
+    }
+};
+static Banner* banner = nullptr;
+void banner_show(const wchar_t* emo, const wstring& title, const wstring& sub, int ms, bool always) {
+    if (demo) return;
+    HMONITOR m = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY);
+    if (!always && !calm_on && !full_screen(m)) return; // the island is there and tells it
+    if (!banner) banner = new Banner, banner->through = true, banner->create(true); // clicks go through, the game keeps the keyboard
+    banner->emo = emo, banner->title = title, banner->sub = sub, banner->rtl = ar, banner->mon = m, banner->s = dpi_of(m);
+    MONITORINFO mi{sizeof mi};
+    GetMonitorInfoW(m, &mi);
+    int w = (int)((std::max(banner->tw(title, 16, 650), banner->tw(sub, 13)) + 100) * banner->s), h = (int)(68 * banner->s);
+    banner->place((mi.rcMonitor.left + mi.rcMonitor.right - w) / 2, mi.rcMonitor.top + (int)((always ? 70 : 26) * banner->s), w, h);
+    banner->show(true);
+    SetWindowPos(banner->h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetTimer(host, 92, ms, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i); if (banner) banner->hide(true); });
 }
 
 // ================================================================ glass behind other programs
@@ -394,7 +508,8 @@ void overlay_tick() {
 
 Surface* demo_card(const wchar_t* kind, int x, int y, float zoom) {
     auto* c = new Card;
-    c->kind = kind, c->zoom = zoom, c->s = zoom, c->rtl = ar && wcscmp(kind, L"system");
+    c->kind = kind, c->zoom = zoom, c->s = zoom, c->rtl = !wcscmp(kind, L"zikr") || (ar && wcscmp(kind, L"system") && wcscmp(kind, L"note"));
+    c->note.put(T(L"Call mum on Friday\n\nIdeas for the trip:\n• Petra at sunrise\n• Wadi Rum, two nights", L"أحكي مع إمي يوم الجمعة\n\nأفكار للرحلة:\n• البترا وقت الشروق\n• وادي رم، ليلتين"));
     c->create(false);
     SIZE z = Card::base(kind);
     c->place(x, y, (int)(z.cx * zoom), (int)(z.cy * zoom));

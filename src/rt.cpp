@@ -1,11 +1,17 @@
 // The parts of Windows that are only reachable through WinRT: what is playing, Wi-Fi and
-// Bluetooth switches, and a JSON reader for the weather.
+// Bluetooth switches, reading text from a picture, and a JSON reader for the weather.
 #include "core.h"
 #include <atomic>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Devices.Radios.h>
 #include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Globalization.h>
+#include <winrt/Windows.Graphics.Imaging.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Media.Ocr.h>
 #include <winrt/Windows.Networking.Connectivity.h>
 #include <winrt/Windows.Storage.Streams.h>
 
@@ -19,10 +25,25 @@ Radios radios;
 Weather weather;
 
 // ---------------------------------------------------------------- what is playing
+// Several programs can play at once. Windows keeps a session for each; "tunes" is all of them and "media"
+// is the one that the bar, the island and the panels show: the one the user went to, or else the one Windows
+// thinks is current.
+using Session = mc::GlobalSystemMediaTransportControlsSession;
+using State = mc::GlobalSystemMediaTransportControlsSessionPlaybackStatus;
+struct Src {
+    Session s{nullptr};
+    winrt::event_token a, b, c;
+    std::atomic<bool> fresh{true}; // title and picture are read again only when they changed
+    Media m;
+    ~Src() { try { if (s) s.MediaPropertiesChanged(a), s.PlaybackInfoChanged(b), s.TimelinePropertiesChanged(c); } catch (...) {} }
+};
+vector<Media> tunes;
+Media tune_said;
+static wstring picked; // by hand
 static mc::GlobalSystemMediaTransportControlsSessionManager mgr{nullptr};
-static mc::GlobalSystemMediaTransportControlsSession cur{nullptr};
-static winrt::event_token t1, t2, t3;
-static std::atomic<bool> pending, again;
+static std::mutex src_lock;
+static vector<std::shared_ptr<Src>> srcs;
+static std::atomic<bool> pending, again, others{true};
 
 static void media_read();
 static void media_soon() {
@@ -35,48 +56,92 @@ static void media_soon() {
         pending = false;
     });
 }
+static size_t tune_choose(const vector<Media>& v, wstring& pick, const wstring& started, const wstring& now) {
+    auto find = [&](auto f) { return (size_t)(std::find_if(v.begin(), v.end(), f) - v.begin()); };
+    if (!pick.empty()) {
+        size_t i = find([&](auto& t) { return t.key == pick; });
+        if (i < v.size() && (v[i].playing || started.empty() || started == pick)) return i;
+        pick.clear(); // it is gone, or it stands still and something else has begun
+    }
+    size_t i = find([&](auto& t) { return t.app == now && t.playing; });
+    if (i == v.size()) i = find([&](auto& t) { return t.app == now; });
+    if (i == v.size()) i = find([&](auto& t) { return t.playing; });
+    return i == v.size() ? 0 : i;
+}
+static void media_show() { shell_update(), island_touch(), panels_touch(), cards_tick(false); }
 static void media_read() {
-    auto s = mgr.GetCurrentSession();
-    if (s != cur) {
-        if (cur) try { cur.MediaPropertiesChanged(t1), cur.PlaybackInfoChanged(t2), cur.TimelinePropertiesChanged(t3); } catch (...) {}
-        cur = s;
-        if (s) {
-            t1 = s.MediaPropertiesChanged([](auto&&, auto&&) { media_soon(); });
-            t2 = s.PlaybackInfoChanged([](auto&&, auto&&) { media_soon(); });
-            t3 = s.TimelinePropertiesChanged([](auto&&, auto&&) { media_soon(); });
-        }
+    vector<std::shared_ptr<Src>> v;
+    if (others.exchange(false)) { // a program came or went
+        std::map<wstring, int> same;
+        for (auto&& s : mgr.GetSessions()) try {
+            auto q = std::make_shared<Src>();
+            q->s = s, q->m.app = s.SourceAppUserModelId();
+            int n = same[q->m.app]++;
+            q->m.key = n ? q->m.app + fmt(L"#%d", n) : q->m.app;
+            std::weak_ptr<Src> w = q;
+            q->a = s.MediaPropertiesChanged([w](auto&&, auto&&) { if (auto q = w.lock()) q->fresh = true; media_soon(); });
+            q->b = s.PlaybackInfoChanged([](auto&&, auto&&) { media_soon(); });
+            q->c = s.TimelinePropertiesChanged([](auto&&, auto&&) { media_soon(); });
+            v.push_back(q);
+        } catch (...) {}
+        vector<std::shared_ptr<Src>> old = v;
+        { std::lock_guard l(src_lock); std::swap(srcs, old); }
+    } else {
+        std::lock_guard l(src_lock);
+        v = srcs;
     }
-    Media m;
-    string pic;
-    if (s) {
-        auto p = s.TryGetMediaPropertiesAsync().get();
-        m.title = p.Title(), m.artist = p.Artist(), m.app = s.SourceAppUserModelId();
-        m.any = !m.title.empty();
-        m.playing = s.GetPlaybackInfo().PlaybackStatus() == mc::GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
-        auto t = s.GetTimelineProperties();
-        m.pos = t.Position().count() / 1e7, m.dur = (t.EndTime() - t.StartTime()).count() / 1e7;
-        if (m.playing && m.dur > 0) m.pos += std::clamp((winrt::clock::now() - t.LastUpdatedTime()).count() / 1e7, 0., m.dur);
-        if (auto th_ = p.Thumbnail()) {
-            auto st = th_.OpenReadAsync().get();
-            uint32_t n = (uint32_t)std::min<uint64_t>(st.Size(), 8 << 20);
-            winrt::Windows::Storage::Streams::Buffer b(n);
-            auto got = st.ReadAsync(b, n, winrt::Windows::Storage::Streams::InputStreamOptions::None).get();
-            pic.assign((char*)got.data(), got.Length());
-        }
+    wstring now;
+    try { if (auto c = mgr.GetCurrentSession()) now = c.SourceAppUserModelId(); } catch (...) {}
+    struct Got { Media m; string pic; bool fresh; };
+    vector<Got> got;
+    for (auto& q : v) {
+        Got g;
+        g.fresh = q->fresh.exchange(false);
+        try {
+            if (g.fresh) {
+                auto p = q->s.TryGetMediaPropertiesAsync().get();
+                q->m.title = p.Title(), q->m.artist = p.Artist();
+                if (auto th_ = p.Thumbnail()) {
+                    auto st = th_.OpenReadAsync().get();
+                    uint32_t n = (uint32_t)std::min<uint64_t>(st.Size(), 8 << 20);
+                    winrt::Windows::Storage::Streams::Buffer b(n);
+                    auto in = st.ReadAsync(b, n, winrt::Windows::Storage::Streams::InputStreamOptions::None).get();
+                    g.pic.assign((char*)in.data(), in.Length());
+                }
+            }
+            g.m = q->m;
+            g.m.any = !g.m.title.empty();
+            g.m.playing = q->s.GetPlaybackInfo().PlaybackStatus() == State::Playing;
+            auto t = q->s.GetTimelineProperties();
+            g.m.pos = t.Position().count() / 1e7, g.m.dur = (t.EndTime() - t.StartTime()).count() / 1e7;
+            if (g.m.playing && g.m.dur > 0) g.m.pos += std::clamp((winrt::clock::now() - t.LastUpdatedTime()).count() / 1e7, 0., g.m.dur);
+        } catch (...) { continue; } // it closed in the meantime
+        g.m.at = GetTickCount64();
+        if (g.m.any) got.push_back(std::move(g));
     }
-    m.at = GetTickCount64();
-    ui([m, pic]() mutable {
-        bool other = m.title != media.title || m.artist != media.artist;
-        static size_t had = 0;
-        size_t now = std::hash<string>{}(pic);
-        if (!other && now == had && media.art) m.art = media.art, m.tint = media.tint;
-        else m.art = decode_image(pic, 160, &m.tint);
-        had = now;
-        bool flip = m.playing != media.playing;
+    ui([got, now]() mutable {
+        vector<Media> was = std::move(tunes);
+        wstring started, news;
+        tunes.clear();
+        for (auto& g : got) {
+            auto o = std::find_if(was.begin(), was.end(), [&](auto& t) { return t.key == g.m.key; });
+            bool had = o != was.end();
+            g.m.pic = had && !g.fresh ? o->pic : std::hash<string>{}(g.pic);
+            if (had && o->art && o->pic == g.m.pic) g.m.art = o->art, g.m.tint = o->tint;
+            else if (!g.pic.empty()) g.m.art = decode_image(g.pic, 160, &g.m.tint);
+            if (g.m.playing && !(had && o->playing)) started = g.m.key;
+            g.m.told = had && o->told && o->title == g.m.title && o->artist == g.m.artist; // often the title comes first and the sound later
+            if (g.m.playing && !g.m.told) news = g.m.key, g.m.told = true;
+            tunes.push_back(std::move(g.m));
+        }
+        Media m;
+        if (!tunes.empty()) m = tunes[tune_choose(tunes, picked, started, now)];
+        bool other = m.title != media.title || m.artist != media.artist, flip = m.playing != media.playing || tunes.size() != was.size();
+        if (news.empty() && other && m.playing) news = m.key;
         media = m;
-        if (other && m.any && m.playing) island_say(1);
+        for (auto& t : tunes) if (t.key == news) tune_said = t, island_say(1);
         if (other || flip) shell_update();
-        panels_touch(), cards_tick(false);
+        island_touch(), panels_touch(), cards_tick(false);
     });
 }
 void media_init() {
@@ -84,27 +149,157 @@ void media_init() {
         try {
             mgr = mc::GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
             mgr.CurrentSessionChanged([](auto&&, auto&&) { media_soon(); });
-            mgr.SessionsChanged([](auto&&, auto&&) { media_soon(); });
+            mgr.SessionsChanged([](auto&&, auto&&) { others = true, media_soon(); });
             media_soon();
         } catch (...) {}
     });
 }
+static Session media_session() { // called on a thread: the program behind what is shown
+    std::lock_guard l(src_lock);
+    for (auto& q : srcs) if (q->m.key == media.key) return q->s;
+    return nullptr;
+}
+static void media_keep() { for (auto& t : tunes) if (t.key == media.key) t = media; }
 void media_cmd(int c) {
-    if (c == 0) media.pos = media.now(), media.at = GetTickCount64(), media.playing = !media.playing, touch_all();
-    bg([=] {
+    if (c == 0) media.pos = media.now(), media.at = GetTickCount64(), media.playing = !media.playing, media_keep(), touch_all();
+    auto s = media_session();
+    if (s) bg([=] {
         try {
-            if (!mgr) return;
-            auto s = mgr.GetCurrentSession();
-            if (!s) return;
             if (c < 0) s.TrySkipPreviousAsync().get();
             else if (c > 0) s.TrySkipNextAsync().get();
             else s.TryTogglePlayPauseAsync().get();
         } catch (...) {}
     });
 }
+void media_pause() {
+    if (media.playing) media.pos = media.now(), media.at = GetTickCount64(), media.playing = false, media_keep(), touch_all();
+    bg([] {
+        try {
+            if (!mgr) return;
+            for (auto&& s : mgr.GetSessions())
+                if (s.GetPlaybackInfo().PlaybackStatus() == State::Playing) s.TryPauseAsync().get();
+        } catch (...) {}
+    });
+}
 void media_seek(double sec) {
-    media.pos = sec, media.at = GetTickCount64();
-    bg([=] { try { if (auto s = mgr ? mgr.GetCurrentSession() : nullptr) s.TryChangePlaybackPositionAsync((int64_t)(sec * 1e7)).get(); } catch (...) {} });
+    media.pos = sec, media.at = GetTickCount64(), media_keep();
+    if (auto s = media_session()) bg([=] { try { s.TryChangePlaybackPositionAsync((int64_t)(sec * 1e7)).get(); } catch (...) {} });
+}
+void media_pick(const wstring& key) {
+    for (auto& t : tunes) if (t.key == key) { picked = key, media = Media(t); break; }
+    media_show();
+}
+void media_step(int by) {
+    int n = (int)tunes.size(), at = 0;
+    for (int i = 0; i < n; ++i) if (tunes[i].key == media.key) at = i;
+    if (n > 1) media_pick(wstring(tunes[(at + by + n) % n].key));
+}
+bool selftest_tunes() {
+    auto t = [](const wchar_t* k, bool on) { Media m; m.key = m.app = k, m.playing = on; return m; };
+    vector<Media> v = {t(L"a", true), t(L"b", false), t(L"c", true)};
+    wstring p;
+    bool ok = tune_choose(v, p, L"", L"c") == 2 && tune_choose(v, p, L"", L"") == 0; // what Windows says, or what plays
+    p = L"b", ok &= tune_choose(v, p, L"", L"c") == 1 && p == L"b";     // chosen by hand it stays, even when it stands still
+    ok &= tune_choose(v, p, L"c", L"c") == 2 && p.empty();             // until something else begins
+    p = L"a", ok &= tune_choose(v, p, L"c", L"c") == 0 && p == L"a";    // but one that plays is not pushed away
+    p = L"gone", ok &= tune_choose(v, p, L"", L"c") == 2 && p.empty();
+    return ok;
+}
+
+// ---------------------------------------------------------------- text in a picture, read by Windows itself
+namespace oc = winrt::Windows::Media::Ocr;
+static bool arabic(wchar_t c) { return (c >= 0x600 && c <= 0x6ff) || (c >= 0xfb50 && c <= 0xfefc); }
+static int count_arabic(const wstring& s) { return (int)std::count_if(s.begin(), s.end(), arabic); }
+static int count_latin(const wstring& s) { return (int)std::count_if(s.begin(), s.end(), [](wchar_t c) { return c < 128 && iswalpha(c); }); }
+wstring read_languages() {
+    static wstring o;
+    if (demo) return T(L"English, Arabic", L"العربية، الإنجليزية");
+    if (o.empty()) try {
+        for (auto&& l : oc::OcrEngine::AvailableRecognizerLanguages()) {
+            wchar_t n[80]{};
+            GetLocaleInfoEx(l.LanguageTag().c_str(), LOCALE_SNATIVELANGUAGENAME, n, 80);
+            if (n[0] && o.find(n) == wstring::npos) o += (o.empty() ? L"" : ar ? L"، " : L", ") + wstring(n);
+        }
+    } catch (...) {}
+    return o;
+}
+static wstring read_with(const winrt::Windows::Globalization::Language& l, const winrt::Windows::Graphics::Imaging::SoftwareBitmap& pic) {
+    auto en = oc::OcrEngine::TryCreateFromLanguage(l);
+    if (!en) return {};
+    wstring o;
+    for (auto&& line : en.RecognizeAsync(pic).get().Lines()) {
+        struct W { wstring t; float x; };
+        vector<W> w;
+        wstring all;
+        for (auto&& x : line.Words()) w.push_back({wstring(x.Text()), x.BoundingRect().X}), all += x.Text();
+        if (count_arabic(all) > count_latin(all)) { // from right to left, but English words and numbers inside stay in their order
+            std::stable_sort(w.begin(), w.end(), [](auto& a, auto& b) { return a.x > b.x; });
+            for (size_t a = 0; a < w.size();) {
+                size_t b = a;
+                while (b < w.size() && !count_arabic(w[b].t)) ++b;
+                if (b > a + 1) std::reverse(w.begin() + a, w.begin() + b);
+                a = b + 1;
+            }
+        }
+        wstring t;
+        for (auto& x : w) t += (t.empty() ? L"" : L" ") + x.t;
+        o += (o.empty() ? L"" : L"\r\n") + t;
+    }
+    return o;
+}
+static wstring read_now(const vector<uint32_t>& px, int w, int h) {
+        try {
+            namespace im = winrt::Windows::Graphics::Imaging;
+            winrt::Windows::Storage::Streams::Buffer b((uint32_t)(px.size() * 4));
+            memcpy(b.data(), px.data(), px.size() * 4), b.Length((uint32_t)(px.size() * 4));
+            auto pic = im::SoftwareBitmap::CreateCopyFromBuffer(b, im::BitmapPixelFormat::Bgra8, w, h, im::BitmapAlphaMode::Premultiplied);
+            wstring plain, arab;
+            for (auto&& l : oc::OcrEngine::AvailableRecognizerLanguages()) {
+                bool a = wstring(l.LanguageTag()).rfind(L"ar", 0) == 0;
+                if (!a && !plain.empty()) continue;
+                (a ? arab : plain) = read_with(l, pic);
+            }
+#ifdef BARQ_PROF
+            write_file(data_dir() + L"\\read.txt", utf8(L"arabic reader: " + arab + L"\n\nother reader: " + plain + L"\n"));
+#endif
+            return count_arabic(arab) * 2 > count_latin(arab) || plain.empty() ? arab : plain; // each reader sees its own letters everywhere
+        } catch (...) {}
+        return {};
+}
+void read_text(vector<uint32_t> px, int w, int h, std::function<void(wstring)> done) {
+    bg([=] {
+        wstring t = read_now(px, w, h);
+        ui([=] { done(t); });
+    });
+}
+bool selftest_read() { // draws words and reads them again, in the languages this Windows can read
+    bool ok = true;
+    std::thread([&] {
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        for (int lang = 0; lang < 2; ++lang) {
+            bool can = false;
+            try { for (auto&& l : oc::OcrEngine::AvailableRecognizerLanguages()) can |= wstring(l.LanguageTag()).rfind(lang ? L"ar" : L"en", 0) == 0; } catch (...) {}
+            if (!can) continue;
+            const int w = 900, h = 160;
+            BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}};
+            uint32_t* bits = nullptr;
+            HDC dc = CreateCompatibleDC(nullptr);
+            HBITMAP b = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void**)&bits, nullptr, 0);
+            HGDIOBJ old = SelectObject(dc, b), font = CreateFontW(-44, 0, 0, 0, 400, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Segoe UI"), was = SelectObject(dc, font);
+            RECT r{0, 0, w, h};
+            FillRect(dc, &r, (HBRUSH)GetStockObject(WHITE_BRUSH)), SetBkMode(dc, TRANSPARENT);
+            r = {30, 40, w - 30, h};
+            DrawTextW(dc, lang ? L"السلام عليكم ورحمة الله" : L"Bring the blue book tomorrow", -1, &r, lang ? DT_RTLREADING | DT_RIGHT : DT_LEFT);
+            GdiFlush();
+            vector<uint32_t> px(bits, bits + w * h);
+            for (auto& x : px) x |= 0xff000000;
+            wstring t = read_now(px, w, h);
+            SelectObject(dc, was), SelectObject(dc, old), DeleteObject(font), DeleteObject(b), DeleteDC(dc);
+            size_t a = t.find(lang ? L"السلام" : L"blue"), z = t.find(lang ? L"الله" : L"tomorrow");
+            ok &= a != wstring::npos && z != wstring::npos && a < z; // and the words in the order they are read
+        }
+    }).join();
+    return ok;
 }
 
 // ---------------------------------------------------------------- Wi-Fi and Bluetooth
@@ -140,7 +335,7 @@ void radio_set(bool bluetooth, bool on) {
 // ---------------------------------------------------------------- weather: open-meteo.com, free, no account
 void weather_load() {
     if (demo) return;
-    wstring city = cfg.s("weather.city", L"Amman"), unit = cfg.s("weather.unit", L"c");
+    wstring city = town(), unit = cfg.s("weather.unit", L"c");
     float lat = cfg.f("weather.lat", 31.955f), lon = cfg.f("weather.lon", 35.945f);
     bg([=] {
         Weather w;

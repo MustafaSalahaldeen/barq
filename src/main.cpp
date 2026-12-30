@@ -7,8 +7,11 @@ int startup_main(int folder, int wow, int on, const wstring& name);
 void settings_language();
 void taskbar_again();
 
-enum { T_TICK = 1, T_WINS, T_WALL, T_BUILD, T_SAVE, T_TRIM, T_EXPLORER, T_CARDS, T_GLASS, T_ALL };
+enum { T_TICK = 1, T_WINS, T_WALL, T_BUILD, T_SAVE, T_TRIM, T_EXPLORER, T_CARDS, T_GLASS, T_ALL, T_BATS };
 static UINT shell_msg, taskbar_msg;
+#ifdef BARQ_PROF
+bool test_hold = false;
+#endif
 static bool locked = false, ready = false;
 
 static void language() {
@@ -30,11 +33,24 @@ static void trim() { // what a panel or a page needed goes back to Windows
     SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
 }
 
+void config_soon() { if (ready) SetTimer(host, T_SAVE, 600, nullptr); }
+static void tool_keys() {
+    bool on = cfg.b("keys.tools", true);
+    int n = 3;
+    for (UINT k : {'T', 'C', 'W'}) {
+        UnregisterHotKey(host, n);
+        if (on) RegisterHotKey(host, n, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, k);
+        ++n;
+    }
+}
 void config_changed(const string& k) {
     if (!ready) return;
     auto is = [&](const char* p) { return k.empty() || k.rfind(p, 0) == 0; };
     SetTimer(host, T_SAVE, 600, nullptr);
     if (is("general.lang")) language(), settings_language(), SetTimer(host, T_CARDS, 10, nullptr), weather_load();
+    if (is("pray.") || is("weather.") || is("hijri.")) pray_reset(), shell_update();
+    if (is("look.auto") || is("look.time")) sky_tick(true);
+    if (is("keys.tools")) tool_keys();
     if (is("look.")) {
         if (is("look.blur")) SetTimer(host, T_WALL, 120, nullptr);
         theme_update();
@@ -67,12 +83,15 @@ static void tick() {
     static wstring last;
     ++n;
     PROF("tick");
+    pray_tick();
     if (locked) return; // nobody is looking
-    bool two = n % 2 == 0;
-    if (two && !calm_on) {
-        { PROF("stats"); stats_tick(cfg.b("overlay.on", false) || on_bar(L"gpu")); }
+    bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
+    if (two) play_tick();
+    bool rest = play.on && cfg.b("game.on", true); // the PC belongs to the game: once in ten seconds is enough
+    if (two && !calm_on && (!rest || over || n % 10 == 0)) {
+        { PROF("stats"); stats_tick(over || on_bar(L"gpu")); }
         overlay_tick();
-        windows_changed();
+        if (!rest || n % 10 == 0) windows_changed();
     }
     HWND f = GetForegroundWindow();
     wchar_t loc[LOCALE_NAME_MAX_LENGTH]{};
@@ -87,19 +106,24 @@ static void tick() {
         MessageBeep(MB_ICONASTERISK);
         island_say(2), panels_touch();
     }
+    if (rest && n % 10) return;
+    if (n % 120 == 6 && (cfg.b("bat.on", true) || on_bar(L"bat"))) bats_read();
     wstring now = time_text();
     bool minute = now != last;
     last = now;
     taskbar_keep(), tray_keep();
     calm_tick();
+    if (minute && !play.on) sky_tick(false);
     cards_tick(minute);
     { PROF("shell_tick"); shell_tick(); }
     if (panel_is(L"home")) panels_touch();
+    if (n % 3 == 0 && panel_is(L"quick") && cfg.b("quick.apps", true)) vols_read();
     if (n % 1800 == 0) weather_load();
     if (!weather.ok && n % 60 == 30) weather_load(); // there was no internet yet
 }
 static void quit() {
     ready = false;
+    play_quit(), notes_save();
     if (cfg.dirty) cfg.save();
     glass_end(), keys_stop(), tray_stop();
     for (auto* s : surfaces) if (s->h) unreserve(s->h), ShowWindow(s->h, SW_HIDE);
@@ -138,12 +162,45 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else if (w == T_EXPLORER) taskbar_again();
         else if (w == T_CARDS) cards_build();
         else if (w == T_GLASS) glass_apply();
+        else if (w == T_BATS) bats_read();
         return 0;
     case WM_HOOKKEY: panel_toggle_key(w ? L"clip" : L"start"); return 0;
     case WM_HOTKEY:
         if (w == 1 && !try_mode) cfg.set("bar.replace", !cfg.b("bar.replace", true));
         if (w == 2) cfg.set("overlay.on", !cfg.b("overlay.on", false));
+        if (w == 3 || w == 4) lens_open((int)w - 3);
+        if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
+#ifdef BARQ_PROF
+    case WM_APP + 78: // for tests: says things that otherwise need the right moment
+        if (w == 0) pray_say((int)l & 255, (int)l >> 8, false);
+        if (w == 1) bats = {{L"Headphones", (int)l, 0xE7F6, false}, {L"Mouse", 71, 0xE962, false}}, shell_update();
+        if (w == 2) media_pause();
+        if (w == 3) banner_show(L"!", L"Asr 3:23", L"in 10 min", 4000, true);
+        if (w == 5) {
+            wstring o;
+            for (auto& a : vols) o += a.name + fmt(L" %.2f %d\n", a.vol, a.mute);
+            write_file(data_dir() + L"\\vols.txt", utf8(o));
+        }
+        if (w == 6) for (size_t i = 0; i < vols.size(); ++i) if (lower(vols[i].path).find(L"powershell") != wstring::npos) vol_set(i, l / 100.f), vol_mute(i, l < 50);
+        extern HWND test_front;
+        extern bool test_hold;
+        if (w == 12) test_hold = l != 0;
+        if (w == 13) {
+            string o;
+            for (auto& t : tunes) o += (t.key == media.key ? "* " : "  ") + utf8(t.key + L" | " + t.title) + (t.playing ? " | plays\n" : " | waits\n");
+            write_file(data_dir() + L"\\tunes.txt", o);
+        }
+        extern bool is_game(const wstring&);
+        if (w == 11) test_front = (HWND)l;
+        if (w == 7) layout_keep(L"Test");
+        if (w == 8) layout_apply(0);
+        if (w == 9) play.sec += l;
+        if (w == 10) write_file(data_dir() + L"\\play.txt", utf8(fmt(L"on %d name %s sec %.0f | path of the front %s, small %d, game %d", play.on, play.name.c_str(), play.sec, window_path(test_front).c_str(), IsIconic(test_front), is_game(lower(window_path(test_front))))));
+        if (w == 4) play.force = l != 0;
+        return 0;
+#endif
+    case WM_DEVICECHANGE: if (cfg.b("bat.on", true)) SetTimer(h, T_BATS, 4000, nullptr); break;
     case WM_CLIPBOARDUPDATE: clip_changed(); return 0;
     case WM_SETTINGCHANGE:
         if (w == SPI_SETDESKWALLPAPER || (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet"))) SetTimer(h, T_WALL, 700, nullptr);
@@ -160,7 +217,12 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         auto* c = (COPYDATASTRUCT*)l;
         if (c->dwData != 0xBA59 || c->cbData < 2 || c->cbData > 200) return 0;
         wstring s((PCWSTR)c->lpData, c->cbData / 2);
-        ui([s] { s[0] == L'+' ? panel_toggle_key(s.c_str() + 1) : settings_open(s.c_str()); });
+        ui([s] {
+            if (s == L"+text" || s == L"+color") lens_open(s == L"+color");
+            else if (s == L"+windows") layout_apply(0);
+            else if (s[0] == L'+') panel_toggle_key(s.c_str() + 1);
+            else settings_open(s.c_str());
+        });
         return TRUE;
     }
     case WM_ENDSESSION: if (w) quit(); return 0;
@@ -189,6 +251,8 @@ static void demo_data() {
             px[y * 160 + x] = 0xff000000 | (unsigned)(c.r * 255) << 16 | (unsigned)(c.g * 255) << 8 | (unsigned)(c.b * 255);
         }
     media.art = make_bitmap(px.data(), 160, 160);
+    media.key = media.app = L"music", tunes = {media, media, media}, tunes[1].key = L"video", tunes[2].key = L"radio";
+    vols = {{T(L"Music", L"الموسيقى"), L"c:\\music.exe", .8f, false, true}, {T(L"Voice chat", L"المكالمة"), L"c:\\voice.exe", 1.f, false, true}, {T(L"Game", L"اللعبة"), L"c:\\game.exe", .35f, false, true}};
     sound = {.62f, false, T(L"Speakers", L"السماعات"), L"a", {{L"a", T(L"Speakers", L"السماعات")}, {L"b", T(L"Headphones", L"سماعة الرأس")}}};
     radios = {1, 1, L"Home", false, true};
     lang_now = ar ? L"ar-JO" : L"en-US";
@@ -218,6 +282,9 @@ static int shots(const wstring& dir) {
     auto base = [&](const wchar_t* isl) { return vector<Surface*>{demo_surface(L"bar", 0, 0), demo_surface(isl, 730, 0), demo_surface(L"dock", 860, 0)}; };
     auto open = [&](const wchar_t* w, int x, bool low) { panel_open(w, low ? RECT{x - 10, 1010, x + 10, 1080} : RECT{x - 10, 0, x + 10, 40}, nullptr); for (auto* s : surfaces) if (s->panel) s->panel = false; };
     { auto v = base(L"11"); v.insert(v.begin(), {demo_card(L"clock", 60, 120, 1.25f), demo_card(L"weather", 60, 350, 1.25f), demo_card(L"system", 60, 605, 1.25f), demo_card(L"date", 1640, 120, 1.15f), demo_card(L"todo", 1515, 360, 1.15f)}); done(L"desktop.png", v); }
+    { auto v = base(L"11"); v.insert(v.begin(), {demo_card(L"pray", 80, 130, 1.35f), demo_card(L"zikr", 80, 420, 1.35f), demo_card(L"soon", 730, 130, 1.35f), demo_card(L"note", 760, 420, 1.35f), demo_card(L"date", 1380, 130, 1.35f)}); done(L"cards.png", v); }
+    { auto v = base(L"10"); v.push_back(demo_settings(L"pray", 460, 130)), done(L"pray.png", v); }
+    { auto v = base(L"10"); v.push_back(demo_settings(L"tools", 460, 130)), done(L"tools.png", v); }
     { auto v = base(L"10"); open(L"start", 960, true), open(L"quick", 1760, false), open(L"home", 260, false), done(L"panels.png", v); }
     { auto v = base(L"10"); open(L"clip", 1500, false), v.push_back(demo_settings(L"bar", 460, 130)), done(L"settings.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"look", 460, 130)), done(L"look.png", v); }
@@ -234,6 +301,11 @@ static int shots(const wstring& dir) {
 
 // ---------------------------------------------------------------- checks, also run by GitHub for every change
 bool selftest_panels();
+bool selftest_pray();
+bool selftest_dates();
+bool selftest_handy();
+bool selftest_read();
+bool selftest_tunes();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -243,6 +315,11 @@ static int selftest() {
     wstring d = wstring(t) + L"barq-selftest-" + std::to_wstring(GetCurrentProcessId());
     set_data_dir(d + L"\\data");
     check(selftest_panels(), "sums and search");
+    check(selftest_pray(), "prayer times");
+    check(selftest_dates(), "the Hijri date and dates typed by hand");
+    check(selftest_handy(), "colours, places of windows, games");
+    check(selftest_read(), "text in a picture");
+    check(selftest_tunes(), "which of several songs is shown");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");
@@ -303,7 +380,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         if (has(L"--quit")) { PostMessageW(other, WM_CLOSE, 0, 0); return 0; }
         wstring p = has(L"--settings") ? arg(L"--settings") : L"look";
         if (p.empty()) p = L"look";
-        if (auto o = arg(L"--open"); !o.empty()) p = L"+" + o; // start, quick, home, clip, tray: for shortcuts of your own
+        if (auto o = arg(L"--open"); !o.empty()) p = L"+" + o; // start, quick, home, clip, tray, text, color, windows: for shortcuts of your own
         COPYDATASTRUCT c{0xBA59, (DWORD)p.size() * 2, p.data()};
         DWORD pid;
         GetWindowThreadProcessId(other, &pid), AllowSetForegroundWindow(pid);
@@ -333,9 +410,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         RECT r;
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
         cfg.v["cards"] = fmt(L"clock:%d:%d:1.00;weather:%d:%d:1.00", r.right - 380, r.top + 70, r.right - 380, r.top + 260), cfg.dirty = true;
+        if (pray_home()) cfg.v["cards"] += fmt(L";pray:%d:%d:1.00", r.right - 380, r.top + 470);
         SetTimer(host, T_SAVE, 1000, nullptr);
     }
     if (cfg.b("bar.replace", true)) replace(true);
+    sky_tick(true);
     shell_build();
     cards_build();
     overlay_build();
@@ -344,6 +423,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     WTSRegisterSessionNotification(host, NOTIFY_FOR_THIS_SESSION);
     RegisterHotKey(host, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'B');
     RegisterHotKey(host, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'O');
+    tool_keys();
     if (cfg.b("keys.win", true) && !try_mode) keys_start();
     media_init(), radios_get(), weather_load();
     glass_refresh();

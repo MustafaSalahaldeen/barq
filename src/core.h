@@ -29,7 +29,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-#define BARQ_VERSION L"0.1.1"
+#define BARQ_VERSION L"0.2.0"
 
 // ---------------------------------------------------------------- language
 extern bool ar; // the interface is Arabic
@@ -48,12 +48,14 @@ struct Config {
     void set(const char* k, bool value) { set(k, wstring(value ? L"1" : L"0")); }
     void set(const char* k, float value);
     void setlist(const char* k, const vector<wstring>& items, wchar_t sep = L',');
+    void keep(const char* k, const wstring& value); // only remembered: nothing is painted or built anew
     void erase(const char* prefix);
     void load();
     void save();
 };
 extern Config cfg;
 void config_changed(const string& key); // main.cpp
+void config_soon();                     // saves shortly after
 
 // ---------------------------------------------------------------- helpers
 wstring wide(const string& s);
@@ -137,7 +139,13 @@ struct Edit {
     wstring t;
     size_t c = 0;
     std::function<void()> changed, enter;
-    void put(const wstring& s) { t = s; c = s.size(); }
+    void put(const wstring& s) { t = s; c = a = s.size(); }
+    // only where there are several lines, see Surface::area
+    bool multi = false;
+    size_t a = 0; // where the selection began
+    float size = 14, shift = 0;
+    Rc at;
+    vector<wstring> undo;
 };
 
 struct Spring { float x = 0, v = 0; };
@@ -153,6 +161,7 @@ struct Surface {
     bool dirty = true, moving = false, shown = false, dead = false;
     bool rtl = false, focusable = false, through = false, panel = false;
     bool closing = false;
+    bool quiet = false; // takes the keyboard only when it is clicked
     Spring open;
     float mx = -1e6f, my = -1e6f;
     uint64_t hot = 0, held = 0;
@@ -211,8 +220,12 @@ struct Surface {
     void iconbtn(uint64_t i, Rc r, wchar_t icon, std::function<void()> fn, const wstring& tip = L"", float size = 14);
     void segs(uint64_t i, Rc r, const vector<wstring>& labels, int cur, std::function<void(int)> fn);
     void field(uint64_t i, Rc r, Edit& e, const wstring& hint, wchar_t icon = 0);
+    void dots(float x, float cy, int n, int at); // which one of several, from top to bottom
+    void area(uint64_t i, Rc r, Edit& e, const wstring& hint, float size, Col c); // several lines
 
 private:
+    void area_put(Edit& e, const wstring& s);
+    void area_key(Edit& e, WPARAM w);
     Rc m(Rc r) const { if (rtl) r.x = W() - r.x - r.w; return r; }
     std::unordered_map<uint64_t, Spring> springs;
     HDC mem = nullptr;
@@ -260,7 +273,9 @@ struct Day { wstring name; int code; float hi, lo; };
 struct Weather { bool ok = false, day = true; float t = 0, feels = 0; int code = 0; wstring city; vector<Day> days; };
 struct Media {
     bool any = false, playing = false;
-    wstring title, artist, app;
+    wstring title, artist, app, key; // key: which one of several
+    size_t pic = 0;
+    bool told = false; // the island has said that it plays
     double pos = 0, dur = 0;
     ULONGLONG at = 0;
     ComPtr<ID2D1Bitmap> art;
@@ -306,12 +321,29 @@ void set_dark_mode(bool on);
 void power(int what);                      // 0 lock 1 sleep 2 restart 3 off 4 sign out
 wstring time_text(bool seconds = false);
 wstring date_text(const wchar_t* f);
+wstring clock_text(int minutes);           // after midnight, written like the clock
 wstring mmss(double sec);
 void todos_save();
 void clip_changed();
 void clip_use(const wstring& t, bool paste);
 void timer_start(double sec, bool focus);
 bool full_screen(HMONITOR m);
+extern vector<Media> tunes;                // everything that plays or waits; media is the one shown
+extern Media tune_said;                    // what the island tells about
+void media_pick(const wstring& key);
+void media_step(int by);
+void island_touch();
+struct AppVol { wstring name, path; float vol = 1; bool mute = false, on = false; };
+extern bool vols_wanted;                   // the island is open and wants to know them too
+int vol_of(const wstring& app);            // -1: this program makes no sound
+extern vector<AppVol> vols;                // programs that make a sound, while quick settings are open
+void vols_read();
+void vols_drop();
+void vol_set(size_t i, float v);
+void vol_mute(size_t i, bool m);
+void media_pause();                        // everything that plays
+void read_text(vector<uint32_t> px, int w, int h, std::function<void(wstring)> done);
+wstring read_languages();
 
 // ---------------------------------------------------------------- programs
 struct Win { HWND h; wstring title, key, path; HMONITOR mon; bool min, flash; };
@@ -329,6 +361,7 @@ bool pinned(const wstring& key);
 void pin(const App& a, bool on);
 void launch(const App& a, bool admin = false);
 void activate(HWND h);
+wstring window_path(HWND h);
 ID2D1Bitmap* icon(const wstring& target);  // null until it is there
 void icons_trim();
 wstring app_name(const Win& w);
@@ -350,7 +383,69 @@ void unreserve(HWND h);
 void keys_start();
 void keys_stop();
 
+// ---------------------------------------------------------------- prayer, days, the sky (pray.cpp)
+struct Method { const wchar_t *id, *en, *arb; double fajr, isha; int isha_min, maghrib_min; };
+extern const vector<Method> pray_methods;
+const Method& pray_method();
+void pray_calc(int y, int m, int d, double lat, double lon, double zone, const Method& k, bool hanafi, bool ramadan, int out[6]);
+struct PrayNow { int m[6]; int next, left; float part; }; // Fajr, sunrise, Dhuhr, Asr, Maghrib, Isha; left in seconds
+PrayNow pray_now();
+bool pray_home();
+bool pray_ready();
+void pray_reset();
+void pray_tick();
+void pray_say(int n, int minutes, bool really);
+const wchar_t* pray_name(int n, bool today = true);
+wstring left_text(int sec);
+wstring span_text(int sec);
+wstring town();
+struct Hijri { int y, m, d; };
+Hijri hijri_of(const SYSTEMTIME& t);
+const wchar_t* hijri_month(int m);
+wstring hijri_text(bool year);
+bool hijri_on();
+SYSTEMTIME today();
+SYSTEMTIME day_plus(SYSTEMTIME t, int days);
+struct Soon { wstring name; const wchar_t* emo; SYSTEMTIME day; int days; };
+vector<Soon> soon_list();
+wstring days_text(int n);
+bool date_read(const wstring& s, SYSTEMTIME& o);
+wstring zikr_text(wstring& head);
+void zikr_next();
+struct Beads { const wchar_t* word; int n, of, step, today; };
+Beads beads();
+void beads_count(int by);
+void sun_times(int m[6]);
+bool day_light();
+Col sky_colour();
+void sky_tick(bool now);
+
+// ---------------------------------------------------------------- small helpers (handy.cpp)
+void lens_open(int mode);                  // 0 text, 1 colour
+void lens_soon(int mode);
+struct Place { wstring key, mon, title; int show; RECT r; };
+struct Layout { wstring name; vector<Place> v; };
+extern vector<Layout> layouts;
+void layouts_load();
+void layout_keep(wstring name);
+void layout_apply(size_t i);
+void layout_drop(size_t i);
+void layout_menu(POINT p);
+struct Battery { wstring name; int pct; wchar_t icon; bool plugged; };
+extern vector<Battery> bats;
+void bats_read();
+struct Play { bool on = false, force = false; wstring name, path; HWND h = nullptr; double sec = 0; };
+extern Play play;
+void play_tick();
+void play_quit();
+struct Played { wstring name; int today, week; wstring exe; };
+vector<Played> played_list();
+
 // ---------------------------------------------------------------- the pieces
+struct Note { wstring emo; wchar_t icon = 0; wstring title, sub; Col col{0, 0, 0, 0}; };
+void note_say(const Note& n, int ms, bool all = false); // the island tells it
+void banner_show(const wchar_t* emo, const wstring& title, const wstring& sub, int ms, bool always); // over a game
+void notes_save();
 void shell_build();                        // bars, docks, islands for all screens
 void shell_tick();
 void shell_update(bool layout = false);

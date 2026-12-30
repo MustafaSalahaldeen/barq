@@ -9,16 +9,36 @@ struct Settings : Surface {
     wstring page = L"look";
     float scroll = 0, most = 0, x = 0, w = 0, y = 0;
     int sure = 0; // the page's dangerous button was pressed once
-    Edit city;
+    Edit city, day_name, day_date, own, spot;
+    bool bad_date = false;
     vector<City> cities;
     vector<Startup> starts;
     static constexpr float SW = 224;
 
     Settings() {
         focusable = true, rtl = ar;
+        day_name.enter = day_date.enter = [this] { add_day(); };
+        own.enter = [this] {
+            wstring t = trim(own.t);
+            std::erase(t, L'|');
+            if (t.empty()) return;
+            auto v = cfg.list("zikr.mine", L"", L'|');
+            v.push_back(t), own.put(L""), cfg.setlist("zikr.mine", v, L'|');
+        };
+        spot.enter = [this] { layout_keep(spot.t), spot.put(L""); };
         city.enter = [this] { city_find(trim(city.t), [](vector<City> v) { settings_cities(v); }); };
     }
     void closed() override;
+    void add_day() {
+        SYSTEMTIME d;
+        wstring n = trim(day_name.t);
+        std::erase_if(n, [](wchar_t c) { return c == L'|' || c == L';'; });
+        bad_date = !date_read(day_date.t, d);
+        if (bad_date || n.empty()) return;
+        auto v = cfg.list("soon.list", L"", L';');
+        v.push_back(n + fmt(L"|%d-%d-%d", d.wYear, d.wMonth, d.wDay));
+        day_name.put(L""), day_date.put(L""), cfg.setlist("soon.list", v, L';');
+    }
     LRESULT message(UINT m, WPARAM, LPARAM l, bool&) override {
         if (m == WM_MOVE) {
             px = (short)LOWORD(l), py = (short)HIWORD(l);
@@ -67,6 +87,20 @@ struct Settings : Surface {
         for (size_t i = 0; i < o.size(); ++i) { l.push_back(o[i].second); if (now == o[i].first) cur = (int)i; }
         segs(id(k), {r.r() - sw_ - 12, r.cy() - 18, sw_, 36}, l, cur, [k, o](int i) { cfg.set(k, wstring(o[i].first)); });
     }
+    // One of many: the name between two arrows.
+    void turn(const wchar_t* t, const wchar_t* sub, const char* k, const wstring& now, const vector<std::pair<wstring, wstring>>& o) {
+        Rc r = row(t, sub, 58, 320);
+        int n = (int)o.size(), at = 0;
+        for (int i = 0; i < n; ++i) if (o[i].first == now) at = i;
+        Rc q{r.r() - 312, r.cy() - 18, 300, 36};
+        fill(q, 10 * th.radius, th.fill), text(o[at].second, q.in(40, 0), 12.5f, th.text, CENTER, 600);
+        auto go_ = [k, o, n](int i) { cfg.set(k, o[(i + n) % n].first); };
+        iconbtn(id(k, 1), {q.x + 3, q.y + 3, 30, 30}, rtl ? 0xE76C : 0xE76B, [=] { go_(at - 1); }, L"", 11), iconbtn(id(k, 2), {q.r() - 33, q.y + 3, 30, 30}, rtl ? 0xE76B : 0xE76C, [=] { go_(at + 1); }, L"", 11);
+    }
+    void drop_row(uint64_t k, const wstring& t, const wstring& sub, wchar_t ic, std::function<void()> f) {
+        Rc r = row(t, sub, sub.empty() ? 46.f : 54.f, 60, ic);
+        iconbtn(k, {r.r() - 44, r.cy() - 16, 32, 32}, 0xE711, f, T(L"Remove", L"إزالة"), 11);
+    }
     // A row of a list that can be sorted: up, down, other side, away.
     void entry(uint64_t k, wchar_t ic, ID2D1Bitmap* pic, const wstring& name, float ex, float ew, std::function<void(int)> move, std::function<void()> away, std::function<void()> side) {
         Rc r{ex, y, ew, 42};
@@ -104,8 +138,11 @@ struct Settings : Surface {
         title(T(L"Look", L"المظهر"), T(L"Colours and glass for everything. You see it at once.", L"الألوان والزجاج لكل القطع. التغيير بيبيّن فوراً."));
         pick(T(L"Language", L"اللغة"), L"", "general.lang", L"auto", {{L"auto", T(L"Windows", L"ويندوز")}, {L"ar", L"العربية"}, {L"en", L"English"}});
         pick(T(L"Style", L"الستايل"), L"", "look.style", L"glass", {{L"glass", T(L"Glass", L"زجاج")}, {L"black", T(L"Black", L"أسود")}, {L"light", T(L"Light", L"فاتح")}, {L"neon", T(L"Neon", L"نيون")}});
+        sw(T(L"Light by day, dark by night", L"فاتح بالنهار وغامق بالليل"), T(L"Turns at sunrise and sunset. The style above is the one for the night.", L"بيقلب مع الشروق والمغرب. والستايل اللي فوق هو ستايل الليل."), "look.auto", false);
+        if (cfg.b("look.auto", false)) sw(T(L"Windows as well", L"وويندوز كمان"), T(L"All programs that follow the Windows setting", L"وكل البرامج اللي بتتبع إعداد ويندوز"), "look.autowin", true);
+        sw(T(L"Colours of the hour", L"ألوان حسب الوقت"), T(L"The glass slowly turns from dawn to noon, sunset and night", L"الزجاج بيتغيّر بهدوء من الفجر للظهر للمغرب لليل"), "look.time", false);
         // accent
-        Rc r = row(T(L"Accent", L"لون التمييز"), T(L"The first one follows your wallpaper", L"الأول بيتبع خلفيتك"), 58, 340);
+        Rc r = row(T(L"Accent", L"لون التمييز"), T(L"The first one follows your wallpaper, or the hour", L"الأول بيتبع خلفيتك، أو الوقت"), 58, 340);
         const wchar_t* cs[] = {L"auto", L"7c8cff", L"3ea6ff", L"22c7a9", L"6fd34f", L"ffc53d", L"ff8a3d", L"ff5d6c", L"f26bd0", L"b07cff"};
         wstring now = cfg.s("look.accent", L"auto");
         for (int i = 0; i < 10; ++i) {
@@ -197,8 +234,11 @@ struct Settings : Surface {
         sw(T(L"Show the island", L"إظهار الجزيرة"), L"", "island.on", true);
         pick(T(L"Colour", L"اللون"), L"", "island.look", L"black", {{L"black", T(L"Dark", L"غامق")}, {L"glass", T(L"Glass", L"زجاج")}});
         sw(T(L"Grow when you point at it", L"تكبر لما توقف عليها"), T(L"Player, or date and weather", L"مشغل الموسيقى، أو التاريخ والطقس"), "island.hover", true);
+        sw(T(L"Scroll between sounds", L"سكرول بين الأصوات"), T(L"When several things play. The wheel with Ctrl still changes the volume.", L"لما يكون أكثر من إشي شغّال. ومع Ctrl السكرول بيضل يغيّر الصوت."), "island.scroll", true);
+        if (cfg.b("island.scroll", true)) sw(T(L"Calls and games as well", L"المكالمات والألعاب كمان"), T(L"Programs without a song: name, volume and mute", L"البرامج اللي ما إلها أغنية: الاسم والصوت والكتم"), "island.apps", true);
         sw(T(L"Springy", L"حركة مرنة"), L"", "island.bounce", true);
         sw(T(L"Date beside the clock", L"التاريخ جنب الساعة"), L"", "island.date", true);
+        if (hijri_on()) sw(T(L"Hijri date beside the clock", L"التاريخ الهجري جنب الساعة"), L"", "island.hijri", true);
         head(T(L"What it tells you", L"شو بتخبرك"));
         sw(T(L"Volume", L"مستوى الصوت"), L"", "island.volume", true);
         sw(T(L"New song", L"أغنية جديدة"), L"", "island.track", true);
@@ -209,7 +249,7 @@ struct Settings : Surface {
     void p_panels() {
         title(T(L"Panels and weather", L"اللوحات والطقس"), T(L"Start, clipboard, keys and the town for the weather.", L"قائمة ابدأ، الحافظة، الأزرار، ومدينة الطقس."));
         head(T(L"Weather", L"الطقس"));
-        row(cfg.s("weather.city", L"Amman"), T(L"From open-meteo.com: free, no account. Only the position of the town is sent.", L"من open-meteo.com: مجاني وبدون حساب. بنبعت بس موقع المدينة."), 58, 20, 0xE819);
+        row(town(), T(L"From open-meteo.com: free, no account. Only the position of the town is sent.", L"من open-meteo.com: مجاني وبدون حساب. بنبعت بس موقع المدينة."), 58, 20, 0xE819);
         field(id("city"), {x, y, w - 130, 42}, city, T(L"Another town", L"مدينة ثانية"), 0xE721);
         button(id("cgo"), {x + w - 120, y, 120, 42}, 0, T(L"Find", L"ابحث"), [this] { city.enter(); }, true), y += 50;
         for (size_t i = 0; i < cities.size(); ++i) {
@@ -249,7 +289,7 @@ struct Settings : Surface {
                 float z = f.size() > 3 ? (float)_wtof(f[3].c_str()) : 1;
                 Rc r = row(T(k.en, k.arb), L"", 50, 300, k.icon);
                 text(fmt(L"%.0f%%", z * 100), {r.r() - 290, r.y, 56, r.h}, 13, th.dim, RIGHT, 600);
-                slider(id("cz", i), {r.r() - 222, r.cy() - 3, 150, 6}, (z - .7f) / 1.5f, [v, i, f](float n) mutable { v[i] = f[0] + L":" + f[1] + L":" + f[2] + fmt(L":%.2f", .7f + n * 1.5f), cfg.setlist("cards", v, L';'); });
+                slider(id("cz", i), {r.r() - 222, r.cy() - 3, 150, 6}, (z - .7f) / 1.5f, [v, i, f](float n) mutable { v[i] = f[0] + L":" + f[1] + L":" + f[2] + fmt(L":%.2f", .7f + n * 1.5f) + (f.size() > 4 ? L":" + f[4] : L""), cfg.setlist("cards", v, L';'); });
                 iconbtn(id("cx", i), {r.r() - 46, r.y + 9, 32, 32}, 0xE711, [v, i]() mutable { v.erase(v.begin() + i), cfg.setlist("cards", v, L';'); }, T(L"Remove", L"إزالة"), 11);
             }
         }
@@ -259,9 +299,105 @@ struct Settings : Surface {
             RECT r;
             SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
             int s_ = (int)v.size(); // each new one a little further down
-            v.push_back(n + fmt(L":%d:%d:1", r.right - 380 - (s_ / 4) * 360, r.top + 30 + (s_ % 4) * 200)), cfg.setlist("cards", v, L';');
+            wstring e = n + fmt(L":%d:%d:1", r.right - 380 - (s_ / 4) * 360, r.top + 30 + (s_ % 4) * 200);
+            if (n == L"note") { // the lowest free number: a note that was removed comes back with its text
+                int k = 1;
+                auto taken = [&] { for (auto& q : v) if (auto f = split(q, L':'); f[0] == L"note" && (f.size() > 4 ? _wtoi(f[4].c_str()) : 1) == k) return true; return false; };
+                while (taken()) ++k;
+                e += fmt(L":%d", k);
+            }
+            v.push_back(e), cfg.setlist("cards", v, L';');
         }});
         chips(c, 200);
+        head(T(L"Notes", L"ورق الملاحظات"));
+        pick(T(L"Paper", L"لون الورقة"), T(L"A removed note keeps its text and brings it back", L"الورقة اللي بتشيلها بيضل نصها، وبيرجع معها"), "note.paper", L"0", {{L"0", T(L"Glass", L"زجاج")}, {L"1", T(L"Yellow", L"أصفر")}, {L"2", T(L"Pink", L"زهري")}, {L"3", T(L"Green", L"أخضر")}, {L"4", T(L"Blue", L"أزرق")}}, 340);
+        num(T(L"Letters", L"حجم الخط"), L"", "note.size", 12, 30, 16, L"%.0f", 1);
+    }
+    void p_pray() {
+        title(T(L"Prayer and days", L"الصلاة والمناسبات"), T(L"Worked out on this PC from the place of your town. Nobody is asked online.", L"بتنحسب على جهازك من موقع مدينتك، وبدون نت."));
+        sw(T(L"Prayer times", L"مواقيت الصلاة"), T(L"The island tells you when it is time", L"الجزيرة بتخبرك لما يحين الوقت"), "pray.on", pray_home());
+        Rc r = row(pray_ready() ? town() : wstring(T(L"Which town are you in?", L"بأي مدينة أنت؟")), T(L"The same town as for the weather", L"نفس مدينة الطقس"), 58, 150, 0xE819);
+        button(id("ptown"), {r.r() - 136, r.cy() - 18, 124, 36}, 0, T(L"Change", L"تغيير"), [this] { go(L"panels"); }, !pray_ready());
+        vector<std::pair<wstring, wstring>> ms{{L"auto", wstring(T(L"By my region: ", L"حسب بلدي: ")) + T(pray_method().en, pray_method().arb)}};
+        if (cfg.s("pray.method", L"auto") != L"auto") ms[0].second = T(L"By my region", L"حسب بلدي");
+        for (auto& m : pray_methods) ms.push_back({m.id, T(m.en, m.arb)});
+        turn(T(L"Method", L"طريقة الحساب"), T(L"Differs a few minutes", L"بتفرق كم دقيقة"), "pray.method", cfg.s("pray.method", L"auto"), ms);
+        sw(T(L"Later Asr (Hanafi)", L"العصر على المذهب الحنفي"), L"", "pray.hanafi", false);
+        if (pray_ready()) {
+            head(T(L"Today: move a time by minutes, or silence it", L"اليوم: قدّم أو أخّر بالدقايق، أو طفّي التنبيه"));
+            PrayNow p = pray_now();
+            auto off = cfg.list("pray.not");
+            static const char* fk[] = {"pray.fix0", "pray.fix1", "pray.fix2", "pray.fix3", "pray.fix4", "pray.fix5"};
+            for (int i = 0; i < 6; ++i) {
+                Rc c = row(pray_name(i), L"", 46, 330);
+                int f = (int)cfg.f(fk[i], 0);
+                text(clock_text(p.m[i]), {c.r() - 330, c.y, 90, c.h - 1}, 15, i == p.next ? th.accent : th.text, RIGHT, 650);
+                iconbtn(id("pf-", i), {c.r() - 214, c.y + 8, 30, 30}, 0xE738, [k = fk[i], f] { cfg.set(k, std::to_wstring(std::max(-60, f - 1))); }, L"", 11);
+                text(f ? fmt(L"\u200E%+d", f) : L"0", {c.r() - 184, c.y, 44, c.h - 1}, 13, f ? th.accent : th.dim, CENTER, 600);
+                iconbtn(id("pf+", i), {c.r() - 140, c.y + 8, 30, 30}, 0xE710, [k = fk[i], f] { cfg.set(k, std::to_wstring(std::min(60, f + 1))); }, L"", 11);
+                if (i == 1) continue; // sunrise is only shown
+                wstring me = std::to_wstring(i);
+                bool on = std::find(off.begin(), off.end(), me) == off.end();
+                toggle(id("pn", i), {c.r() - 62, c.cy() - 12, 44, 24}, on, [off, me](bool v) mutable { if (v) std::erase(off, me); else off.push_back(me); cfg.setlist("pray.not", off); });
+            }
+        }
+        head(T(L"Reminder", L"التذكير"));
+        num(T(L"Before the time", L"قبل الأذان"), T(L"Minutes. 0: only when it is time", L"بالدقايق. 0: بس لما يحين الوقت"), "pray.before", 0, 60, 10, L"%.0f", 5);
+        sw(T(L"Pause music and videos", L"وقّف الأغاني والفيديو"), T(L"When it is time for prayer", L"لما يحين وقت الأذان"), "pray.pause", true);
+        sw(T(L"Also over games", L"تنبيه فوق اللعبة"), T(L"For games in a borderless window. The game keeps the keyboard.", L"للألعاب بوضع Borderless. واللعبة ما بتفقد التركيز."), "pray.game", true);
+        sw(T(L"In the home panel", L"بلوحة البيت"), T(L"A row with the five times", L"سطر بالمواقيت الخمسة"), "pray.home", true);
+        button(id("ptry"), {x, y + 4, 190, 38}, 0xE7F4, T(L"See the reminder", L"شوف شكل التنبيه"), [] { pray_say(pray_now().next, 0, false); }, true), y += 54;
+        head(T(L"Hijri date", L"التاريخ الهجري"));
+        sw(T(L"Show it", L"إظهاره"), T(L"In the island, the calendar and on the cards", L"بالجزيرة والتقويم والكروت"), "hijri.on", pray_home());
+        num(hijri_text(true).c_str(), T(L"Move it by days if the moon was seen on another day", L"قدّمه أو أخّره يوم حسب رؤية الهلال"), "hijri.shift", -2, 2, 0, L"\u200E%+.0f", 1);
+        head(T(L"Days that are coming", L"المناسبات الجاية"));
+        sw(T(L"Ramadan and both Eids", L"رمضان والعيدين"), L"", "soon.islam", pray_home());
+        auto v = cfg.list("soon.list", L"", L';');
+        for (size_t i = 0; i < v.size(); ++i) {
+            auto at = v[i].find_last_of(L'|');
+            if (at == wstring::npos) continue;
+            SYSTEMTIME d{};
+            wchar_t b[64]{};
+            if (date_read(v[i].substr(at + 1), d)) GetDateFormatEx(ar ? L"ar-JO" : L"en-GB", 0, &d, L"dddd, d MMMM yyyy", b, 64, nullptr);
+            drop_row(id("sx", i), v[i].substr(0, at), b, 0xE787, [v, i]() mutable { v.erase(v.begin() + i), cfg.setlist("soon.list", v, L';'); });
+        }
+        field(id("dn"), {x, y, w - 300, 42}, day_name, T(L"Exam, trip, birthday", L"امتحان، سفرة، عيد ميلاد"), 0xE710);
+        field(id("dd"), {x + w - 292, y, 166, 42}, day_date, T(L"day/month/year", L"يوم/شهر/سنة"));
+        button(id("da"), {x + w - 118, y, 118, 42}, 0, T(L"Add", L"أضف"), [this] { add_day(); }, true), y += 48;
+        if (bad_date) text(T(L"Write the date like 25/6/2027", L"اكتب التاريخ مثل 25/6/2027"), {x + 4, y, w, 22}, 12.5f, rgb(0xff6b6b)), y += 26;
+        head(T(L"Remembrance and beads", L"الأذكار والمسبحة"));
+        num(T(L"A new one every", L"ذكر جديد كل"), T(L"Minutes", L"دقايق"), "zikr.min", 1, 60, 10, L"%.0f", 1);
+        pick(T(L"Beads", L"المسبحة"), L"", "zikr.mode", L"after", {{L"after", L"33 · 33 · 34"}, {L"free", T(L"Up to 100", L"لحد 100")}}, 240);
+        auto z = cfg.list("zikr.mine", L"", L'|');
+        for (size_t i = 0; i < z.size(); ++i) drop_row(id("zx", i), z[i], L"", 0xE734, [z, i]() mutable { z.erase(z.begin() + i), cfg.setlist("zikr.mine", z, L'|'); });
+        field(id("zo"), {x, y, w - 126, 42}, own, T(L"Words of your own", L"ذكر أو دعاء من عندك"), 0xE710);
+        button(id("za"), {x + w - 118, y, 118, 42}, 0, T(L"Add", L"أضف"), [this] { own.enter(); }, true), y += 50;
+    }
+    void p_tools() {
+        title(T(L"Quick tools", L"الأدوات السريعة"), T(L"All of them are in the quick settings as well.", L"كلها موجودة كمان بالإعدادات السريعة."));
+        auto go_row = [&](const wchar_t* t, const wstring& sub, wchar_t ic, uint64_t k, const wchar_t* b, std::function<void()> f) {
+            Rc r = row(t, sub, 58, 150, ic);
+            button(k, {r.r() - 126, r.cy() - 18, 114, 36}, 0, b, f, true);
+        };
+        go_row(T(L"Copy text from the screen", L"نسخ نص من الشاشة"), fmt(T(L"Pictures and videos too. Read by Windows, without internet: %s", L"حتى من الصور والفيديو. ويندوز بيقرأه بدون نت: %s"), read_languages().c_str()), 0xE8D2, id("t0"), T(L"Open", L"افتح"), [] { lens_open(0); });
+        go_row(T(L"Pick a colour", L"لاقط ألوان"), T(L"Click any point of the screen, the code is copied", L"اكبس على أي نقطة بالشاشة، والكود بينتسخ"), 0xEF3C, id("t1"), T(L"Open", L"افتح"), [] { lens_open(1); });
+        pick(T(L"Colour code", L"كود اللون"), L"", "pick.form", L"hex", {{L"hex", L"\u200E#3FA2C8"}, {L"rgb", L"\u200Ergb()\u200E"}, {L"hsl", L"\u200Ehsl()\u200E"}}, 270);
+        sw(T(L"Volume of each program", L"صوت لكل برنامج"), T(L"In the quick settings", L"بالإعدادات السريعة"), "quick.apps", true);
+        sw(T(L"Keys", L"اختصارات"), T(L"Ctrl+Alt with T: text, C: colour, W: the first layout below", L"Ctrl+Alt مع T: نص، C: لون، W: أول ترتيب تحت"), "keys.tools", true);
+        head(T(L"Places of windows", L"ترتيب النوافذ"));
+        for (size_t i = 0; i < layouts.size(); ++i) {
+            Rc r = row(layouts[i].name, fmt(T(L"%d windows", L"%d نافذة"), (int)layouts[i].v.size()), 54, 200, 0xE7C4);
+            button(id("la", i), {r.r() - 170, r.cy() - 17, 118, 34}, 0, T(L"Bring back", L"رجّعه"), [i] { layout_apply(i); }, true);
+            iconbtn(id("lx", i), {r.r() - 44, r.cy() - 16, 32, 32}, 0xE711, [i] { layout_drop(i); }, T(L"Remove", L"إزالة"), 11);
+        }
+        field(id("ln"), {x, y, w - 176, 42}, spot, T(L"Name: work, games...", L"الاسم: شغل، ألعاب..."), 0xE70F);
+        button(id("ls"), {x + w - 168, y, 168, 42}, 0xE74E, T(L"Save as it is now", L"احفظ الوضع هسا"), [this] { spot.enter(); }, true), y += 50;
+        text(T(L"Put your windows where you like them on all screens, then save.", L"رتّب نوافذك على كل الشاشات زي ما بدك، وبعدها احفظ."), {x + 4, y, w, 22}, 12.5f, th.dim), y += 26;
+        head(T(L"Batteries", L"البطاريات"));
+        sw(T(L"Headphones, mouse, keyboard", L"السماعة والماوس والكيبورد"), T(L"Bluetooth devices that tell Windows their charge", L"أجهزة البلوتوث اللي بتعطي نسبة شحنها لويندوز"), "bat.on", true);
+        num(T(L"Tell me at", L"نبّهني عند"), T(L"0: never", L"0: بدون تنبيه"), "bat.low", 0, 50, 20, L"%.0f%%", 5);
+        for (auto& b : bats) { Rc r = row(b.name, L"", 46, 90, b.icon); text(fmt(L"%d%%", b.pct), {r.r() - 90, r.y, 72, r.h - 1}, 15, th.accent, RIGHT, 700); }
+        if (bats.empty()) text(T(L"No connected device reports its charge right now.", L"ما في جهاز موصول بيعطي نسبة شحنه هسا."), {x + 4, y, w, 24}, 12.5f, th.dim), y += 30;
     }
     void p_glass() {
         title(T(L"Window glass", L"زجاج النوافذ"), T(L"Blurred wallpaper behind the programs you choose.", L"خلفيتك المبلورة ورا البرامج اللي بتختارها."));
@@ -291,8 +427,30 @@ struct Settings : Surface {
         button(id("calmnow"), {x, y + 6, 170, 38}, 0xE7F8, T(L"Try it now", L"جرّبها هسا"), [] { cfg.v["calm.now"] = L"1"; }, true), y += 56;
     }
     void p_over() {
-        title(T(L"Game monitor", L"مراقب الألعاب"), T(L"Load and temperature on top of games. Clicks go through it. Ctrl+Alt+O", L"الاستهلاك والحرارة فوق اللعبة، والكبسات بتمر من خلاله. Ctrl+Alt+O"));
-        sw(T(L"Show it", L"إظهاره"), T(L"For games in a borderless window. It never touches the game.", L"للألعاب بوضع Borderless. ما بيلمس اللعبة أبداً."), "overlay.on", false);
+        title(T(L"Games", L"الألعاب"), T(L"Barq steps back while you play, and can show the load on top.", L"برق بيهدّي حاله وأنت بتلعب، وبيقدر يعرضلك الاستهلاك فوق اللعبة."));
+        sw(T(L"Play mode", L"وضع اللعب"), T(L"While a game is in front, Barq updates only every ten seconds", L"طول ما اللعبة قدامك، برق بيحدّث حاله كل عشر ثواني بس"), "game.on", true);
+        sw(T(L"Write down how long I play", L"سجّل كم بلعب"), T(L"In your settings folder only", L"بمجلد إعداداتك بس"), "game.log", true);
+        if (cfg.b("game.log", true)) sw(T(L"Tell me afterwards", L"احكيلي بعد ما أخلص"), T(L"From five minutes on", L"إذا لعبت أكثر من خمس دقايق"), "game.say", true);
+        auto pl = played_list();
+        if (!pl.empty()) {
+            head(T(L"The last seven days", L"آخر سبع أيام"));
+            for (size_t i = 0; i < std::min<size_t>(6, pl.size()); ++i) {
+                Rc r = row(pl[i].name, pl[i].today ? wstring(T(L"Today ", L"اليوم ")) + span_text(std::max(1, pl[i].today - 59)) : L"", 50, 150, 0xE7FC);
+                text(span_text(std::max(1, pl[i].week - 59)), {r.r() - 150, r.y, 132, r.h - 1}, 15, th.accent, RIGHT, 700);
+            }
+        }
+        auto more = cfg.list("game.apps");
+        head(T(L"Also count these as games", L"اعتبر هاي كمان ألعاب"));
+        for (size_t i = 0; i < more.size(); ++i) drop_row(id("ga", i), more[i], L"", 0xE7FC, [more, i]() mutable { more.erase(more.begin() + i), cfg.setlist("game.apps", more); });
+        vector<std::pair<wstring, std::function<void()>>> gc;
+        for (auto& q : wins) {
+            wstring e = q.key.substr(q.key.find_last_of(L'\\') + 1);
+            if (q.path.size() < 3 || q.path[1] != L':' || std::find(more.begin(), more.end(), e) != more.end() || std::any_of(gc.begin(), gc.end(), [&](auto& c) { return c.first == app_name(q); })) continue;
+            gc.push_back({app_name(q), [more, e]() mutable { more.push_back(e), cfg.setlist("game.apps", more); }});
+        }
+        chips(gc, 400);
+        head(T(L"Monitor", L"المراقب"));
+        sw(T(L"Load on top of games", L"الاستهلاك فوق اللعبة"), T(L"Ctrl+Alt+O. For borderless windows; clicks go through, the game is never touched.", L"Ctrl+Alt+O. لوضع Borderless، والكبسات بتمر من خلاله، وما بيلمس اللعبة."), "overlay.on", false);
         pick(T(L"Corner", L"الزاوية"), L"", "overlay.at", L"1", {{L"0", T(L"Top left", L"فوق يسار")}, {L"1", T(L"Top right", L"فوق يمين")}, {L"2", T(L"Low left", L"تحت يسار")}, {L"3", T(L"Low right", L"تحت يمين")}}, 380);
         num(T(L"Size", L"الحجم"), L"", "overlay.size", .8f, 1.8f, 1, L"%.0f%%", .1f, 100);
         num(T(L"Background", L"الخلفية"), L"", "overlay.back", 0, 1, .6f, L"%.0f%%", .1f, 100);
@@ -392,12 +550,12 @@ struct Settings : Surface {
         text(T(L"Settings", L"الإعدادات"), {r.x + 70, r.y + 43, 130, 18}, 12, th.dim);
         struct P { const wchar_t *k, *n; wchar_t i; };
         const P ps[] = {{L"look", T(L"Look", L"المظهر"), 0xE790}, {L"bar", T(L"Bar", L"البار"), 0xE700}, {L"dock", T(L"Dock", L"الدوك"), 0xE90E}, {L"island", T(L"Island", L"الجزيرة"), 0xE7F4}, {L"panels", T(L"Panels and weather", L"اللوحات والطقس"), 0xE71D},
-            {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"", L"", 0},
-            {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Game monitor", L"مراقب الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
+            {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
+            {L"tools", T(L"Quick tools", L"الأدوات السريعة"), 0xE90F}, {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Games", L"الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
         float sy = r.y + 80;
         for (auto& p : ps) {
             if (!p.i) { line(r.x + 26, sy + 6, r.x + SW - 12, sy + 6, th.line), sy += 13; continue; }
-            Rc c{r.x + 16, sy, SW - 16, 36};
+            Rc c{r.x + 16, sy, SW - 16, 34};
             uint64_t k = idw("page", p.k);
             bool on = page == p.k;
             float o = to(k ^ 9, on ? 1.f : 0.f, 24);
@@ -406,7 +564,7 @@ struct Settings : Surface {
             glyph(p.i, {c.x + 10, c.y, 24, c.h}, 15, mix(th.dim, th.accent, o));
             text(p.n, {c.x + 44, c.y, c.w - 50, c.h - 1}, 13.5f, mix(th.dim, th.text, std::max(o, hov(k))), LEFT, on ? 650 : 500);
             hit(k, c, [this, n = wstring(p.k)](const Ev&) { go(n); });
-            sy += 38;
+            sy += 36;
         }
         // the page
         Rc c{r.x + SW + 32, r.y + 22, r.w - SW - 32 - 30, r.h - 40};
@@ -422,6 +580,8 @@ struct Settings : Surface {
         else if (page == L"cards") p_cards();
         else if (page == L"glass") p_glass();
         else if (page == L"calm") p_calm();
+        else if (page == L"pray") p_pray();
+        else if (page == L"tools") p_tools();
         else if (page == L"over") p_over();
         else if (page == L"clean") p_clean();
         else if (page == L"light") p_light();
@@ -432,13 +592,14 @@ struct Settings : Surface {
         if (scroll > most) scroll = most;
         unclip();
         trim_hits(from, {c.x - 4, r.y + 1, c.w + 12, r.h - 2});
+        if (at > 4) fill({r.r() - 48, r.y + 14, 34, 34}, 17, fade(th.tint, .92f)); // the page moves under it
         iconbtn(id("x"), {r.r() - 48, r.y + 14, 34, 34}, 0xE711, [this] { hide(true); }, L"", 12);
         if (most > 0) { // where we are
             float hh = c.h * c.h / (c.h + most);
             fill({r.r() - 12, c.y + (c.h - hh) * (at / std::max(1.f, most)), 4, hh}, 2, th.fill2);
         }
     }
-    void go(const wstring& p) { page = p, scroll = 0, sure = 0, set_to(id("scroll"), 0), starts.clear(), focus = nullptr, touch(); }
+    void go(const wstring& p) { page = p, scroll = 0, bad_date = false, sure = 0, set_to(id("scroll"), 0), starts.clear(), focus = nullptr, touch(); }
 };
 static Settings* win = nullptr;
 void Settings::closed() { dead = true, win = nullptr, junk.clear(), junk_freed = 0; }

@@ -45,8 +45,11 @@ void gfx_init() {
 static float lum(Col c) { return .2126f * c.r + .7152f * c.g + .0722f * c.b; }
 void theme_update() {
     wstring style = cfg.s("look.style", L"glass"), acc = cfg.s("look.accent", L"auto");
+    bool sky = cfg.b("look.time", false);
+    if (cfg.b("look.auto", false)) style = day_light() ? L"light" : style == L"light" ? L"glass" : style; // the style that was chosen is the one for the night
     th.light = style == L"light", th.neon = style == L"neon", th.blur = style != L"black";
-    th.accent = acc == L"auto" ? wall_accent : rgb(wcstoul(acc.c_str(), nullptr, 16));
+    Col hue = sky ? sky_colour() : rgb(0);
+    th.accent = acc == L"auto" ? sky ? hue : wall_accent : rgb(wcstoul(acc.c_str(), nullptr, 16));
     if (th.light && lum(th.accent) > .45f) th.accent = mix(th.accent, rgb(0), .35f);
     if (!th.light && lum(th.accent) < .22f) th.accent = mix(th.accent, rgb(0xffffff), .3f);
     th.on_accent = lum(th.accent) > .42f ? rgb(0x0c0c12) : rgb(0xffffff);
@@ -55,11 +58,11 @@ void theme_update() {
     if (th.light) {
         th.text = rgb(0x15151c, .95f), th.dim = rgb(0x15151c, .62f), th.line = rgb(0, .10f);
         th.fill = rgb(0, .055f), th.fill2 = rgb(0, .10f);
-        th.tint = mix(rgb(0xffffff), th.accent, .05f), th.tint.a = .92f - .45f * g;
+        th.tint = mix(rgb(0xffffff), sky ? hue : th.accent, sky ? .13f : .05f), th.tint.a = .92f - .45f * g;
     } else {
         th.text = rgb(0xffffff, .96f), th.dim = rgb(0xffffff, .62f), th.line = rgb(0xffffff, .11f);
         th.fill = rgb(0xffffff, .07f), th.fill2 = rgb(0xffffff, .13f);
-        th.tint = mix(rgb(0x0a0a10), th.accent, th.neon ? .10f : .07f), th.tint.a = .92f - .56f * g;
+        th.tint = mix(rgb(0x0a0a10), sky ? hue : th.accent, sky ? .20f : th.neon ? .10f : .07f), th.tint.a = .92f - .56f * g;
         if (!th.blur) th.tint = rgb(0x08080b, .97f);
     }
 }
@@ -231,6 +234,14 @@ void Surface::toggle(uint64_t i, Rc r, bool on, std::function<void(bool)> fn) {
     fill({r.x + 3 + (r.w - r.h) * t, r.y + 3, d, d}, d / 2, mix(th.text, th.on_accent, c));
     hit(i, r.in(-6), [=](const Ev&) { fn(!on); });
 }
+void Surface::dots(float x, float cy, int n, int at) {
+    float y = cy - (n * 9 + 6) / 2.f;
+    for (int i = 0; i < n; ++i) {
+        float o = to(id("dots", i), i == at ? 1.f : 0.f, 24), h_ = 5 + 8 * o;
+        fill({x, y, 5, h_}, 2.5f, mix(fade(th.dim, .7f), th.accent, o));
+        y += h_ + 4;
+    }
+}
 void Surface::slider(uint64_t i, Rc r, float v, std::function<void(float)> fn, wchar_t icon) {
     v = std::clamp(v, 0.f, 1.f);
     float x = held == i ? v : to(i, v, 30), rad = r.h / 2 * std::min(1.f, th.radius);
@@ -297,6 +308,151 @@ void Surface::field(uint64_t i, Rc r, Edit& e, const wstring& hint, wchar_t icon
     hit(i, r, [this, p](const Ev&) { focus = p; p->c = p->t.size(); touch(); });
 }
 
+// ---------------------------------------------------------------- several lines of text
+static bool rtl_text(const wstring& t) { // the first letter decides
+    for (wchar_t c : t) {
+        if ((c >= 0x590 && c <= 0x8ff) || (c >= 0xfb1d && c <= 0xfefc)) return true;
+        if (iswalpha(c)) return false;
+    }
+    return ar;
+}
+static ComPtr<IDWriteTextLayout> layout_of(const Edit& e) {
+    ComPtr<IDWriteTextLayout> l;
+    bool r = rtl_text(e.t);
+    dw->CreateTextLayout(e.t.c_str(), (UINT32)e.t.size(), format(e.size, 400, r ? RIGHT : LEFT, r, TF_WRAP | TF_TOP, 0), std::max(20.f, e.at.w), 1e6f, &l);
+    return l;
+}
+void Surface::area(uint64_t i, Rc r, Edit& e, const wstring& hint, float size, Col c) {
+    e.multi = true, e.size = size, e.at = m(r);
+    e.c = std::min(e.c, e.t.size()), e.a = std::min(e.a, e.t.size());
+    auto l = layout_of(e);
+    if (!l) return;
+    bool on = focus == &e;
+    float x = 0, y = 0;
+    DWRITE_HIT_TEST_METRICS k{};
+    DWRITE_TEXT_METRICS tm{};
+    l->HitTestTextPosition((UINT32)e.c, FALSE, &x, &y, &k), l->GetMetrics(&tm);
+    if (on) e.shift = std::min(y, std::max(e.shift, y + k.height - e.at.h));
+    e.shift = std::clamp(e.shift, 0.f, std::max(0.f, tm.height - e.at.h));
+    clip(r);
+    if (on && e.a != e.c) {
+        UINT32 from = (UINT32)std::min(e.a, e.c), len = (UINT32)std::max(e.a, e.c) - from, n = 0;
+        l->HitTestTextRange(from, len, e.at.x, e.at.y - e.shift, nullptr, 0, &n);
+        vector<DWRITE_HIT_TEST_METRICS> v(n);
+        if (n && SUCCEEDED(l->HitTestTextRange(from, len, e.at.x, e.at.y - e.shift, v.data(), n, &n)))
+            for (auto& q : v) rt->FillRectangle({q.left, q.top, q.left + std::max(4.f, q.width), q.top + q.height}, ink(fade(th.accent, .4f)));
+    }
+    if (e.t.empty()) text(hint, r, size, th.dim, LEFT, 400, TF_WRAP | TF_TOP);
+    else rt->DrawTextLayout({e.at.x, e.at.y - e.shift}, l.Get(), ink(c), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    if (on) {
+        float cx = std::clamp(e.at.x + x, e.at.x + 1, e.at.r() - 1), cy = e.at.y + y - e.shift;
+        rt->DrawLine({cx, cy + 1}, {cx, cy + k.height - 1}, ink(th.accent), 1.6f, round_caps.Get());
+    }
+    unclip();
+    Edit* p = &e;
+    hit(i, r, [this, p](const Ev& ev) {
+        if (ev.kind == WHEEL) { p->shift -= ev.wheel * 44.f; if (focus == p) focus = nullptr; return; }
+        auto l = layout_of(*p);
+        BOOL after, in;
+        DWRITE_HIT_TEST_METRICS k{};
+        focus = p;
+        if (!l || FAILED(l->HitTestPoint(mx - p->at.x, my - p->at.y + p->shift, &after, &in, &k))) return;
+        p->c = std::min(p->t.size(), (size_t)k.textPosition + (after ? k.length : 0));
+        if (ev.kind == DOWN && GetKeyState(VK_SHIFT) >= 0) p->a = p->c;
+    }, DOWN | DRAG | WHEEL);
+}
+static void area_mark(Edit& e) { // for Ctrl+Z
+    if (!e.undo.empty() && e.undo.back() == e.t) return;
+    e.undo.push_back(e.t);
+    if (e.undo.size() > 40) e.undo.erase(e.undo.begin());
+}
+static bool area_cut(Edit& e) {
+    if (e.a == e.c) return false;
+    size_t from = std::min(e.a, e.c), to = std::max(e.a, e.c);
+    area_mark(e), e.t.erase(from, to - from), e.a = e.c = from;
+    return true;
+}
+void Surface::area_put(Edit& e, const wstring& s_) {
+    if (!area_cut(e) && (s_.size() > 1 || s_ == L" " || s_ == L"\n")) area_mark(e);
+    if (e.t.size() + s_.size() > 20000) return;
+    e.c = std::min(e.c, e.t.size());
+    e.t.insert(e.c, s_), e.c += s_.size(), e.a = e.c;
+    if (e.changed) e.changed();
+    touch();
+}
+void Surface::area_key(Edit& e, WPARAM w) {
+    bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0, shift = GetKeyState(VK_SHIFT) < 0, ch = false;
+    size_t &c = e.c, n = e.t.size();
+    c = std::min(c, n), e.a = std::min(e.a, n);
+    auto low = [&](size_t i) { return i < n && e.t[i] >= 0xdc00 && e.t[i] <= 0xdfff; }; // the second half of an emoji
+    auto space = [&](size_t i) { return e.t[i] == L' ' || e.t[i] == L'\n'; };
+    auto back = [&](size_t i, bool word) {
+        if (!i) return i;
+        if (word) { while (i && space(i - 1)) --i; while (i && !space(i - 1)) --i; return i; }
+        return low(i - 1) && i > 1 ? i - 2 : i - 1;
+    };
+    auto fwd = [&](size_t i, bool word) {
+        if (i >= n) return n;
+        if (word) { while (i < n && !space(i)) ++i; while (i < n && space(i)) ++i; return i; }
+        return low(i + 1) ? i + 2 : i + 1;
+    };
+    auto moved = [&] { if (!shift) e.a = c; };
+    if (w == VK_LEFT || w == VK_RIGHT) {
+        bool f = (w == VK_RIGHT) != rtl_text(e.t);
+        if (e.a != c && !shift) c = f ? std::max(e.a, c) : std::min(e.a, c);
+        else c = f ? fwd(c, ctrl) : back(c, ctrl);
+        moved();
+    } else if (w == VK_UP || w == VK_DOWN) {
+        if (auto l = layout_of(e)) {
+            float x, y;
+            BOOL after, in;
+            DWRITE_HIT_TEST_METRICS k{};
+            l->HitTestTextPosition((UINT32)c, FALSE, &x, &y, &k);
+            float to_y = w == VK_UP ? y - k.height / 2 : y + k.height * 1.5f;
+            if (to_y < 0) c = 0;
+            else l->HitTestPoint(x, to_y, &after, &in, &k), c = std::min(n, (size_t)k.textPosition + (after ? k.length : 0));
+            moved();
+        }
+    } else if (w == VK_HOME || w == VK_END) {
+        if (ctrl) c = w == VK_HOME ? 0 : n;
+        else if (auto l = layout_of(e)) {
+            UINT32 lines = 0;
+            l->GetLineMetrics(nullptr, 0, &lines);
+            vector<DWRITE_LINE_METRICS> v(lines);
+            if (lines && SUCCEEDED(l->GetLineMetrics(v.data(), lines, &lines))) {
+                size_t from = 0;
+                for (size_t i = 0; i < v.size(); ++i) {
+                    if (c < from + v[i].length || i + 1 == v.size()) { c = w == VK_HOME ? from : from + v[i].length - (i + 1 == v.size() ? 0 : std::max(1u, v[i].newlineLength)); break; }
+                    from += v[i].length;
+                }
+            }
+        }
+        moved();
+    } else if (w == VK_BACK) {
+        if (area_cut(e)) ch = true;
+        else if (c) { size_t f = back(c, ctrl); if (ctrl) area_mark(e); e.t.erase(f, c - f), c = e.a = f, ch = true; }
+    } else if (w == VK_DELETE) {
+        if (area_cut(e)) ch = true;
+        else if (c < n) { size_t f = fwd(c, ctrl); if (ctrl) area_mark(e); e.t.erase(c, f - c), ch = true; }
+    } else if (w == VK_RETURN) area_put(e, L"\n");
+    else if (w == VK_ESCAPE) focus = nullptr;
+    else if (ctrl && w == 'A') e.a = 0, c = n;
+    else if (ctrl && (w == 'C' || w == 'X') && e.a != c) {
+        wstring o;
+        for (wchar_t x : e.t.substr(std::min(e.a, c), std::max(e.a, c) - std::min(e.a, c))) { if (x == L'\n') o += L'\r'; o += x; }
+        clip_use(o, false);
+        if (w == 'X') ch = area_cut(e);
+    } else if (ctrl && w == 'V' && OpenClipboard(h)) {
+        wstring t;
+        if (HANDLE d = GetClipboardData(CF_UNICODETEXT)) if (auto* p = (const wchar_t*)GlobalLock(d)) t = p, GlobalUnlock(d);
+        CloseClipboard();
+        std::erase_if(t, [](wchar_t x) { return x < 32 && x != L'\n' && x != L'\t'; });
+        if (!t.empty()) area_put(e, t);
+    } else if (ctrl && w == 'Z' && !e.undo.empty()) e.t = e.undo.back(), e.undo.pop_back(), e.a = c = e.t.size(), ch = true;
+    if (ch && e.changed) e.changed();
+    touch();
+}
+
 // ---------------------------------------------------------------- windows
 float Surface::to(uint64_t key, float target, float speed, float damp) {
     static bool motion = true;
@@ -355,7 +511,7 @@ void Surface::show(bool animated) {
         shown = true, dirty = true;
         last = GetTickCount64();
         render();
-        if (h) ShowWindow(h, focusable ? SW_SHOW : SW_SHOWNOACTIVATE);
+        if (h) ShowWindow(h, focusable && !quiet ? SW_SHOW : SW_SHOWNOACTIVATE);
     }
     moving = open.x < 1;
 }
@@ -470,6 +626,21 @@ LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
             if (s->hits[n].r.has(s->mx, s->my)) return &s->hits[n];
         return nullptr;
     };
+#ifdef BARQ_PROF
+    if (msg == WM_APP + 77 && (!s->shown || !s->mem)) return 0;
+    if (msg == WM_APP + 77) { // for tests: the picture of this window as a file
+        BITMAP b{};
+        DIBSECTION d{};
+        GetObjectW(GetCurrentObject(s->mem, OBJ_BITMAP), sizeof d, &d);
+        b = d.dsBm;
+        BITMAPFILEHEADER f{0x4d42, (DWORD)(54 + b.bmWidth * b.bmHeight * 4), 0, 0, 54};
+        BITMAPINFOHEADER i{40, b.bmWidth, d.dsBmih.biHeight, 1, 32};
+        string o((char*)&f, 14);
+        o.append((char*)&i, 40).append((char*)b.bmBits, (size_t)b.bmWidth * b.bmHeight * 4);
+        write_file(data_dir() + fmt(L"\\s%lld.bmp", (long long)h), o);
+        return 1;
+    }
+#endif
     switch (msg) {
     case WM_MOUSEACTIVATE: return s->focusable ? MA_ACTIVATE : MA_NOACTIVATE;
     case WM_MOUSEMOVE: {
@@ -494,6 +665,10 @@ LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         return 0;
     }
     case WM_MOUSELEAVE:
+#ifdef BARQ_PROF
+        extern bool test_hold;
+        if (test_hold) return 0; // for tests: the real mouse is somewhere else
+#endif
         s->tracking = false;
         if (!s->held) s->mx = s->my = -1e6f, s->hot = 0;
         s->left(), s->touch(), tip_hide();
@@ -523,6 +698,7 @@ LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     case WM_MBUTTONUP: at(), s->event(MCLICK); return 0;
     case WM_MOUSEWHEEL: s->event(WHEEL, GET_WHEEL_DELTA_WPARAM(w) > 0 ? 1 : -1); return 0;
     case WM_CHAR:
+        if (Edit* e = s->focus; e && e->multi) { if (w >= 32 && w != 127) s->area_put(*e, wstring(1, (wchar_t)w)); return 0; }
         if (Edit* e = s->focus; e && w >= 32 && w != 127) {
             e->t.insert(std::min(e->c, e->t.size()), 1, (wchar_t)w), e->c++;
             if (e->changed) e->changed();
@@ -535,6 +711,7 @@ LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         bool ctrl = GetKeyState(VK_CONTROL) < 0, ch = false;
         if (w == VK_ESCAPE && s->panel) { s->hide(true); return 0; }
         if (!e) return 0;
+        if (e->multi) { s->area_key(*e, w); return 0; }
         size_t& c = e->c;
         int fwd = s->rtl ? VK_LEFT : VK_RIGHT, back = s->rtl ? VK_RIGHT : VK_LEFT;
         if (w == VK_BACK && c > 0) {

@@ -1,12 +1,27 @@
-## 0.1.1
+## 0.2.0
 
-- The close button of the settings closes them. It was swallowed by the part of the window you drag it by.
-- Maximised windows fill the screen: the bar joins them without a gap, and the dock makes room and comes back when you touch the lower edge. Both can be changed in the settings.
-- The dock takes over everything pinned to the taskbar, in the same order, apps from the Store and web apps included. Discord and similar programs no longer appear twice.
-- Moving a slider in the settings costs far less.
-- After quitting, the guard makes sure the Windows taskbar is really back.
+**Prayer and days**
+- The five prayer times on a desktop card, in the bar and in the home panel, worked out on your PC from your town. The method follows your region and can be changed, and every time can be moved by minutes.
+- A reminder before the time (10 minutes, adjustable). When it is time, music and videos pause and the island tells you. In a game a small strip shows it without taking the keyboard.
+- Hijri date in the island, the calendar and on the cards. A card with remembrance and beads. A countdown to Ramadan, both Eids and days of your own.
 
-زر الإغلاق بالإعدادات صار يسكّر. النوافذ المكبّرة صارت تعبّي الشاشة: البار بيلتحم معها والدوك بيختفي وبيرجع لما تلمس أسفل الشاشة. والدوك صار ياخذ كل البرامج المثبتة على شريطك وبنفس الترتيب.
+**Several sounds at once**
+- Point at the island and scroll: it turns from one song or video to the next, and the buttons act on the one you see. Calls and games are there too, with their own volume and mute. The home panel and the music card can do it as well. `Ctrl` and the wheel still change the volume.
+
+**Tools**
+- Copy text from anything on the screen, Arabic and English (`Ctrl+Alt+T`). Windows reads it, without internet.
+- Pick a colour (`Ctrl+Alt+C`). Save the places of your windows on all screens and bring them back (`Ctrl+Alt+W`).
+- A volume for each program in the quick settings. Batteries of Bluetooth devices in the bar, with a warning when one is low.
+- Notes you type straight onto the desktop.
+
+**By itself**
+- Play mode: while a game is in front Barq updates only every ten seconds, and afterwards it says how long you played.
+- Light by day and dark by night, for Barq and Windows. Glass in the colours of the hour. Both are off until you switch them on.
+
+**Fixed**
+- The settings window used far too much of the processor while it was open.
+
+مواقيت الصلاة على كرت وبالبار وبلوحة البيت، مع تذكير قبل الأذان وتوقيف الأغاني، والتنبيه بيطلع حتى فوق اللعبة. التاريخ الهجري، أذكار ومسبحة، وعد تنازلي لرمضان والعيد ومناسباتك. ولما يكون أكثر من صوت شغّال، اسكرول على الجزيرة وبتتنقل بينهم. نسخ نص من الشاشة، لاقط ألوان، حفظ أماكن النوافذ، صوت لكل برنامج، بطارية أجهزة البلوتوث، وورقة ملاحظات على سطح المكتب. وضع لعب بيهدّي برق وأنت بتلعب، وفاتح وغامق وألوان حسب الوقت.
 
 ## Which file
 

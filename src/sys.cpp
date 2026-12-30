@@ -6,6 +6,7 @@
 #include <netioapi.h>
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
+#include <audiopolicy.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <physicalmonitorenumerationapi.h>
 #include <highlevelmonitorconfigurationapi.h>
@@ -164,6 +165,82 @@ void set_volume(float v) {
 }
 void set_mute(bool m) { if (vol) vol->SetMute(m, nullptr); }
 
+// ---------------------------------------------------------------- the volume of each program
+vector<AppVol> vols;
+bool vols_wanted = false;
+static vector<vector<ComPtr<ISimpleAudioVolume>>> vol_sets; // one program can have several sounds
+void vols_drop() { if (!vols_wanted && !panel_is(L"quick")) vols.clear(), vol_sets.clear(); }
+void vols_read() { // only while quick settings are open
+    if (demo) return;
+    bg([] {
+        vector<AppVol> v;
+        vector<vector<ComPtr<ISimpleAudioVolume>>> of;
+        ComPtr<IMMDeviceEnumerator> en;
+        ComPtr<IMMDeviceCollection> all;
+        UINT n = 0;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en))) && SUCCEEDED(en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &all))) all->GetCount(&n);
+        for (UINT i = 0; i < n; ++i) {
+            ComPtr<IMMDevice> d;
+            ComPtr<IAudioSessionManager2> m;
+            ComPtr<IAudioSessionEnumerator> e;
+            int k = 0;
+            if (FAILED(all->Item(i, &d)) || FAILED(d->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, (void**)m.GetAddressOf())) || FAILED(m->GetSessionEnumerator(&e))) continue;
+            e->GetCount(&k);
+            for (int j = 0; j < k; ++j) {
+                ComPtr<IAudioSessionControl> c;
+                ComPtr<IAudioSessionControl2> c2;
+                ComPtr<ISimpleAudioVolume> s;
+                AudioSessionState st;
+                DWORD pid = 0;
+                if (FAILED(e->GetSession(j, &c)) || FAILED(c.As(&c2)) || FAILED(c.As(&s)) || FAILED(c->GetState(&st)) || st == AudioSessionStateExpired) continue;
+                if (c2->IsSystemSoundsSession() == S_OK || FAILED(c2->GetProcessId(&pid)) || !pid) continue;
+                wchar_t p[MAX_PATH * 2]{};
+                DWORD len = _countof(p);
+                if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) QueryFullProcessImageNameW(h, 0, p, &len), CloseHandle(h);
+                if (!p[0]) continue;
+                auto at = std::find_if(v.begin(), v.end(), [&](auto& x) { return x.path == p; });
+                if (at == v.end()) {
+                    AppVol a;
+                    BOOL q = FALSE;
+                    a.path = p, s->GetMasterVolume(&a.vol), s->GetMute(&q), a.mute = q;
+                    v.push_back(a), of.push_back({}), at = v.end() - 1;
+                }
+                of[at - v.begin()].push_back(s), at->on |= st == AudioSessionStateActive;
+            }
+        }
+        ui([v, of]() mutable {
+            if (!vols_wanted && !panel_is(L"quick")) return;
+            for (auto& a : v) a.name = app_name(Win{nullptr, L"", lower(a.path), a.path});
+            for (size_t i = v.size(); i-- > 0 && v.size() > 6;) if (!v[i].on) v.erase(v.begin() + i), of.erase(of.begin() + i); // the silent ones go first
+            if (v.size() > 6) v.resize(6), of.resize(6);
+            vols = std::move(v), vol_sets = std::move(of), panels_touch(), island_touch();
+        });
+    });
+}
+void vol_set(size_t i, float x) {
+    if (i >= vols.size()) return;
+    vols[i].vol = x;
+    for (auto& s : vol_sets[i]) s->SetMasterVolume(x, nullptr);
+    if (vols[i].mute && x > 0) vol_mute(i, false);
+}
+void vol_mute(size_t i, bool m) {
+    if (i >= vols.size()) return;
+    vols[i].mute = m;
+    for (auto& s : vol_sets[i]) s->SetMute(m, nullptr);
+}
+int vol_of(const wstring& app) { // players sign with an id ("SpotifyAB.SpotifyMusic_...!Spotify", "Chrome"), the sound belongs to a file
+    static std::map<wstring, wstring> names;
+    auto [n, isnew] = names.try_emplace(app);
+    wstring a = lower(app);
+    if (isnew) n->second = lower(app_name(Win{nullptr, L"", a, app}));
+    for (size_t i = 0; i < vols.size(); ++i) {
+        wstring e = lower(vols[i].path);
+        e = e.substr(e.find_last_of(L'\\') + 1), e = e.substr(0, e.find_last_of(L'.'));
+        if ((e.size() > 2 && a.find(e) != wstring::npos) || (!n->second.empty() && lower(vols[i].name) == n->second)) return (int)i;
+    }
+    return -1;
+}
+
 // Windows has no official call to choose the output. This one is what its own settings use.
 struct __declspec(uuid("f8679f50-850a-41cf-9c72-430f290290c8")) IPolicyConfig : IUnknown {
     virtual HRESULT STDMETHODCALLTYPE a() = 0; virtual HRESULT STDMETHODCALLTYPE b() = 0; virtual HRESULT STDMETHODCALLTYPE c() = 0;
@@ -250,15 +327,21 @@ void power(int what) {
 
 // ---------------------------------------------------------------- time
 static const wchar_t* loc() { return ar ? L"ar-JO" : L"en-GB"; }
-wstring time_text(bool sec) {
-    if (demo) return sec ? L"9:41:07" : L"9:41";
+static wstring time_of(const SYSTEMTIME* t, bool sec) {
     wchar_t b[64];
     wstring f = cfg.s("general.clock", L"auto");
     DWORD fl = sec ? 0 : TIME_NOSECONDS;
-    if (f == L"24") GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, nullptr, sec ? L"HH:mm:ss" : L"HH:mm", b, 64);
-    else if (f == L"12") GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, nullptr, sec ? L"h:mm:ss" : L"h:mm", b, 64);
-    else GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, fl | TIME_NOTIMEMARKER, nullptr, nullptr, b, 64);
+    if (f == L"24") GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, t, sec ? L"HH:mm:ss" : L"HH:mm", b, 64);
+    else if (f == L"12") GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, 0, t, sec ? L"h:mm:ss" : L"h:mm", b, 64);
+    else GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, fl | TIME_NOTIMEMARKER, t, nullptr, b, 64);
     return trim(b);
+}
+wstring time_text(bool sec) { return demo ? sec ? L"9:41:07" : L"9:41" : time_of(nullptr, sec); }
+wstring clock_text(int m) {
+    m = (m % 1440 + 1440) % 1440;
+    if (demo) return fmt(L"%d:%02d", m / 60 > 12 ? m / 60 - 12 : m / 60, m % 60);
+    SYSTEMTIME t{2027, 1, 0, 1, (WORD)(m / 60), (WORD)(m % 60)};
+    return time_of(&t, false);
 }
 wstring date_text(const wchar_t* f) {
     wchar_t b[128];
@@ -351,6 +434,6 @@ void sys_init() {
     CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&mm));
     if (mm) mm->RegisterEndpointNotificationCallback(&sound_events);
     sound_open();
-    todos_load();
+    todos_load(), layouts_load();
     stats_tick(false);
 }

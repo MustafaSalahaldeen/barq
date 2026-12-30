@@ -270,9 +270,12 @@ struct Quick : Panel {
     Quick() {
         which = L"quick";
         if (!demo) radios_get();
+        if (cfg.b("quick.apps", true)) vols_read();
         if (!demo) brightness_get([](float v) { bright = v, panels_touch(); });
     }
-    SIZE size() override { return {372, 342 + (LONG)(bright >= 0 ? 50 : 0) + (LONG)(outs ? sound.outs.size() * 36 + 8 : 0)}; }
+    void closed() override { vols_drop(), Panel::closed(); }
+    bool apps() const { return !outs && !vols.empty(); }
+    SIZE size() override { return {372, 416 + (LONG)(bright >= 0 ? 50 : 0) + (LONG)(outs ? sound.outs.size() * 36 + 8 : 0) + (LONG)(apps() ? vols.size() * 34 + 10 : 0)}; }
     void big(uint64_t k, Rc c, wchar_t ic, const wstring& t, const wstring& sub, bool on, Fn fn) {
         float o = hov(k), v = to(k ^ 5, on ? 1.f : 0.f, 24);
         fill(c, 16 * th.radius, mix(th.fill, th.fill2, o));
@@ -316,25 +319,46 @@ struct Quick : Panel {
             }
             y += 8;
         }
+        if (apps()) {
+            for (size_t i = 0; i < vols.size(); ++i) {
+                auto& a = vols[i];
+                Rc c{x, y, w, 32};
+                uint64_t k = idw("va", a.path);
+                fill({c.x + 3, c.y + 2, 28, 28}, 9 * th.radius, fade(th.fill2, hov(k)));
+                if (auto* p = icon(a.path)) img(p, {c.x + 7, c.y + 6, 20, 20}, 0, a.mute ? .35f : 1.f);
+                else glyph(0xE767, {c.x + 7, c.y + 6, 20, 20}, 13, th.dim);
+                if (a.mute) glyph(0xE74F, {c.x + 17, c.y + 15, 14, 14}, 10, th.text);
+                hit(k, {c.x + 3, c.y + 2, 28, 28}, [i](const Ev&) { if (i < vols.size()) vol_mute(i, !vols[i].mute); }, CLICK, a.mute ? T(L"Sound on", L"شغّل الصوت") : T(L"Mute", L"كتم"));
+                text(a.name, {c.x + 40, c.y, 104, c.h - 1}, 12.5f, th.text);
+                slider(k + 1, {c.x + 152, c.cy() - 3, w - 200, 6}, a.mute ? 0 : a.vol, [i](float v) { vol_set(i, v); });
+                text(fmt(L"%.0f", a.mute ? 0.f : a.vol * 100), {c.r() - 40, c.y, 36, c.h - 1}, 12, th.dim, RIGHT, 600);
+                y += 34;
+            }
+            y += 10;
+        }
         if (bright >= 0) {
             slider(id("bri"), {x, y, w, 40}, bright, [](float v) { bright = v, brightness_set(v); }, 0xE706);
             text(fmt(L"%.0f", bright * 100), {x + w - 56, y, 44, 40}, 12.5f, th.dim, RIGHT, 600);
             y += 50;
         }
         y += 2;
-        struct T_ { wchar_t ic; const wchar_t* n; bool on; std::function<void()> f; };
+        struct T_ { wchar_t ic; const wchar_t* n; bool on; std::function<void(const Ev&)> f; };
         T_ t[] = {
-            {0xE708, T(L"Dark mode", L"الوضع الداكن"), dark_mode(), [] { set_dark_mode(!dark_mode()); }},
-            {0xF08C, T(L"Night light", L"إضاءة ليلية"), false, [] { run(L"ms-settings:nightlight"), panels_close(); }},
-            {0xE7C8, T(L"Focus 25", L"تركيز 25"), timer_.on && timer_.focus, [] { timer_.on && timer_.focus ? timer_start(0, false) : timer_start(25 * 60, true); }},
-            {0xE7BA, T(L"Stay awake", L"ما ينام"), awake, [] { awake = !awake; SetThreadExecutionState(ES_CONTINUOUS | (awake ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0)); }},
-            {0xE722, T(L"Screenshot", L"لقطة شاشة"), false, [] { panels_close(), SetTimer(host, 81, 260, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), run(L"ms-screenclip:"); }); }},
-            {0xE7FC, T(L"Game monitor", L"مراقب الألعاب"), cfg.b("overlay.on", false), [] { cfg.set("overlay.on", !cfg.b("overlay.on", false)); }},
-            {0xEC15, T(L"Cast", L"بث الشاشة"), false, [] { panels_close(), send_keys({VK_LWIN, 'K'}); }},
-            {0xE7F8, T(L"Calm now", L"هدوء الآن"), false, [] { panels_close(), cfg.v["calm.now"] = L"1"; }},
+            {0xE708, T(L"Dark mode", L"الوضع الداكن"), dark_mode(), [](const Ev&) { set_dark_mode(!dark_mode()); }},
+            {0xF08C, T(L"Night light", L"إضاءة ليلية"), false, [](const Ev&) { run(L"ms-settings:nightlight"), panels_close(); }},
+            {0xE7C8, T(L"Focus 25", L"تركيز 25"), timer_.on && timer_.focus, [](const Ev&) { timer_.on && timer_.focus ? timer_start(0, false) : timer_start(25 * 60, true); }},
+            {0xE7BA, T(L"Stay awake", L"ما ينام"), awake, [](const Ev&) { awake = !awake; SetThreadExecutionState(ES_CONTINUOUS | (awake ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0)); }},
+            {0xE722, T(L"Screenshot", L"لقطة شاشة"), false, [](const Ev&) { panels_close(), SetTimer(host, 81, 260, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), run(L"ms-screenclip:"); }); }},
+            {0xE7FC, T(L"Game monitor", L"مراقب الألعاب"), cfg.b("overlay.on", false), [](const Ev&) { cfg.set("overlay.on", !cfg.b("overlay.on", false)); }},
+            {0xEC15, T(L"Cast", L"بث الشاشة"), false, [](const Ev&) { panels_close(), send_keys({VK_LWIN, 'K'}); }},
+            {0xE7F8, T(L"Calm now", L"هدوء الآن"), false, [](const Ev&) { panels_close(), cfg.v["calm.now"] = L"1"; }},
+            {0xE8D2, T(L"Copy text", L"نسخ نص"), false, [](const Ev&) { lens_soon(0); }},
+            {0xEF3C, T(L"Pick colour", L"لاقط ألوان"), false, [](const Ev&) { lens_soon(1); }},
+            {0xE7C4, T(L"Windows", L"النوافذ"), false, [](const Ev& e) { layout_menu(e.screen); }},
+            {0xE945, T(L"Play mode", L"وضع اللعب"), play.on || play.force, [](const Ev&) { play.force = !play.force, play.on = play.force; }},
         };
         float tw_ = (w - 24) / 4;
-        for (int i = 0; i < 8; ++i) {
+        for (int i = 0; i < 12; ++i) {
             Rc c{x + (i % 4) * (tw_ + 8), y + (i / 4) * 74.f, tw_, 66};
             uint64_t k = id("tile", i);
             float v = to(k ^ 5, t[i].on ? 1.f : 0.f, 24);
@@ -342,9 +366,9 @@ struct Quick : Panel {
             Col q = mix(th.text, th.on_accent, v);
             glyph(t[i].ic, {c.x, c.y + 8, c.w, 26}, 17, q);
             text(t[i].n, {c.x + 2, c.y + 39, c.w - 4, 18}, 11, q, CENTER);
-            hit(k, c, [f = t[i].f](const Ev&) { f(); });
+            hit(k, c, t[i].f);
         }
-        y += 152;
+        y += 226;
         footer_power(x + w + 2, y);
         iconbtn(id("set"), {x - 2, y, 34, 34}, 0xE713, [] { settings_open(), panels_close(); }, T(L"Barq settings", L"إعدادات برق"), 15);
         iconbtn(id("wset"), {x + 34, y, 34, 34}, 0xE770, [] { run(L"ms-settings:"), panels_close(); }, T(L"Windows settings", L"إعدادات ويندوز"), 15);
@@ -364,7 +388,8 @@ struct Home : Panel {
         };
     }
     int rows() const { return std::min(5, (int)todos.size()); }
-    SIZE size() override { return {420, 92 + (media.any ? 122 : 0) + 64 + 92 + rows() * 34 + 268}; }
+    bool prayer() const { return cfg.b("pray.home", true) && cfg.b("pray.on", pray_home()) && pray_ready(); }
+    SIZE size() override { return {420, 92 + (prayer() ? 74 : 0) + (media.any ? 122 : 0) + 64 + 92 + rows() * 34 + 268}; }
     void paint() override {
         grow();
         Rc r = Rc{0, 0, W(), H()}.in(SH);
@@ -372,7 +397,7 @@ struct Home : Panel {
         float x = r.x + 18, w = r.w - 36, y = r.y + 16;
         SYSTEMTIME st;
         GetLocalTime(&st);
-        if (demo) st = {2027, 1, 4, 14, 9, 41};
+        if (demo) st = today();
         text(st.wHour < 5 ? T(L"Good night", L"تصبح على خير") : st.wHour < 12 ? T(L"Good morning", L"صباح الخير") : T(L"Good evening", L"مساء الخير"), {x, y, 220, 30}, 21, th.text, LEFT, 650);
         text(date_text(ar ? L"dddd، d MMMM yyyy" : L"dddd, d MMMM yyyy"), {x, y + 30, 240, 20}, 13, th.dim);
         text(time_text(), {x + w - 160, y - 2, 160, 40}, 32, th.text, RIGHT, 650);
@@ -381,6 +406,23 @@ struct Home : Panel {
             text(t, {x + w - 160, y + 34, 160, 20}, 12.5f, th.dim, RIGHT);
         }
         y += 68;
+        if (prayer()) {
+            PrayNow p = pray_now();
+            Rc c{x, y, w, 62};
+            uint64_t k = id("pray");
+            fill(c, 16 * th.radius, mix(th.fill, th.fill2, hov(k) * .5f));
+            hit(k, c, [](const Ev&) { settings_open(L"pray"), panels_close(); }, CLICK, wstring(pray_name(p.next, p.next != 0)) + L" " + left_text(p.left));
+            float cw_ = (w - 12) / 5;
+            int at = 0;
+            for (int n : {0, 2, 3, 4, 5}) {
+                Rc q{x + 6 + at++ * cw_, y + 6, cw_, 50};
+                bool on = n == p.next;
+                if (on) fill(q.in(2, 0), 12 * th.radius, th.accent);
+                text(pray_name(n), {q.x, q.y + 6, q.w, 18}, 12, on ? th.on_accent : th.dim, CENTER, on ? 650 : 400);
+                text(clock_text(p.m[n]), {q.x, q.y + 24, q.w, 20}, 14, on ? th.on_accent : th.text, CENTER, 650);
+            }
+            y += 74;
+        }
         if (media.any) {
             Rc c{x, y, w, 110};
             fill(c, 18 * th.radius, mix(th.fill, fade(media.tint, .28f), .6f));
@@ -393,6 +435,13 @@ struct Home : Panel {
             float f = media.dur > 0 ? (float)(media.now() / media.dur) : 0;
             Rc b{tx, c.y + 58, tw_, 5};
             fill(b, 3, th.fill2), fill({b.x, b.y, std::max(5.f, b.w * f), b.h}, 3, th.accent);
+            if (tunes.size() > 1) {
+                int at = 0;
+                for (size_t i = 0; i < tunes.size(); ++i) if (tunes[i].key == media.key) at = (int)i;
+                hit(id("tunes"), c, [](const Ev& e) { media_step(-e.wheel); }, WHEEL);
+                dots(c.r() - 9, c.cy(), (int)tunes.size(), at);
+                hit(id("tunes1"), {c.r() - 13, c.y, 13, c.h}, [](const Ev&) { media_step(1); }, CLICK, T(L"Scroll to the next sound", L"اسكرول للصوت اللي بعده"));
+            }
             hit(id("seek"), b.in(0, -6), [](const Ev& e) { if (media.dur > 0) media_seek(e.fx * media.dur); });
             text(mmss(media.now()), {tx, c.y + 72, 50, 26}, 11.5f, th.dim), text(mmss(media.dur), {c.r() - 64, c.y + 72, 50, 26}, 11.5f, th.dim, RIGHT);
             const wchar_t ic[] = {0xE892, (wchar_t)(media.playing ? 0xE769 : 0xE768), 0xE893};
@@ -456,6 +505,14 @@ struct Home : Panel {
         wchar_t b[64];
         GetDateFormatEx(ar ? L"ar-JO" : L"en-GB", 0, &m, L"MMMM yyyy", b, 64, nullptr);
         text(b, {x + 2, y, 200, 26}, 14, th.text, LEFT, 650);
+        if (hijri_on()) { // a month of the one calendar lies in two of the other
+            SYSTEMTIME e = day_plus(m, 27);
+            Hijri p = hijri_of(m), q = hijri_of(e);
+            wstring t = hijri_month(p.m);
+            if (q.m != p.m) t += wstring(L" / ") + hijri_month(q.m);
+            float bw_ = tw(b, 14, 650);
+            text(t + fmt(L" %d", q.y), {x + 14 + bw_, y + 1, w - 90 - bw_, 26}, 12, th.dim);
+        }
         iconbtn(id("mn"), {x + w - 30, y, 28, 26}, rtl ? 0xE76B : 0xE76C, [this] { ++month; }, L"", 11);
         iconbtn(id("mp"), {x + w - 60, y, 28, 26}, rtl ? 0xE76C : 0xE76B, [this] { --month; }, L"", 11);
         y += 32;
