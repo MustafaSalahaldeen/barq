@@ -287,7 +287,7 @@ void apps_scan() {
         ui([v] {
             busy = false;
             if (v.empty() || std::equal(v.begin(), v.end(), all_apps.begin(), all_apps.end(), [](auto& a, auto& b) { return a.name == b.name && a.target == b.target; })) return;
-            all_apps = v, ++apps_gen, panels_touch();
+            all_apps = v, ++apps_gen, panels_touch(), arrange_front();
         });
     });
 }

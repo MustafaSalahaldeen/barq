@@ -110,6 +110,7 @@ struct Page { const wchar_t *uri, *en, *arb; };
 static const Page pages[] = {
     {L"barq:tasks", L"Task Manager", L"مدير المهام"}, {L"barq:usage", L"Screen time", L"وقت الشاشة"}, {L"barq:mic", L"Mute the microphone", L"كتم المايك"}, {L"barq:back", L"Back from the mode", L"ارجع من الوضع"},
     {L"barq:reminders", L"Reminders", L"التذكيرات"}, {L"barq:adhkar", L"Adhkar", L"أذكار الصباح والمساء"},
+    {L"barq:arrange", L"Arrange bar, dock and cards by dragging", L"تعديل البار والدوك والكروت بالسحب"},
     {L"barq:draw", L"Draw on the screen", L"الرسم على الشاشة"}, {L"barq:gif", L"Record a GIF of the screen", L"تسجيل GIF من الشاشة"},
     {L"barq:pictures", L"Smaller pictures, JPG and PNG", L"تصغير الصور وتحويلها"}, {L"barq:rename", L"Rename many files", L"تغيير أسماء ملفات كثيرة"}, {L"barq:tidy", L"Tidy Downloads", L"ترتيب التنزيلات"},
     {L"barq:disk", L"What takes up the disk", L"شو ماخذ مساحة القرص"}, {L"barq:health", L"Disk health", L"صحة الأقراص"},

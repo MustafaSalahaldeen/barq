@@ -42,47 +42,52 @@ struct Card : Surface {
     LRESULT message(UINT m, WPARAM, LPARAM l, bool& done) override {
         if (m == WM_WINDOWPOSCHANGING) { // cards stay under every window
             auto* p = (WINDOWPOS*)l;
-            if (!(p->flags & SWP_NOZORDER)) p->hwndInsertAfter = HWND_BOTTOM;
+            if (!(p->flags & SWP_NOZORDER)) p->hwndInsertAfter = arranging && arrange_tab == 2 ? HWND_TOPMOST : HWND_BOTTOM;
             done = true;
         }
         if (m == WM_KILLFOCUS && focus) focus = nullptr, touch();
         return 0;
     }
     void store() {
+        if (arranging) arrange_step();
         auto v = cfg.list("cards", L"", L';');
         if (index < (int)v.size()) v[index] = fmt(L"%s:%d:%d:%.2f", kind.c_str(), px, py, zoom) + (number.empty() ? L"" : L":" + number), cfg.v["cards"] = L"", cfg.setlist("cards", v, L';');
+    }
+    void lean(int& x, int& y); // towards the edges of the other cards
+    void mouse(const Ev& e) {
+        if (e.kind == DOWN) { grab = mouse_of(*this), grab.x -= px, grab.y -= py, moved = false; }
+        else if (e.kind == DRAG) {
+            POINT p = mouse_of(*this);
+            int nx = p.x - grab.x, ny = p.y - grab.y;
+            if (!moved && std::abs(nx - px) + std::abs(ny - py) < 6) return;
+            moved = true, mon = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
+            nx = nx / 10 * 10, ny = ny / 10 * 10; // a grid of ten pixels
+                if (arranging) lean(nx, ny);
+                place(nx, ny, pw, ph);
+        } else if (e.kind == UP) { if (moved) store(); }
+        else if (e.kind == RCLICK) {
+            int c = popup(host, e.screen, {{1, T(L"Larger", L"أكبر")}, {2, T(L"Smaller", L"أصغر")}, {0, L""}, {3, T(L"Remove this card", L"إزالة الكرت")}, {5, T(L"Arrange by dragging", L"تعديل بالسحب")}, {4, T(L"Card settings", L"إعدادات الكروت")}});
+            if (c == 1 || c == 2) zoom = std::clamp(zoom + (c == 1 ? .15f : -.15f), .7f, 2.2f), store();
+            if (c == 3) { auto v = cfg.list("cards", L"", L';'); if (index < (int)v.size()) v.erase(v.begin() + index), cfg.setlist("cards", v, L';'); }
+            if (c == 4) settings_open(L"cards");
+            if (c == 5) arrange_open(2);
+        } else if (e.kind == WHEEL) { if (kind == L"music") media_step(-e.wheel); }
+        else if (e.kind == CLICK && !moved) {
+            if (kind == L"music") media_cmd(0);
+            else if (kind == L"system") tasks_open();
+            else if (kind == L"pray" || kind == L"soon") settings_open(L"pray");
+            else if (kind == L"zikr") zikr_next();
+            else if (kind == L"note" || kind == L"todo") focus = &note;
+            else if (daily_click(kind) || photo_click(kind)) {}
+            else panel_open(L"home", {px, py, px + pw, py + ph}, mon);
+        }
     }
     void paint() override {
         SIZE z = base(kind);
         Rc r{4, 4, (float)z.cx - 8, (float)z.cy - 8};
         float alpha_ = cfg.f("cards.glass", 1);
         if (alpha_ > .05f) glass(r, 26 * th.radius);
-        hit(id("card"), {0, 0, W(), H()}, [this](const Ev& e) {
-            if (e.kind == DOWN) { GetCursorPos(&grab), grab.x -= px, grab.y -= py, moved = false; }
-            else if (e.kind == DRAG) {
-                POINT p;
-                GetCursorPos(&p);
-                int nx = p.x - grab.x, ny = p.y - grab.y;
-                if (!moved && std::abs(nx - px) + std::abs(ny - py) < 6) return;
-                moved = true, mon = MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
-                place(nx / 10 * 10, ny / 10 * 10, pw, ph); // a grid of ten pixels
-            } else if (e.kind == UP) { if (moved) store(); }
-            else if (e.kind == RCLICK) {
-                int c = popup(host, e.screen, {{1, T(L"Larger", L"أكبر")}, {2, T(L"Smaller", L"أصغر")}, {0, L""}, {3, T(L"Remove this card", L"إزالة الكرت")}, {4, T(L"Card settings", L"إعدادات الكروت")}});
-                if (c == 1 || c == 2) zoom = std::clamp(zoom + (c == 1 ? .15f : -.15f), .7f, 2.2f), store();
-                if (c == 3) { auto v = cfg.list("cards", L"", L';'); if (index < (int)v.size()) v.erase(v.begin() + index), cfg.setlist("cards", v, L';'); }
-                if (c == 4) settings_open(L"cards");
-            } else if (e.kind == WHEEL) { if (kind == L"music") media_step(-e.wheel); }
-            else if (e.kind == CLICK && !moved) {
-                if (kind == L"music") media_cmd(0);
-                else if (kind == L"system") tasks_open();
-                else if (kind == L"pray" || kind == L"soon") settings_open(L"pray");
-                else if (kind == L"zikr") zikr_next();
-                else if (kind == L"note" || kind == L"todo") focus = &note;
-                else if (daily_click(kind) || photo_click(kind)) {}
-                else panel_open(L"home", {px, py, px + pw, py + ph}, mon);
-            }
-        }, CLICK | RCLICK | DOWN | DRAG | UP | WHEEL);
+        hit(id("card"), {0, 0, W(), H()}, [this](const Ev& e) { mouse(e); }, CLICK | RCLICK | DOWN | DRAG | UP | WHEEL);
         if (daily_card(*this, kind, r) || photo_card(*this, kind, r)) {
             SIZE now = base(kind);
             if (std::abs(now.cy * s - ph) > 2) ui([this] { if (std::find(surfaces.begin(), surfaces.end(), this) != surfaces.end()) place(px, py, pw, (int)(base(kind).cy * s)); }); // one line more or less
@@ -205,10 +210,63 @@ struct Card : Surface {
             for (int i = -1; i <= 1; ++i) fill({r.cx() - 2 + i * 9.f, r.y + 12, 4, 4}, 2, fade(c, .35f)); // here it is held
             area(id("note"), {r.x + 18, r.y + 28, r.w - 36, r.h - 44}, note, T(L"Write here...", L"اكتب هون..."), cfg.f("note.size", 16), c);
         }
+        if (arranging) loose(r);
     }
     float scale_() { return dpi_of(mon) * zoom; }
+    void loose(Rc r) { // while arranging: all of it can be taken, nothing inside is pressed
+        stroke(r.in(.75f), 26 * th.radius, fade(th.accent, .7f), 1.5f);
+        hit(id("loose"), {0, 0, W(), H()}, [this](const Ev& e) { mouse(e); }, DOWN | DRAG | UP | RCLICK);
+        bool real = rtl;
+        rtl = false; // the corners are where they are, in Arabic as well
+        Rc g{W() - 30, H() - 30, 24, 24};
+        uint64_t k = id("size");
+        fill(g, 12, mix(rgb(0x3a3a44), th.accent, hov(k))), glyph(0xE740, g, 11, rgb(0xffffff));
+        hit(k, g.in(-4), [this](const Ev& e) {
+            if (e.kind == DOWN) moved = false;
+            else if (e.kind == DRAG) {
+                float d = dpi_of(mon), want = std::clamp(std::round(mx * s / (base(kind).cx * d) * 20) / 20, .7f, 2.2f);
+                if (want == zoom) return;
+                zoom = want, s = scale_(), moved = true;
+                place(px, py, (int)(base(kind).cx * s), (int)(base(kind).cy * s));
+            } else if (moved) store();
+        }, DOWN | DRAG | UP, T(L"Size", L"الحجم"));
+        arrange_badge(*this, id("away"), 6, 6, [n = index] { auto v = cfg.list("cards", L"", L';'); if (n < (int)v.size()) v.erase(v.begin() + n), cfg.setlist("cards", v, L';'); });
+        rtl = real;
+    }
 };
 static vector<Card*> cards;
+void Card::lean(int& x, int& y) {
+    int bx = 13, by = 13, x0 = x, y0 = y, gap = (int)(4 * s);
+    auto near_ = [](int want, int from, int& best, int& out) { if (std::abs(want - from) < best) best = std::abs(want - from), out = want; };
+    for (auto* c : cards) {
+        if (c == this || c->mon != mon) continue;
+        near_(c->px, x0, bx, x), near_(c->px + c->pw - pw, x0, bx, x), near_(c->px + c->pw + gap, x0, bx, x), near_(c->px - pw - gap, x0, bx, x);
+        near_(c->py, y0, by, y), near_(c->py + c->ph - ph, y0, by, y), near_(c->py + c->ph + gap, y0, by, y), near_(c->py - ph - gap, y0, by, y);
+    }
+}
+void card_add(const wstring& kind, const POINT* at) {
+    auto v = cfg.list("cards", L"", L';');
+    RECT r;
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
+    int n = (int)v.size(), x = r.right - 380 - (n / 4) * 360, y = r.top + 30 + (n % 4) * 200; // each new one a little further down
+    if (at) {
+        SIZE z = Card::base(kind);
+        float s = dpi_of(MonitorFromPoint(*at, MONITOR_DEFAULTTONEAREST));
+        x = (int)(at->x - z.cx * s / 2) / 10 * 10, y = (int)(at->y - z.cy * s / 2) / 10 * 10;
+    }
+    wstring e = kind + fmt(L":%d:%d:1", x, y);
+    if (kind == L"note") { // the lowest free number: a note that was removed comes back with its text
+        int k = 1;
+        auto taken = [&] { for (auto& q : v) if (auto f = split(q, L':'); f[0] == L"note" && (f.size() > 4 ? _wtoi(f[4].c_str()) : 1) == k) return true; return false; };
+        while (taken()) ++k;
+        e += fmt(L":%d", k);
+    }
+    v.push_back(e), cfg.setlist("cards", v, L';');
+    if (!cfg.b("cards.on", true)) cfg.set("cards.on", true);
+}
+void cards_arrange() { // in front of everything while they are arranged, at the bottom again afterwards
+    for (auto* c : cards) SetWindowPos(c->h, arranging && arrange_tab == 2 ? HWND_TOPMOST : HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE), c->touch();
+}
 void cards_build() {
     if (demo) return;
     notes_save();
@@ -250,6 +308,7 @@ void cards_build() {
         SetWindowPos(c->h, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         cards.push_back(c);
     }
+    if (arranging) arrange_front();
 }
 void cards_tick(bool minute) {
     static ULONGLONG stats_at;

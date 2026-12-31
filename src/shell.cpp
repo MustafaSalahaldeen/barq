@@ -46,6 +46,8 @@ struct Item {
 struct Bar : Surface {
     wstring sig;
     bool joined = false; // a maximised window begins right below
+    vector<std::pair<wstring, float>> spots[2]; // where the middle of each widget is
+    P2 grab;
     static const Win* front(HMONITOR m) {
         for (auto& w : wins) if (w.h == fg && (w.mon == m || demo)) return &w;
         return nullptr;
@@ -148,13 +150,43 @@ struct Bar : Surface {
             if (r) power(r - 1);
         }
     }
+    static void sign_only(Item& i, wstring k) { // only its sign
+        i = {}, i.id = k, i.w = 38, i.icon = 0xE8FC;
+        for (auto& b : bar_kinds) if (k == b.id) i.icon = b.icon;
+    }
+    void draw_loose(const Item& i, Rc r, int z) { // while arranging: to be taken with the mouse
+        uint64_t k = idw("bar", i.id);
+        const Kind* kd = nullptr;
+        for (auto& b : bar_kinds) if (i.id == b.id) kd = &b;
+        Rc q = r.in(0, 2);
+        if (carry.kind == 1 && carry.id == i.id) fill(q, 10 * th.radius, fade(th.accent, .22f)), stroke(q, 10 * th.radius, fade(th.accent, .8f), 1.2f);
+        else {
+            fill(q, 10 * th.radius, mix(th.fill, th.fill2, hov(k)));
+            Item c = i;
+            c.play = false;
+            draw(c, r, false);
+        }
+        hit(k, r, [this, i, kd](const Ev& e) {
+            if (e.kind == DOWN) grab = {e.x, e.y};
+            else if (e.kind == DRAG && kd && std::hypot(e.x - grab.x, e.y - grab.y) > 6) carry_begin({1, false, false, i.id, T(kd->en, kd->arb), {}, kd->icon, this}, e.screen);
+            else if (e.kind == RCLICK) menu_shell(e.screen, i.id, 0);
+        }, DOWN | DRAG | RCLICK, kd ? T(kd->en, kd->arb) : L"");
+        if (!carry.kind) arrange_badge(*this, idw("barx", i.id), r.x - 5, r.y - 4, [n = i.id, z] {
+            const char* key = z ? "bar.right" : "bar.left";
+            auto v = cfg.list(key, z ? bar_right : bar_left);
+            std::erase(v, n), cfg.setlist(key, v);
+        });
+    }
     vector<Item> zone(bool right, float room) {
         vector<Item> v;
         float sum = 0;
         for (auto& k : right ? cfg.list("bar.right", bar_right) : cfg.list("bar.left", bar_left)) {
             Item i;
             if (make(k, i)) sum += i.w + 6, v.push_back(i);
+            else if (arranging) sign_only(i, k), sum += i.w + 6, v.push_back(i); // also what has nothing to say now
         }
+        if (arranging && sum > room) for (auto& i : v) sign_only(i, i.id); // all of them have to be within reach
+        if (arranging) return v;
         for (const wchar_t* k : {L"gpu", L"net", L"disk", L"cpu", L"desk", L"clock", L"weather", L"ram", L"bat", L"pray", L"media", L"title", L"clip"}) { // what goes first when it gets tight
             if (sum <= room) break;
             std::erase_if(v, [&](auto& i) { return i.id == k ? sum -= i.w + 6, true : false; });
@@ -204,7 +236,8 @@ struct Bar : Surface {
         hit(id("barback"), {0, 0, W(), H()}, [](const Ev& e) { if (e.kind == RCLICK) menu_shell(e.screen, L"", 0); }, RCLICK);
         for (int z = 0; z < 2; ++z) {
             auto& v = z ? r : l;
-            float sum = 0, gap = own ? 6.f : 0.f;
+            float sum = 0, gap = own || arranging ? 6.f : 0.f;
+            spots[z].clear();
             for (auto& i : v) sum += i.w + gap;
             sum -= gap;
             float x = z ? W() - 10 - sum : 10, y = shape == L"full" ? 3 : gap_top;
@@ -213,7 +246,9 @@ struct Bar : Surface {
                 glass({gx, y, gw, h_}, h_ / 2 * th.radius);
             }
             for (auto& i : v) {
-                draw(i, {glide(idw("bx", i.id), x), y, i.w, h_}, own);
+                spots[z].push_back({i.id, x + i.w / 2});
+                Rc at{glide(idw("bx", i.id), x), y, i.w, h_};
+                arranging ? draw_loose(i, at, z) : draw(i, at, own);
                 x += i.w + gap;
             }
         }
@@ -495,8 +530,9 @@ struct Dock : Surface {
     ~Dock() { dockdir_leave(this); }
     vector<DockItem> items;
     RECT strip{};
-    bool dragged = false;
-    float grab = 0;
+    P2 grab;
+    vector<std::pair<wstring, float>> spots; // the middle of each pinned program, and the glass under them
+    Rc room;
     uint64_t peeked = 0;
     wstring sig;
     bool veil = false;
@@ -535,6 +571,7 @@ struct Dock : Surface {
         touch();
     }
     bool covered() {
+        if (arranging) return false;
         wstring m = cfg.s("dock.mode", L"smart");
         if (m == L"auto") return true;
         if (m != L"smart") return false;
@@ -578,7 +615,7 @@ struct Dock : Surface {
         int pale = one ? win_pale(one) : 100;
         if (one) v.push_back({6, wstring(win_on_top(one) ? L"✓  " : L"") + T(L"Always in front", L"فوق الكل دايماً")}), v.push_back({7, pale < 100 ? T(L"Solid again", L"رجّعها مش شفافة") : T(L"See-through", L"شفافة")});
         if (!i.win.empty()) v.push_back({4, i.win.size() > 1 ? T(L"Close all windows", L"إغلاق كل النوافذ") : T(L"Close", L"إغلاق")});
-        v.push_back({0, L""}), v.push_back({5, T(L"Dock settings", L"إعدادات الدوك")});
+        v.push_back({0, L""}), v.push_back({8, T(L"Arrange by dragging", L"تعديل بالسحب")}), v.push_back({5, T(L"Dock settings", L"إعدادات الدوك")});
         int r = popup(host, p, v);
         if (r >= 100) activate(i.win[r - 100]);
         else if (r == 1) bounce[i.app.key] = GetTickCount64(), launch(i.app);
@@ -586,13 +623,14 @@ struct Dock : Surface {
         else if (r == 3) { pin(i.app, !i.pin); shell_update(true); }
         else if (r == 4) for (HWND w : i.win) PostMessageW(w, WM_CLOSE, 0, 0);
         else if (r == 5) settings_open(L"dock");
+        else if (r == 8) arrange_open(1);
         else if (r == 6) win_top(one);
         else if (r == 7) win_pale_set(one, pale < 100 ? 100 : 75);
     }
     void paint() override {
         float I = size(), G = 6, mag = cfg.f("dock.mag", .45f), B = bar();
         bool over = covered();
-        float act = to(id("act"), hot ? 1.f : 0.f, 18), off = to(id("off"), over && !hot ? 1.f : 0.f, 16);
+        float act = to(id("act"), hot && !arranging && carry.kind != 2 ? 1.f : 0.f, 18), off = to(id("off"), over && !hot ? 1.f : 0.f, 16);
         float down = off * (B + 12);
         if (over) /* also while it is out, or a mouse that rests there would send it up and down */ fill({0, H() - 3, W(), 3}, 0, rgb(0, 1.2f / 255)), hit(id("edge"), {0, H() - 3, W(), 3}, nullptr, CLICK);
         struct Slot { int kind, n; float w, x, k; }; // kind 0 start 1 app 2 line 3 bin
@@ -623,6 +661,7 @@ struct Dock : Surface {
             for (auto& [n, v] : at) SetPropW(h, n, (HANDLE)(INT_PTR)((int)std::lround(v) + 100000));
         }
         float bx = to(id("bx"), back.x, 26), bw_ = to(id("bw"), back.w, 26);
+        room = back, spots.clear();
         back.x = bx, back.w = bw_;
         shadow(back, 20 * th.radius, 12, .09f);
         glass(back, 20 * th.radius);
@@ -644,6 +683,7 @@ struct Dock : Surface {
                 fill(g, g.h * .28f * th.radius, mix(th.accent, rgb(0xffffff), .10f * hov(k)));
                 glyph(0xE945, g, g.h * .56f, th.on_accent);
                 hit(k, {px_, by, w, low}, [m = mon](const Ev& e) { if (e.kind == RCLICK) send_keys({VK_LWIN, 'X'}); else panel_open(L"start", e.rect, m); }, CLICK | RCLICK, T(L"Start", L"ابدأ"));
+                if (arranging) hit(k, {px_, by, w, low}, nullptr), arrange_badge(*this, id("startx"), r.x - 5, r.y - 5, [] { cfg.set("dock.start", false); });
             } else if (q.kind == 3) {
                 static const wstring bin = L"::{645FF040-5081-101B-9F08-00AA002F954E}";
                 if (auto* b = icon(bin)) img(b, r);
@@ -652,15 +692,19 @@ struct Dock : Surface {
                     if (e.kind == CLICK) return run(L"explorer.exe", L"shell:RecycleBinFolder");
                     if (popup(host, e.screen, {{1, T(L"Empty the Recycle Bin...", L"تفريغ سلة المحذوفات...")}}) == 1) bg([] { SHEmptyRecycleBinW(nullptr, nullptr, 0); }); // Windows asks first
                 }, CLICK | RCLICK, T(L"Recycle Bin", L"سلة المحذوفات"));
+                if (arranging) hit(k, {px_, by, w, low}, nullptr), arrange_badge(*this, id("binx"), r.x - 5, r.y - 5, [] { cfg.set("dock.bin", false); });
             } else {
                 auto& i = items[q.n];
+                if (i.pin) spots.push_back({i.app.key, x + w / 2});
+                bool held_ = carry.kind == 2 && carry.app.key == i.app.key; // it hangs on the mouse, here is its place
                 if (auto f = bounce.find(i.app.key); f != bounce.end()) { // jumps until it is there
                     float t = (GetTickCount64() - f->second) / 1000.f;
                     if (t > 2.4f || (t > .45f && !i.win.empty())) bounce.erase(f);
                     else lift = 16 * std::abs(sinf(t * 6.6f)), set_to(id("tick"), 0), to(id("tick"), 1);
                 }
                 r.y -= lift;
-                if (auto* b = icon(i.app.target)) img(b, r);
+                if (held_) fill(r.in(z * .06f), z * .26f * th.radius, fade(th.accent, .20f)), stroke(r.in(z * .06f), z * .26f * th.radius, fade(th.accent, .75f), 1.4f);
+                else if (auto* b = icon(i.app.target)) img(b, r);
                 else {
                     fill(r.in(z * .08f), z * .24f, th.fill2);
                     text(i.app.name.substr(0, 1), r, z * .42f, th.text, CENTER, 600);
@@ -671,28 +715,16 @@ struct Dock : Surface {
                 }
                 if (i.flash) fill({r.r() - 11, r.y - 1, 11, 11}, 5.5f, rgb(0xff5252));
                 hit(k, {px_, by - 6, w, low + 6}, [this, i, x](const Ev& e) {
-                    if (e.kind == DOWN) { dragged = false, grab = e.x; return; }
+                    if (e.kind == DOWN) { grab = {e.x, e.y}; return; }
                     if (e.kind == DRAG) {
-                        if (std::abs(e.x - grab) > 14 && i.pin) dragged = true;
-                        if (!dragged) return;
-                        peek_hide(true);
-                        int from = -1;
-                        for (int n = 0; n < (int)pins.size(); ++n) if (pins[n].key == i.app.key) from = n;
-                        int step_ = (int)std::lround((e.x - grab) / (size() + 6));
-                        int dest = std::clamp(from + step_, 0, (int)pins.size() - 1);
-                        if (from >= 0 && step_ && dest != from) {
-                            App a = pins[from];
-                            pins.erase(pins.begin() + from), pins.insert(pins.begin() + dest, a);
-                            grab += (dest - from) * (size() + 6);
-                            shell_update(true);
-                        }
+                        if ((i.pin || arranging) && std::hypot(e.x - grab.x, e.y - grab.y) > 9) peek_hide(true), carry_begin({2, false, false, i.app.key, i.app.name, i.app, 0, this}, e.screen);
                         return;
                     }
-                    if (e.kind == UP) { if (dragged) pins_save(); return; }
                     if (e.kind == RCLICK) menu(i, e.screen);
-                    else if (!dragged || e.kind != CLICK) use(i, e);
-                }, CLICK | RCLICK | MCLICK | WHEEL | DOWN | DRAG | UP, i.win.empty() || !cfg.b("dock.peek", true) ? i.app.name : L"");
-                if (hot == k && peeked != k && !held) {
+                    else if (!arranging) use(i, e);
+                }, CLICK | RCLICK | MCLICK | WHEEL | DOWN | DRAG, i.win.empty() || !cfg.b("dock.peek", true) ? i.app.name : L"");
+                if (arranging && i.pin && !carry.kind) arrange_badge(*this, k ^ 55, r.x - 5, r.y - 5, [a = i.app] { pin(a, false), shell_update(true); });
+                if (hot == k && peeked != k && !held && !arranging) {
                     peeked = k;
                     if (!i.win.empty() && cfg.b("dock.peek", true)) {
                         RECT rr{px + (int)(px_ * s), py + (int)(by * s), px + (int)((px_ + w) * s), py + ph};
@@ -855,6 +887,33 @@ void shell_update(bool layout) {
         if (s.dock && layout) s.dock->build();
     }
 }
+void shell_arrange() {
+    for (auto& s : screens) for (Surface* x : {(Surface*)s.bar, (Surface*)s.dock}) if (x) x->touch();
+}
+static wstring next_of(const vector<std::pair<wstring, float>>& v, float x, const wstring& but) {
+    for (auto& [k, c] : v) if (k != but && c > x) return k;
+    return L"";
+}
+int bar_spot(POINT p, wstring& before) {
+    for (auto& s : screens) {
+        if (!s.bar || !s.bar->shown) continue;
+        float x = (p.x - s.bar->px) / s.bar->s, y = (p.y - s.bar->py) / s.bar->s;
+        if (x < 0 || y < 0 || x >= s.bar->W() || y > s.bar->H() + 24) continue;
+        int z = x > s.bar->W() / 2;
+        before = next_of(s.bar->spots[z], x, carry.id);
+        return z;
+    }
+    return -1;
+}
+bool dock_spot(POINT p, wstring& before) {
+    for (auto& s : screens) {
+        if (!s.dock || !s.dock->shown) continue;
+        float x = (p.x - s.dock->px) / s.dock->s, y = (p.y - s.dock->py) / s.dock->s, by = Dock::size() + 6;
+        if (x < s.dock->room.x - by || x > s.dock->room.r() + by || y < s.dock->room.y - 44 || y > s.dock->H()) continue;
+        return before = next_of(s.dock->spots, x, carry.app.key), true;
+    }
+    return false;
+}
 void shell_full_screen() {
     bool join = cfg.b("bar.join", true);
     for (auto& s : screens) {
@@ -964,6 +1023,7 @@ void menu_shell(POINT p, const wstring& item, int zone) {
         v.push_back({2, T(L"Move left", L"تحريك لليسار")}), v.push_back({3, T(L"Move right", L"تحريك لليمين")});
         v.push_back({4, L_ ? T(L"To the right side", L"للجهة اليمين") : T(L"To the left side", L"للجهة اليسار")}), v.push_back({0, L""});
     }
+    v.push_back({15, T(L"Arrange by dragging", L"تعديل بالسحب")});
     v.push_back({10, zone == 1 ? T(L"Dock settings", L"إعدادات الدوك") : item == L"island" ? T(L"Island settings", L"إعدادات الجزيرة") : T(L"Add or change widgets", L"إضافة أو تعديل القطع")});
     v.push_back({11, T(L"All settings", L"كل الإعدادات")}), v.push_back({12, T(L"Task Manager", L"مدير المهام")}), v.push_back({0, L""});
     if (!try_mode) v.push_back({13, cfg.b("bar.replace", true) ? T(L"Bring the Windows taskbar back", L"رجّع شريط مهام الويندوز") : T(L"Hide the Windows taskbar", L"إخفاء شريط مهام الويندوز")});
@@ -983,6 +1043,7 @@ void menu_shell(POINT p, const wstring& item, int zone) {
     if (c >= 1 && c <= 4) cfg.setlist("bar.left", l), cfg.setlist("bar.right", r);
     if (c == 10) settings_open(zone == 1 ? L"dock" : item == L"island" ? L"island" : L"bar");
     if (c == 11) settings_open();
+    if (c == 15) arrange_open(zone == 1 ? 1 : 0);
     if (c == 12) tasks_open();
     if (c == 13) cfg.set("bar.replace", !cfg.b("bar.replace", true));
     if (c == 14) PostMessageW(host, WM_CLOSE, 0, 0);

@@ -408,6 +408,7 @@ bool selftest_games();
 bool selftest_helper();
 bool selftest_outs();
 bool selftest_plain();
+bool selftest_arrange();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -450,6 +451,7 @@ static int selftest() {
     check(selftest_games(), "installed games from the files of the launchers");
     check(selftest_helper(), "what may be closed for a game");
     check(selftest_outs(), "which headphones take the sound");
+    check(selftest_arrange(), "what is dragged lands where it was dropped, once");
     check(selftest_plain(), "plain text, and the clipboard as it was");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");

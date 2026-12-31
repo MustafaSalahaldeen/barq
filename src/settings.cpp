@@ -190,6 +190,7 @@ struct Settings : Window, Rows {
     vector<std::pair<const wchar_t*, const wchar_t*>> where() { return {{L"all", T(L"All", L"الكل")}, {L"main", T(L"Main", L"الرئيسية")}, {L"side", T(L"Others", L"الباقي")}}; }
     void p_bar() {
         title(T(L"Bar", L"البار"), T(L"Add, remove and sort. Right-click a widget on the bar does the same.", L"أضف وشيل ورتّب. وكليك يمين على أي قطعة بالبار بيعمل نفس الإشي."));
+        button(id("arr"), {x, y, 260, 40}, 0xE7C2, T(L"Arrange by dragging", L"تعديل بالسحب"), [this] { hide(true), arrange_open(0); }, true), y += 50;
         sw(T(L"Show the bar", L"إظهار البار"), L"", "bar.on", true);
         auto L_ = cfg.list("bar.left", bar_left), R_ = cfg.list("bar.right", bar_right);
         float top = y, low = y, cw = (w - 12) / 2;
@@ -229,6 +230,7 @@ struct Settings : Window, Rows {
     }
     void p_dock() {
         title(T(L"Dock", L"الدوك"), T(L"Your programs, at the bottom of the screen.", L"برامجك أسفل الشاشة."));
+        button(id("arr"), {x, y, 260, 40}, 0xE7C2, T(L"Arrange by dragging", L"تعديل بالسحب"), [this] { hide(true), arrange_open(1); }, true), y += 50;
         sw(T(L"Show the dock", L"إظهار الدوك"), L"", "dock.on", true);
         num(T(L"Size", L"الحجم"), L"", "dock.size", 28, 72, 44, L"%.0f", 2);
         num(T(L"Magnification", L"التكبير تحت الماوس"), L"", "dock.mag", 0, 1, .45f, L"%.0f%%", .05f, 100);
@@ -537,6 +539,7 @@ struct Settings : Window, Rows {
     }
     void p_cards() {
         title(T(L"Desktop cards", L"كروت سطح المكتب"), T(L"Drag them where you like. Right-click one to change or remove it.", L"اسحبها وين ما بدك. وكليك يمين على الكرت بتغيّره أو بتشيله."));
+        button(id("arr"), {x, y, 260, 40}, 0xE7C2, T(L"Arrange by dragging", L"تعديل بالسحب"), [this] { hide(true), arrange_open(2); }, true), y += 50;
         sw(T(L"Show the cards", L"إظهار الكروت"), L"", "cards.on", true);
         num(T(L"Glass", L"الزجاج"), T(L"All the way down: only the text", L"على الصفر: الكتابة بس"), "cards.glass", 0, 1, 1, L"%.0f", 1);
         auto v = cfg.list("cards", L"", L';');
@@ -555,19 +558,7 @@ struct Settings : Window, Rows {
         }
         head(T(L"Add", L"إضافة"));
         vector<std::pair<wstring, std::function<void()>>> c;
-        for (auto& k : card_kinds) c.push_back({T(k.en, k.arb), [v, n = wstring(k.id)]() mutable {
-            RECT r;
-            SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
-            int s_ = (int)v.size(); // each new one a little further down
-            wstring e = n + fmt(L":%d:%d:1", r.right - 380 - (s_ / 4) * 360, r.top + 30 + (s_ % 4) * 200);
-            if (n == L"note") { // the lowest free number: a note that was removed comes back with its text
-                int k = 1;
-                auto taken = [&] { for (auto& q : v) if (auto f = split(q, L':'); f[0] == L"note" && (f.size() > 4 ? _wtoi(f[4].c_str()) : 1) == k) return true; return false; };
-                while (taken()) ++k;
-                e += fmt(L":%d", k);
-            }
-            v.push_back(e), cfg.setlist("cards", v, L';');
-        }});
+        for (auto& k : card_kinds) c.push_back({T(k.en, k.arb), [n = wstring(k.id)] { card_add(n); }});
         chips(c, 200);
         head(T(L"Photos", L"الصور"));
         {

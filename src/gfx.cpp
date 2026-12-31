@@ -614,6 +614,7 @@ float Surface::to(uint64_t key, float target, float speed, float damp) {
     return p.x;
 }
 Surface::~Surface() {
+    carry_lost(this);
     if (h) SetWindowLongPtrW(h, GWLP_USERDATA, 0), DestroyWindow(h);
     if (mem) DeleteDC(mem);
     if (bmp) DeleteObject(bmp);
@@ -762,6 +763,7 @@ LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
     bool done = false;
     LRESULT res = s->message(msg, w, l, done);
     if (done) return res;
+    if (carry_msg(s, msg, l)) return 0;
     auto at = [&] { s->mx = GET_X_LPARAM(l) / s->s, s->my = GET_Y_LPARAM(l) / s->s; };
     auto find = [&]() -> Hit* {
         for (size_t n = s->hits.size(); n-- > 0;)

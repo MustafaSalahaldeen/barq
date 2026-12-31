@@ -61,6 +61,7 @@ bool more_go(const wstring& w) {
     if (w == L"games") games_open();
     else if (w == L"ping") ping_open();
     else if (w == L"uses") uses_open();
+    else if (w == L"arrange") arrange_open();
     else if (w == L"helper") help_open();
     else if (w == L"lock") lock_all();
     else return game_go(w);

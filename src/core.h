@@ -958,3 +958,29 @@ void plain_sync();
 void plain_rows(Surface& u, Rows& s);
 void plain_end();
 extern bool plain_key_free;
+
+// ---------------------------------------------------------------- arranging by hand (arrange.cpp)
+struct Carry {                             // what hangs on the mouse
+    int kind = 0;                          // 1 a widget of the bar, 2 a program, 3 a card
+    bool in = false, fresh = false;        // over a place for it; it comes from the window of new things
+    wstring id, name;
+    App app;
+    wchar_t ic = 0;
+    Surface* from = nullptr;               // has the mouse until it is let go
+};
+extern Carry carry;
+extern bool arranging;
+extern int arrange_tab;                    // 0 bar, 1 dock, 2 cards
+void arrange_open(int tab = 0);
+void arrange_front();
+void arrange_step();                       // before a change, for one step back
+void arrange_badge(Surface& s, uint64_t k, float x, float y, std::function<void()> away);
+void carry_begin(Carry c, POINT p);
+bool carry_msg(Surface* s, UINT m, LPARAM l);
+POINT mouse_of(const Surface& s);          // on the whole screen
+void carry_lost(Surface* s);
+int bar_spot(POINT p, wstring& before);    // -1 not on a bar, 0 left, 1 right; before which widget, or at the end
+bool dock_spot(POINT p, wstring& before);
+void shell_arrange();                      // bars and docks are painted again
+void card_add(const wstring& kind, const POINT* at = nullptr);
+void cards_arrange();
