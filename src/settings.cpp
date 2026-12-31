@@ -495,7 +495,7 @@ struct Settings : Window {
             bool same = cfg.s("snow.what", L"snow") == L"auto";
             pick(T(L"What falls", L"شو بينزل"), same ? T(L"Only when it snows or rains where you are", L"بس لما تكون عم تثلج أو تشتي عندك") : L"", "snow.what", L"snow", {{L"snow", T(L"Snow", L"ثلج")}, {L"rain", T(L"Rain", L"مطر")}, {L"auto", T(L"As outside", L"زي برّا")}}, 330);
             if (!same) num(T(L"How much", L"قديش"), L"", "snow.much", 1, 3, 2, L"%.0f", 1);
-            num(T(L"Wind", L"الهوا"), T(L"To the left or to the right", L"لليسار أو لليمين"), "snow.wind", -1, 1, .15f, L"%.0f", .05f, 100);
+            pick(T(L"Wind", L"الهوا"), L"", "snow.wind", L"0.15", {{L"-0.6", T(L"To the left", L"لليسار")}, {L"0", T(L"None", L"بدون")}, {L"0.15", T(L"A breeze", L"نسمة")}, {L"0.6", T(L"To the right", L"لليمين")}}, 400);
             pick(T(L"Screens", L"الشاشات"), L"", "snow.screen", L"main", where());
             sw(T(L"Snow settles on the dock", L"الثلج بيتجمع على الدوك"), T(L"A thin layer that grows slowly", L"طبقة خفيفة بتكبر شوي شوي"), "snow.pile", true);
             sw(T(L"Rest on battery", L"يوقف على البطارية"), L"", "snow.bat", true);
@@ -545,7 +545,7 @@ struct Settings : Window {
             button(id("php"), {r.r() - 248, r.cy() - 18, 114, 36}, 0, T(L"One photo", L"صورة"), [this] { photo_ask(h, false); });
         }
         pick(T(L"Shape", L"الشكل"), L"", "photo.shape", L"wide", {{L"wide", T(L"Wide", L"عريض")}, {L"square", T(L"Square", L"مربع")}, {L"tall", T(L"Tall", L"طويل")}}, 300);
-        pick(T(L"Another one every", L"غيّر الصورة كل"), T(L"Of a folder. A click on the card changes it too.", L"إذا اخترت مجلد. وكبسة على الكرت كمان بتغيّرها."), "photo.every", L"30", {{L"5", T(L"5 min", L"5 دقايق")}, {L"30", T(L"30 min", L"30 دقيقة")}, {L"240", T(L"4 hours", L"4 ساعات")}, {L"1440", T(L"Day", L"يوم")}, {L"0", T(L"Never", L"أبداً")}}, 430);
+        pick(T(L"Another one every", L"غيّر الصورة كل"), T(L"Or click the card", L"أو اكبس على الكرت"), "photo.every", L"30", {{L"5", T(L"5 min", L"5 دقايق")}, {L"30", T(L"30 min", L"30 دقيقة")}, {L"240", T(L"4 hours", L"4 ساعات")}, {L"1440", T(L"Day", L"يوم")}, {L"0", T(L"Never", L"أبداً")}}, 430);
         sw(T(L"In a mixed order", L"بدون ترتيب"), L"", "photo.mix", true);
         head(T(L"Habits", L"العادات"));
         auto hs = habit_names();

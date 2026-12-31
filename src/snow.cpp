@@ -235,7 +235,7 @@ void snow_build() {
             snows.push_back(std::move(q)), i = snows.end() - 1;
         }
         Sky& k = (*i)->sky;
-        int n = (int)((rain ? 34 : 24) * (much == 1 ? 1.f : much == 2 ? 2.f : 3.6f) * k.w * k.h / (1920 * 1080 * k.s * k.s));
+        int n = (int)((rain ? 34 : 24) * (much == 1 ? 1.f : much == 2 ? 2.f : rain ? 2.7f : 3.6f) * k.w * k.h / (1920 * 1080 * k.s * k.s));
         k.wind = std::clamp(cfg.f("snow.wind", .15f), -1.f, 1.f);
         if (k.rain != rain || k.v.size() != (size_t)n) for (auto& f : k.v) if (area(f.box)) k.clear(f.box), k.todo.push_back(f.box);
         if (k.rain != rain) k.dock(false, 0, 0, 0);

@@ -569,7 +569,7 @@ static UINT game_tick(ULONGLONG now) { // in how many ms it wants to be asked ag
         for (size_t i = 0; i < pets.size(); ++i) for (size_t j = i + 1; j < pets.size(); ++j) {
             Pet *a = pets[i], *b = pets[j];
             if (a->mon != b->mon || std::abs(a->y - b->y) > 3 || std::abs(a->x - b->x) > 120 * a->k() || std::abs(a->ground((a->x + b->x) / 2) - a->y) > 3 || !may_play(a) || !may_play(b)) continue;
-            return game_start(a, b, (int)rnd(0, GAMES - .01f)), game.at = now, 1;
+            return game_start(a, b, (int)rnd(0, (int)GAMES - .01f)), game.at = now, 1;
         }
         return 0;
     }
@@ -589,7 +589,7 @@ struct Bubble : Surface {
     float tail = 0;
     void paint() override { // light, whatever is behind it
         Rc r{E, E, W() - 2 * E, H() - 2 * E - TAIL};
-        for (int i = 3; i > 0; --i) fill(r.in(-(float)i), 15 + i, rgb(0x10131f, .07f));
+        for (int i = 3; i > 0; --i) fill(r.in(-(float)i), 15.f + i, rgb(0x10131f, .07f));
         pic({0, 0, W(), H()}, W(), [&](Pic& p) { p.shape({{tail - 8, r.b() - 2}, {tail + 8, r.b() - 2}, {tail + (who && who->dir < 0 ? 5 : -5), r.b() + TAIL}}, rgb(0xfdfdff), false); });
         fill(r, 15, rgb(0xfdfdff));
         text(t, r.in(11, 5), 13.5f, rgb(0x1e2233), CENTER, 600, TF_WRAP);
