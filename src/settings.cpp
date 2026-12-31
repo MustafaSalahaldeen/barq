@@ -729,6 +729,7 @@ struct Settings : Window, Rows {
         num(T(L"Long rest", L"الراحة الطويلة"), T(L"Minutes", L"دقايق"), "focus.long", 5, 60, 15, L"%.0f", 5);
         sw(T(L"Barq keeps quiet while you focus", L"برق ما يزعجك وإنت مركّز"), L"", "focus.quiet", true);
         button(id("fgo"), {x, y + 4, 200, 38}, timer_.on && timer_.focus ? 0xE71A : 0xE7C8, timer_.on && timer_.focus ? T(L"Stop", L"وقّف") : T(L"Start now", L"ابدأ هسا"), [] { timer_.on && timer_.focus ? timer_start(0, false) : focus_start(); }, true), y += 54;
+        hum_rows(*this, *this);
         head(T(L"Rest for the eyes", L"راحة العيون"));
         sw(T(L"Remind me to look away", L"ذكّرني أريّح عيوني"), T(L"Not during games or full screen", L"مش وقت اللعب ولا ملء الشاشة"), "eyes.on", false);
         if (cfg.b("eyes.on", false)) num(T(L"Every", L"كل"), T(L"Minutes in front of the screen", L"دقايق قدام الشاشة"), "eyes.every", 10, 90, 20, L"%.0f", 5), num(T(L"For", L"لمدة"), T(L"Seconds", L"ثواني"), "eyes.secs", 10, 60, 20, L"%.0f", 5);
@@ -782,7 +783,7 @@ struct Settings : Window, Rows {
         sw(T(L"Mute it from anywhere", L"كتم المايك من أي مكان"), T(L"Ctrl+Alt+M, or the button in the quick settings. It holds for every program.", L"Ctrl+Alt+M، أو الزر بالإعدادات السريعة. وبينكتم عن كل البرامج."), "mic.on", true);
         if (cfg.b("mic.on", true)) sw(T(L"Red sign in the island", L"إشارة حمرا بالجزيرة"), T(L"As long as nobody can hear you", L"طول ما المايك مكتوم"), "mic.isl", true);
         check_rows(*this, *this);
-        uses_rows(*this, *this), outs_rows(*this, *this);
+        uses_rows(*this, *this), online_rows(*this, *this), outs_rows(*this, *this);
         head(T(L"Task Manager", L"مدير المهام"));
         sw(T(L"The one of Barq", L"تبع برق"), T(L"From the processor and memory in the bar, and from every menu", L"من المعالج والرام اللي بالبار، ومن كل القوائم"), "tasks.own", true);
         if (cfg.b("tasks.own", true)) {
@@ -1094,6 +1095,7 @@ struct Settings : Window, Rows {
         button(id("jre"), {x + 280, y, 130, 42}, 0xE72C, T(L"Look again", L"افحص من جديد"), [this] { sure = 0, junk_scan(); });
         if (junk_freed > 0) text(fmt(T(L"%s freed", L"تحرّر %s"), size_text(junk_freed).c_str()), {x + 424, y, 200, 42}, 14, th.accent, LEFT, 650);
         y += 52;
+        leave_rows(*this, *this);
         disk_rows();
     }
     void p_light() {

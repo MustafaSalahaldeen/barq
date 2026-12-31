@@ -367,6 +367,13 @@ void check_open(const wstring& file) {
     win->show(true), activate(win->h);
     if (!file.empty()) win->files({file}), win->touch();
 }
+int signed_by(const wstring& file, wstring& who) { // for others: 0 it can not be read, 1 valid, 2 not signed, 3 broken or refused, 4 not to be relied on
+    HANDLE h = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    Sig s = sig_of(file, h);
+    CloseHandle(h), who = s.who;
+    return s.st == SIG_OK ? 1 : s.st == SIG_NONE || s.st == SIG_KIND ? 2 : s.st == SIG_BAD || s.st == SIG_REFUSED ? 3 : 4;
+}
 void check_rows(Surface& u, Rows& s) {
     s.head(T(L"Check a file before you open it", L"افحص الملف قبل ما تفتحه"));
     Rc r = s.row(T(L"Who made it, where it comes from, viruses", L"مين عامله، ومن وين، وفيه فيروس"), T(L"With the Defender of this PC. Nothing is sent anywhere, nothing is deleted.", L"بالـ Defender اللي على جهازك. ما بينبعت إشي وما بينحذف إشي."), 58, 150, 0xEA18);
