@@ -781,7 +781,7 @@ struct Settings : Window {
         text(T(L"Settings", L"الإعدادات"), {r.x + 70, r.y + 43, 130, 18}, 12, th.dim);
         struct P { const wchar_t *k, *n; wchar_t i; };
         const P ps[] = {{L"look", T(L"Look", L"المظهر"), 0xE790}, {L"bar", T(L"Bar", L"البار"), 0xE700}, {L"dock", T(L"Dock", L"الدوك"), 0xE90E}, {L"island", T(L"Island", L"الجزيرة"), 0xE7F4}, {L"panels", T(L"Panels and weather", L"اللوحات والطقس"), 0xE71D},
-            {L"wall", T(L"Wallpapers", L"الخلفيات"), 0xEB9F}, {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
+            /* p_wall() is not in the list yet: the moving wallpapers still need too much of the processor */ {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
             {L"tools", T(L"Quick tools", L"الأدوات السريعة"), 0xE90F}, {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Games", L"الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
         float sy = r.y + 80;
         for (auto& p : ps) {

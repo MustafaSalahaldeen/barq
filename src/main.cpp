@@ -305,6 +305,7 @@ static int shots(const wstring& dir) {
     { auto v = base(L"11"); v.insert(v.begin(), {demo_card(L"clock", 60, 120, 1.25f), demo_card(L"weather", 60, 350, 1.25f), demo_card(L"system", 60, 605, 1.25f), demo_card(L"date", 1640, 120, 1.15f), demo_card(L"todo", 1515, 360, 1.15f)}); done(L"desktop.png", v); }
     { auto v = base(L"11"); v.insert(v.begin(), {demo_card(L"pray", 80, 130, 1.35f), demo_card(L"zikr", 80, 420, 1.35f), demo_card(L"soon", 730, 130, 1.35f), demo_card(L"note", 760, 420, 1.35f), demo_card(L"date", 1380, 130, 1.35f)}); done(L"cards.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"pray", 460, 130)), done(L"pray.png", v); }
+    { auto v = base(L"10"); cfg.v["pet.on"] = L"1", cfg.v["pet.list"] = L"cat,robot"; v.push_back(demo_settings(L"pets", 460, 130)), done(L"pets.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"tools", 460, 130)), done(L"tools.png", v); }
     { auto v = base(L"10"); open(L"start", 960, true), open(L"quick", 1760, false), open(L"home", 260, false), done(L"panels.png", v); }
     { auto v = base(L"10"); v.push_back(demo_tasks(470, 130)), done(L"tasks.png", v); }

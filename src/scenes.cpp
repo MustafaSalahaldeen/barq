@@ -12,22 +12,47 @@ static float rnd(float a = 0, float b = 1) { seed = seed * 1664525u + 1013904223
 static float ease(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3 - 2 * t); }
 static const float PI = 3.14159265f;
 
-struct Sprite { // drawn once, then only copied; key: what it looked like
-    ComPtr<ID2D1RenderTarget> of;
-    int key = -1;
-    ComPtr<ID2D1Bitmap> b;
-    void draw(Pic& p, int k, Rc box, float scale, const std::function<void(Pic&)>& f) {
-        if (of.Get() != p.t || key != k || !b) {
-            ComPtr<ID2D1BitmapRenderTarget> t;
-            b.Reset(), of = p.t, key = k;
-            if (FAILED(p.t->CreateCompatibleRenderTarget(D2D1::SizeF(ceilf(box.w * scale), ceilf(box.h * scale)), &t))) return f(p);
-            t->BeginDraw(), t->SetTransform(D2D1::Matrix3x2F::Identity()), t->Clear(D2D1::ColorF(0, 0));
-            { Pic q(t.Get()); q.push(-box.x * scale, -box.y * scale, scale, scale), f(q), q.pop(); }
-            if (FAILED(t->EndDraw()) || FAILED(t->GetBitmap(&b))) return f(p);
+struct Cut { // drawn once, then only copied, dot onto dot: much quicker than letting Direct2D do it again
+    uint64_t key = ~0ull;
+    int x = 0, y = 0, w = 0, h = 0;        // where it lies, from the middle of the whole figure
+    vector<uint32_t> px;
+    void make(uint64_t k, Rc box, const std::function<void(Pic&)>& f);
+    void put(uint32_t* to, RECT c, int X, int Y) const { // c: the part of the screen that is kept in "to"
+        int l = std::max<int>(c.left, X + x), r = std::min<int>(c.right, X + x + w), n = c.right - c.left;
+        for (int v = std::max<int>(c.top, Y + y); v < std::min<int>(c.bottom, Y + y + h); ++v) {
+            const uint32_t* s = px.data() + (size_t)(v - Y - y) * w - X - x;
+            uint32_t* d = to + (size_t)(v - c.top) * n - c.left;
+            for (int u = l; u < r; ++u) {
+                uint32_t p = s[u], a = p >> 24;
+                if (a == 255) d[u] = p;
+                else if (a) {
+                    uint32_t q = d[u], o = 256 - a;
+                    d[u] = p + (((q & 0xff00ff) * o >> 8) & 0xff00ff) + (((q >> 8 & 0xff00ff) * o) & 0xff00ff00);
+                }
+            }
         }
-        p.img(b.Get(), {box.x, box.y, ceilf(box.w * scale) / scale, ceilf(box.h * scale) / scale});
     }
 };
+void Cut::make(uint64_t k, Rc q, const std::function<void(Pic&)>& f) {
+    if (k == key) return;
+    PROF("cut");
+    static ComPtr<IWICBitmap> b;
+    static ComPtr<ID2D1RenderTarget> t;
+    static int tw = 0, th = 0;
+    key = k, x = (int)floorf(q.x), y = (int)floorf(q.y), w = std::max(1, (int)ceilf(q.r()) - x), h = std::max(1, (int)ceilf(q.b()) - y), px.assign((size_t)w * h, 0);
+    if (w > tw || h > th) {
+        tw = std::max(tw, w + 32), th = std::max(th, h + 32), t.Reset(), b.Reset();
+        auto pr = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+        if (FAILED(wic->CreateBitmap(tw, th, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, &b)) || FAILED(d2->CreateWicBitmapRenderTarget(b.Get(), pr, &t))) { tw = th = 0; return; }
+    }
+    t->BeginDraw(), t->SetTransform(D2D1::Matrix3x2F::Identity()), t->PushAxisAlignedClip({0, 0, (float)w, (float)h}, D2D1_ANTIALIAS_MODE_ALIASED), t->Clear(D2D1::ColorF(0, 0));
+    { Pic p(t.Get()); p.push((float)-x, (float)-y), f(p), p.pop(); }
+    t->PopAxisAlignedClip();
+    if (FAILED(t->EndDraw())) { tw = th = 0; return; }
+    WICRect r{0, 0, w, h};
+    b->CopyPixels(&r, w * 4, (UINT)px.size() * 4, (BYTE*)px.data());
+}
+static uint64_t hash(std::initializer_list<int> v) { uint64_t h = 1469598103934665603ull; for (int i : v) h = (h ^ (uint32_t)i) * 1099511628211ull; return h; }
 
 // ================================================================ zombies
 struct Zombies : Scene {
@@ -40,9 +65,9 @@ struct Zombies : Scene {
         float to_x = 0;
         P2 rest[2], eye;
         bool blink = false;
-        Sprite body, head, open, flat;
+        Cut body, head, arm[2], palm[2];
     };
-    struct Crack { float x = 0, y = 0, r = 0, a = 0; vector<vector<P2>> l; };
+    struct Crack { float x = 0, y = 0, r = 0, a = 0; vector<vector<P2>> l; Cut c; int n = 0; };
     vector<Z> z;
     vector<Crack> cr;
     int next_crack = 0;
@@ -69,7 +94,7 @@ struct Zombies : Scene {
     void crack(float x, float y, float r) {
         Crack& c = cr[next_crack];
         bits[z.size() + next_crack].dirty = true, next_crack = (next_crack + 1) % (int)cr.size();
-        c.x = x, c.y = y, c.r = r, c.a = 1, c.l.clear();
+        c.x = x, c.y = y, c.r = r, c.a = 1, c.l.clear(), ++c.n;
         int rays = 9;
         vector<float> ang;
         for (int i = 0; i < rays; ++i) {
@@ -182,38 +207,42 @@ struct Zombies : Scene {
         }
         p.pop();
     }
-    void zombie(Pic& p, Z& a) {
+    struct Tint { Col night, skin, dark, shirt, shirt2; };
+    static Tint tint(const Z& a) {
         static const unsigned skins[] = {0x8fb07a, 0x7fa392, 0xa3ab70, 0x86a86c, 0x93a58c, 0x79a07e, 0xaab37e};
         static const unsigned shirts[] = {0x6b4d78, 0x8a4038, 0x3f6283, 0x7a6d3f, 0x51605c, 0x8c5a2e, 0x46507e};
-        Col night = rgb(0x12241f), skin = mix(rgb(skins[a.look]), night, a.back), dark = mix(skin, rgb(0x14211b), .5f), shirt = mix(rgb(shirts[a.look]), night, .15f + a.back), shirt2 = mix(shirt, rgb(0x0c1412), .4f);
-        float s = a.size * (1 + .2f * a.close), sway = sinf(a.phase * 1.1f) * 3;
-        p.push(a.x, a.y + (1 - a.up) * 640 * a.size, s, s);
-        a.body.draw(p, a.look, {-176, 30, 352, 372}, a.size, [&](Pic& p) {
+        Tint q;
+        q.night = rgb(0x12241f), q.skin = mix(rgb(skins[a.look]), q.night, a.back), q.dark = mix(q.skin, rgb(0x14211b), .5f), q.shirt = mix(rgb(shirts[a.look]), q.night, .15f + a.back), q.shirt2 = mix(q.shirt, rgb(0x0c1412), .4f);
+        return q;
+    }
+    static void body(Pic& p, const Z& a) {
+        const Tint& q = tint(a);
+        const Col &night = q.night, &skin = q.skin, &dark = q.dark, &shirt = q.shirt, &shirt2 = q.shirt2;
+        (void)skin;
         p.shape({{-58, 34}, {-140, 70}, {-172, 170}, {-160, 620}, {160, 620}, {172, 170}, {140, 70}, {58, 34}}, shirt);
         p.shape({{-40, 38}, {0, 118}, {40, 38}}, dark, false), p.shape({{-34, 36}, {0, 100}, {34, 36}}, skin, false);
         p.shape({{-96, 150}, {-60, 172}, {-84, 186}, {-52, 214}, {-104, 200}}, dark, false), p.shape({{70, 230}, {110, 214}, {98, 250}, {126, 268}, {76, 262}}, dark, false);
         if (a.look == 2) p.shape({{-10, 96}, {10, 96}, {17, 210}, {0, 232}, {-17, 210}}, mix(rgb(0xb03a3a), night, a.back), false); // came from the office
         if (a.look == 4) for (int i = 0; i < 5; ++i) p.line(-150, 170 + i * 44.f, 150, 176 + i * 44.f, 13, fade(shirt2, .6f));
-        });
-        // arms
-        P2 h[2];
-        float on[2];
-        for (int side : {0, 1}) {
-            bool hits = a.st == POUND && side == a.hand;
-            float q = hits ? (a.t < a.dur * .72f ? 0.f : ease((a.t - a.dur * .72f) / (a.dur * .28f))) : 1.f;
-            if (hits && a.t < a.dur * .3f) q = 0;
-            h[side] = hand_at(a, side, q), on[side] = q;
-            float sx = side ? 1.f : -1.f;
-            P2 sh{sx * 132, 118}, el{sx * (198 - 24 * on[side]), h[side].y * .35f + 132}, wr{h[side].x + sx * 4, h[side].y + 40};
-            p.curve({sh, {(sh.x + el.x) / 2 + sx * 8, (sh.y + el.y) / 2 + 6}, el}, 62, shirt2), p.curve({sh, {(sh.x + el.x) / 2 + sx * 8, (sh.y + el.y) / 2 + 6}, el}, 53, shirt);
-            p.line(el.x, el.y, wr.x, wr.y, 43, dark), p.line(el.x, el.y, wr.x, wr.y, 35, skin);
-        }
-        // head
-        p.push(sway, 0, 1, 1, sinf(a.phase * .9f + a.look) * 5);
-        const float jaw = std::lround(a.jaw * 16) / 16.f;
-        const P2 eye{std::lround(a.eye.x * 12) / 12.f, std::lround(a.eye.y * 12) / 12.f};
-        const int key = a.look | (int)(jaw * 16) << 3 | (int)std::lround(eye.x * 12 + 16) << 10 | (int)std::lround(eye.y * 12 + 16) << 16 | a.blink << 22;
-        a.head.draw(p, key, {-122, -246, 244, 330}, a.size, [&](Pic& p) {
+    }
+    struct Arm { P2 h; float on; };        // where the hand is, and how firmly on the glass
+    Arm arm_at(const Z& a, int side) const {
+        bool hits = a.st == POUND && side == a.hand;
+        float q = hits ? (a.t < a.dur * .72f ? 0.f : ease((a.t - a.dur * .72f) / (a.dur * .28f))) : 1.f;
+        return {hand_at(a, side, q), q};
+    }
+    static void arm(Pic& p, const Z& a, int side, Arm m) {
+        Tint q = tint(a);
+        float sx = side ? 1.f : -1.f;
+        P2 sh{sx * 132, 118}, el{sx * (198 - 24 * m.on), m.h.y * .35f + 132}, wr{m.h.x + sx * 4, m.h.y + 40};
+        p.curve({sh, {(sh.x + el.x) / 2 + sx * 8, (sh.y + el.y) / 2 + 6}, el}, 62, q.shirt2), p.curve({sh, {(sh.x + el.x) / 2 + sx * 8, (sh.y + el.y) / 2 + 6}, el}, 53, q.shirt);
+        p.line(el.x, el.y, wr.x, wr.y, 43, q.dark), p.line(el.x, el.y, wr.x, wr.y, 35, q.skin);
+    }
+    static float grown(const Z& a, int side, float on) { return a.st == POUND && side == a.hand ? .82f + .36f * on : 1.f; }
+    static void head(Pic& p, const Z& a, float jaw, P2 eye) {
+        const Tint& q = tint(a);
+        const Col &night = q.night, &skin = q.skin, &dark = q.dark, &shirt = q.shirt, &shirt2 = q.shirt2;
+        (void)shirt, (void)shirt2;
         p.rect({-27, -12, 54, 70}, dark, 14);
         if (a.look == 3) p.shape({{-92, -120}, {-104, 10}, {-84, 74}, {-40, 40}, {40, 40}, {84, 74}, {104, 10}, {92, -120}, {0, -205}}, mix(rgb(0x2a2024), night, a.back)); // long hair, behind
         p.ell(-79, -74, 15, 23, dark), p.ell(79, -74, 15, 23, dark), p.ell(-79, -74, 11, 18, skin), p.ell(79, -74, 11, 18, skin);
@@ -252,16 +281,52 @@ struct Zombies : Scene {
         for (int i = 0; i < 4; ++i) if (i != (a.look + 1) % 4) p.rect({-22 + i * 11.5f, -10 + 33 * j - std::abs(i - 1.5f) * 4 * j, 8.5f, 8}, rgb(0xd9d0a0), 2);
         if (a.look % 2) { p.line(44, -60, 66, -20, 3.5f, rgb(0x4a1c22)); for (int i = 0; i < 4; ++i) p.line(43 + i * 6.f, -46 + i * 9.f, 55 + i * 6.f, -53 + i * 9.f, 2.6f, rgb(0x2a1a1c)); }
         else p.ell(-46, -30, 9, 6, fade(rgb(0x7a2a2a), .7f), 20);
-        });
+    }
+    void zombie(Pic& p, Z& a) {
+        float s = a.size * (1 + .2f * a.close);
+        p.push(a.x, a.y + (1 - a.up) * 640 * a.size, s, s);
+        body(p, a);
+        Arm m[2] = {arm_at(a, 0), arm_at(a, 1)};
+        for (int side : {0, 1}) arm(p, a, side, m[side]);
+        p.push(sinf(a.phase * 1.1f) * 3, 0, 1, 1, sinf(a.phase * .9f + a.look) * 5), head(p, a, a.jaw, a.eye), p.pop();
+        for (int side : {0, 1}) hand(p, m[side].h.x, m[side].h.y, grown(a, side, m[side].on), side, tint(a).skin, m[side].on > .9f);
         p.pop();
+    }
+    // The same from ready parts. All of them lie on whole dots and turn in small steps, so that most of them can be used again.
+    void zombie_cut(uint32_t* to, RECT c, Z& a) {
+        int big = std::lround(a.close * 25), X = std::lround(a.x), Y = std::lround(a.y + (1 - a.up) * 640 * a.size), dim = std::lround(a.back * 100);
+        float s = a.size * (1 + .2f * big / 25);
+        auto at = [&](Rc r) { return Rc{r.x * s, r.y * s, r.w * s, r.h * s}; };
+        a.body.make(hash({a.look, big, dim}), {-192 * s, 30 * s, 384 * s, std::max(8.f, std::min(590 * s, H - a.y - 30 * s + 8))}, [&](Pic& p) { p.push(0, 0, s, s), body(p, a), p.pop(); });
+        a.body.put(to, c, X, Y);
+        Arm m[2];
         for (int side : {0, 1}) {
-            float grow = a.st == POUND && side == a.hand ? .82f + .36f * on[side] : 1.f;
-            bool flat = on[side] > .9f;
-            p.push(h[side].x, h[side].y, side ? grow : -grow, grow);
-            (flat ? a.flat : a.open).draw(p, a.look, {-86, -104, 172, 166}, a.size, [&](Pic& p) { hand(p, 0, 0, 1, 1, skin, flat); });
-            p.pop();
+            Arm& q = m[side];
+            q = arm_at(a, side);
+            int hx = std::lround(q.h.x * s), hy = std::lround(q.h.y * s), on = std::lround(q.on * 16);
+            q.h = {hx / s, hy / s}, q.on = on / 16.f;
+            float sx = side ? 1.f : -1.f, ex = sx * (198 - 24 * q.on), ey = q.h.y * .35f + 132, x0 = std::min({sx * 132, ex, q.h.x + sx * 4}) - 48, x1 = std::max({sx * 132, ex, q.h.x + sx * 4}) + 48, y0 = std::min({118.f, ey, q.h.y + 40}) - 48, y1 = std::max({118.f, ey, q.h.y + 40}) + 48;
+            a.arm[side].make(hash({a.look, big, dim, hx, hy, on}), at({x0, y0, x1 - x0, y1 - y0}), [&](Pic& p) { p.push(0, 0, s, s), arm(p, a, side, q), p.pop(); });
+            a.arm[side].put(to, c, X, Y);
         }
-        p.pop();
+        int turn = std::lround(sinf(a.phase * .9f + a.look) * 10), jaw = std::lround(a.jaw * 16), ex = std::lround(a.eye.x * 12), ey = std::lround(a.eye.y * 12);
+        a.head.make(hash({a.look, big, dim, turn, jaw, ex, ey, a.blink}), at({-150, -264, 300, 350}), [&](Pic& p) { p.push(0, 0, s, s, turn / 2.f), head(p, a, jaw / 16.f, {ex / 12.f, ey / 12.f}), p.pop(); });
+        a.head.put(to, c, X + (int)std::lround(sinf(a.phase * 1.1f) * 3 * s), Y);
+        for (int side : {0, 1}) {
+            bool flat = m[side].on > .9f;
+            int g = std::lround(grown(a, side, m[side].on) * 20);
+            float k_ = s * g / 20;
+            a.palm[side].make(hash({a.look, big, dim, g, flat}), {-92 * k_, -110 * k_, 184 * k_, 176 * k_}, [&](Pic& p) { hand(p, 0, 0, k_, side, tint(a).skin, flat); });
+            a.palm[side].put(to, c, X + (int)std::lround(m[side].h.x * s), Y + (int)std::lround(m[side].h.y * s));
+        }
+    }
+    bool cuts() const override { return true; }
+    void put(uint32_t* to, RECT r, Bit& b) override {
+        if (b.n < 100) return zombie_cut(to, r, z[b.n]);
+        Crack& c = cr[b.n - 100];
+        if (c.a <= 0) return;
+        c.c.make(hash({c.n, (int)(c.a * 14)}), {-c.r - 5, -c.r - 5, 2 * c.r + 10, 2 * c.r + 10}, [&](Pic& p) { p.push(-c.x, -c.y), draw(p, b), p.pop(); });
+        c.c.put(to, r, std::lround(c.x), std::lround(c.y));
     }
     void draw(Pic& p, Bit& b) override {
         if (b.n < 100) return zombie(p, z[b.n]);
@@ -608,6 +673,17 @@ bool selftest_scenes() { // what a step moves stays inside the box that is paint
             if (i % 15) continue;
             for (auto& b : s->bits) {
                 auto one = pic_pixels(480, 270, [&](Pic& p) { s->back(p), s->draw(p, b); });
+                if (s->cuts()) { // from ready parts it looks the same as drawn
+                    auto two = back;
+                    s->put(two.data(), {0, 0, 480, 270}, b);
+                    double off = 0, all = 1;
+                    for (size_t q = 0; q < two.size(); ++q) if (one[q] != back[q] || two[q] != back[q]) ++all, off += std::abs((int)(one[q] >> 8 & 255) - (int)(two[q] >> 8 & 255));
+                    if (all > 1500 && off / all > 14) ok = false;
+#ifdef BARQ_PROF
+                    if (all > 1500 && off / all > 14) wprintf(L"  bit %d at %d: %.1f off on %.0f dots\n", b.n, i, off / all, all);
+#endif
+                    one = two;
+                }
                 for (int y = 0; y < 270; ++y) for (int x = 0; x < 480; ++x)
                     if (one[y * 480 + x] != back[y * 480 + x] && (x + 1 < b.box.x || y + 1 < b.box.y || x > b.box.r() + 1 || y > b.box.b() + 1)) ok = false;
             }

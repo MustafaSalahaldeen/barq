@@ -29,7 +29,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-#define BARQ_VERSION L"0.3.0"
+#define BARQ_VERSION L"0.4.0"
 
 // ---------------------------------------------------------------- language
 extern bool ar; // the interface is Arabic
@@ -524,6 +524,8 @@ struct Scene { // a still picture, and the bits on it that move
     virtual ~Scene() {}
     virtual void back(Pic& p) = 0;
     virtual void draw(Pic& p, Bit& b) = 0;
+    virtual bool cuts() const { return false; } // it can also put itself together from ready parts:
+    virtual void put(uint32_t*, RECT, Bit&) {}  // onto the dots of this part of the screen
     virtual void step(float dt, P2 mouse) = 0; // marks what has to be painted again
 };
 struct SceneKind { const wchar_t *id, *en, *arb; };

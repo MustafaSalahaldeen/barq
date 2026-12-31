@@ -1,3 +1,16 @@
+## 0.4.0
+
+**Characters**
+- A cat, a dog, a chick, a little guy, a toy robot or a little zombie walk about on your screen. They sit on the dock, climb on windows, fall asleep when you are away, and can be picked up, thrown and petted. Up to eight at a time.
+- Add your own from a PNG or a GIF. A plain background goes away by itself.
+- Size, speed, which screens, whether they climb or run after the mouse: Settings, Characters. They are off until you switch them on, and hide during games and films. They live in a process of their own, so switching them off gives all of its memory back.
+
+**Upright screens**
+- The dock stands at the lower edge, also where Windows still keeps the strip of its hidden taskbar. Before, it could float a good bit above it when it was set to never hide.
+- Panels, the settings and the previews over the dock fit on narrow screens.
+
+شخصيات صغيرة بتمشي على شاشتك: قطة، كلب، صوص، زلمة صغير، روبوت وزومبي، وبتقدر تضيف شخصيتك من صورة PNG أو GIF. بتطلع على النوافذ وبتقعد على الدوك وبتنام لما تبعد، وبتختفي وقت اللعب. بتشغّلها من الإعدادات، الشخصيات. وانحلّت مشكلة الدوك اللي كان مرفوع عن أسفل الشاشة الطولية.
+
 ## 0.3.0
 
 **Iqamah**

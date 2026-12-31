@@ -1,6 +1,6 @@
 <p align="center"><img src="res/barq.png" width="96" alt=""></p>
 <h1 align="center">Barq · برق</h1>
-<p align="center">A new face for Windows 11: a bar, a dock, an island, panels, desktop cards and a handful of tools.<br>One file of about 1 MB. No browser inside, no account, no tracking, free.</p>
+<p align="center">A new face for Windows 11: a bar, a dock, an island, panels, desktop cards and a handful of tools.<br>One file of about 1.5 MB. No browser inside, no account, no tracking, free.</p>
 <p align="center"><a href="../../releases/latest">Download</a> · <a href="#بالعربي">بالعربي</a></p>
 
 ![Desktop](docs/desktop.png)
@@ -15,6 +15,7 @@
 | **Panels** | Start with search, a calculator and letters to jump to your programs, quick settings, a home panel with player, to-dos and calendar, and a clipboard history. |
 | **Prayer** | The five times on a card, in the bar and in the home panel, worked out on your PC. A reminder before, how long is left, then a countdown to the iqamah with the minutes of your mosque. Music pauses when it is time, also shown over games. Hijri date, remembrance and beads, a countdown to Ramadan, both Eids and days of your own. |
 | **Desktop** | Cards you drag where you like, notes you type straight onto the desktop, blurred glass behind the programs you choose, and a calm screen while you are away. |
+| **Characters** | A cat, a dog, a robot, a little zombie or a picture of your own walks about on the screen, sits on the dock and climbs on windows. Off until you want them, gone during games. |
 | **Quick tools** | Copy text out of anything on the screen, pick a colour, keep the places of your windows on all screens, a volume for each program, batteries of Bluetooth devices. |
 | **By itself** | Light by day and dark by night, glass in the colours of the hour, and a play mode that calms Barq while you are in a game and tells you afterwards how long it was. After you sign in it offers to open what was open last time, at the same places. |
 | **Tools** | A task manager in the same look, cleaner, 17 switches for a quieter Windows, startup programs, and a monitor on top of games. |
@@ -26,6 +27,8 @@ Everything can be added, removed, sorted and changed in the settings, in English
 ![Cards](docs/cards.png)
 
 ![Task Manager](docs/tasks.png)
+
+![Characters](docs/pets.png)
 
 | Neon | Light |
 |---|---|
@@ -40,7 +43,8 @@ Measured on a Ryzen 5 3600 with three screens, the bar and dock on all of them a
 | Memory (private working set) | 9 to 11 MB, plus 0.1 MB for the guard |
 | Committed memory | 35 to 52 MB |
 | Processor | 0.08 to 0.15 % |
-| Program | 1.2 MB, one file |
+| One character on the screen | 1.3 MB and 0.05 % more |
+| Program | 1.5 MB, one file |
 
 That was in everyday use, with browser, chat and file windows open. An open panel takes it to about 35 MB, the task manager to about 60 MB, which is given back when it closes, and what else has gathered goes back every few minutes. While the mouse runs over the bar or the dock, or you move sliders, it works harder for that moment: up to about 8 % of the processor.
 
@@ -109,7 +113,7 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 
 ## بالعربي
 
-برق بيعطي ويندوز 11 شكل جديد: بار فوق، دوك تحت، جزيرة بالنص، لوحات، كروت على سطح المكتب، وشوية أدوات. ملف واحد حجمه حوالي 1 ميجا، مجاني، بدون حساب وبدون تتبع.
+برق بيعطي ويندوز 11 شكل جديد: بار فوق، دوك تحت، جزيرة بالنص، لوحات، كروت على سطح المكتب، وشوية أدوات. ملف واحد حجمه حوالي 1.5 ميجا، مجاني، بدون حساب وبدون تتبع.
 
 ![اللوحات](docs/panels-ar.png)
 
@@ -122,11 +126,14 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 - **قائمة ابدأ:** برامجك تحت حروفها، بتكبس على الحرف وبتوصل.
 - **كمّل من وين وقفت:** لما تفتح الجهاز بيقترح يفتحلك اللي كان مفتوح آخر مرة بنفس أماكنه. وبتقدر تطفيها.
 - **مدير مهام** بنفس الشكل <code dir="ltr">Ctrl+Shift+Esc</code>: شو شغّال، قديش بياكل معالج ورام، وزر إنهاء.
+- **الشخصيات:** قطة أو كلب أو روبوت أو زومبي صغير، أو صورة من عندك، بتمشي على الشاشة وبتقعد على الدوك وبتطلع على النوافذ. بتشغّلها إذا بدك، وبتختفي وقت اللعب.
 - **أكثر من صوت شغّال؟** اسكرول على الجزيرة وبتتنقل بينهم: كل أغنية بأزرارها، والمكالمات والألعاب بصوتها وكتمها.
 - **الدوك:** كل شاشة بتعرض نوافذها، أو كلهم نفس الإشي. والجزيرة بتضل هادية وأنت بتقلب ريلز.
 - **أدوات سريعة:** نسخ نص من أي إشي على الشاشة <code dir="ltr">Ctrl+Alt+T</code>، لاقط ألوان <code dir="ltr">Ctrl+Alt+C</code>، حفظ أماكن النوافذ على كل الشاشات وترجيعها <code dir="ltr">Ctrl+Alt+W</code>، صوت لكل برنامج، وبطارية أجهزة البلوتوث.
 - **لحاله:** فاتح بالنهار وغامق بالليل، ألوان بتتغير مع الوقت، ووضع لعب بيهدّي برق وأنت بتلعب وبيحكيلك بعدها كم لعبت.
 - **ورقة ملاحظات** بتكتب عليها مباشرة على سطح المكتب.
+
+![الشخصيات](docs/pets-ar.png)
 
 ![الإعدادات](docs/settings-ar.png)
 

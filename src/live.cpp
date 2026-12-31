@@ -151,6 +151,19 @@ struct Desk {
     }
     struct Spot { RECT c; int x, y; };
     void many(HDC to, vector<RECT> v) { // these parts of the screen
+        if (scene->cuts()) {
+            static vector<uint32_t> px;
+            for (auto& c : v) {
+                int cw = c.right - c.left, ch = c.bottom - c.top;
+                if (px.size() < (size_t)cw * ch) px.resize((size_t)cw * ch);
+                for (int y = 0; y < ch; ++y) memcpy(px.data() + (size_t)y * cw, (uint32_t*)back.bits + (size_t)(c.top + y) * back.w + c.left, cw * 4);
+                for (auto& b : scene->bits) if (b.box.x < c.right && b.box.r() > c.left && b.box.y < c.bottom && b.box.b() > c.top) scene->put(px.data(), c, b);
+                BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), cw, -ch, 1, 32, BI_RGB}};
+                SetDIBitsToDevice(to, c.left, c.top, cw, ch, 0, 0, 0, ch, px.data(), &bi, DIB_RGB_COLORS);
+            }
+            if (px.size() > 700000) px.clear(), px.shrink_to_fit(); // the whole screen is rare
+            return;
+        }
         const int TW = std::max(w(), 1024), TH = 640;
         if (!bench.size(TW, TH)) return;
         for (size_t i = 0; i < v.size(); ++i) while (v[i].bottom - v[i].top > TH) { RECT q = v[i]; q.bottom = q.top + TH, v[i].top = q.bottom, v.push_back(q); }
@@ -169,6 +182,7 @@ struct Desk {
         if (s.empty()) return;
         UINT n = 0;
         {
+            PROF("1 behind");
             ComPtr<IWICBitmapLock> l;
             uint32_t* p = bench.lock(l, WICBitmapLockWrite, n);
             if (!p) return;
@@ -176,6 +190,7 @@ struct Desk {
         }
         bench.t->BeginDraw(), bench.t->SetTransform(D2D1::Matrix3x2F::Identity());
         {
+            PROF("2 scene");
             Pic p(bench.t.Get());
             for (auto& q : s) {
                 RECT c = q.c;
@@ -185,7 +200,8 @@ struct Desk {
                 p.pop(), bench.t->PopAxisAlignedClip();
             }
         }
-        if (FAILED(bench.t->EndDraw())) { bench.drop(); return; }
+        { PROF("3 end"); if (FAILED(bench.t->EndDraw())) { bench.drop(); return; } }
+        PROF("4 out");
         ComPtr<IWICBitmapLock> l;
         uint32_t* p = bench.lock(l, WICBitmapLockRead, n);
         if (!p) return;
