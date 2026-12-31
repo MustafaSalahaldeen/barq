@@ -52,6 +52,8 @@ void config_changed(const string& k) {
     if (is("pray.") || is("iqama.") || is("weather.") || is("hijri.")) pray_reset(), shell_update();
     if (is("look.auto") || is("look.time")) sky_tick(true);
     if (is("keys.tools")) tool_keys();
+    if (is("mic.")) mic_init();
+    if (is("mic.") || is("keys.modes") || is("mode.list")) own_keys();
     if (is("look.")) {
         if (is("look.blur")) SetTimer(host, T_WALL, 120, nullptr);
         theme_update();
@@ -78,6 +80,7 @@ void config_changed(const string& k) {
 static void windows_changed() {
     PROF("windows");
     if (wins_refresh()) shell_update(true), glass_refresh(), panels_touch();
+    usage_front();
     shell_full_screen();
 }
 static void tick() {
@@ -87,7 +90,9 @@ static void tick() {
     PROF("tick");
     pray_tick();
     live_tick(locked || calm_on || play.on);
+    usage_tick(locked);
     if (locked) return; // nobody is looking
+    update_tick();
     bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
     if (two) play_tick();
     again_tick();
@@ -137,7 +142,7 @@ static void tick() {
 }
 static void quit() {
     ready = false;
-    play_quit(), notes_save();
+    play_quit(), notes_save(), usage_quit();
     if (cfg.dirty) cfg.save();
     live_end(), glass_end(), keys_stop(), tray_stop();
     for (auto* s : surfaces) if (s->h) unreserve(s->h), ShowWindow(s->h, SW_HIDE);
@@ -183,6 +188,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 1 && !try_mode) cfg.set("bar.replace", !cfg.b("bar.replace", true));
         if (w == 2) cfg.set("overlay.on", !cfg.b("overlay.on", false));
         if (w == 3 || w == 4) lens_open((int)w - 3);
+        if (w >= 120 && w < 130) own_key((int)w - 120);
         if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
 #ifdef BARQ_PROF
@@ -241,6 +247,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 auto v = cfg.list("pet.list", L"cat");
                 std::erase(v, s.substr(5)), cfg.setlist("pet.list", v);
             }
+            else if (s[0] == L'+' && barq_go(s.substr(1))) return;
             else if (s[0] == L'+') panel_toggle_key(s.c_str() + 1);
             else settings_open(s.c_str());
         });
@@ -335,6 +342,10 @@ bool selftest_room();
 bool selftest_scenes();
 bool selftest_pets();
 bool selftest_live();
+bool selftest_modes();
+bool selftest_usage();
+bool selftest_mic();
+bool selftest_update();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -353,6 +364,10 @@ static int selftest() {
     check(selftest_again(), "what was open the last time");
     check(selftest_tasks(), "the task manager reads what runs");
     check(selftest_room(), "the dock stands at the edge of the screen");
+    check(selftest_modes(), "a mode changes things and brings them back");
+    check(selftest_usage(), "screen time counts only while somebody is there");
+    check(selftest_mic(), "the microphone stays muted until it is asked to speak");
+    check(selftest_update(), "a new release is taken only with the right checksum");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");
@@ -439,7 +454,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         if (has(L"--quit")) { PostMessageW(other, WM_CLOSE, 0, 0); return 0; }
         wstring p = has(L"--settings") ? arg(L"--settings") : L"look";
         if (p.empty()) p = L"look";
-        if (auto o = arg(L"--open"); !o.empty()) p = L"+" + o; // start, quick, home, clip, tray, text, color, windows, tasks: for shortcuts of your own
+        if (auto o = arg(L"--open"); !o.empty()) p = L"+" + o; // start, quick, home, clip, tray, text, color, windows, tasks, usage, mic, mode:work, back: for shortcuts of your own
         COPYDATASTRUCT c{0xBA59, (DWORD)p.size() * 2, p.data()};
         DWORD pid;
         GetWindowThreadProcessId(other, &pid), AllowSetForegroundWindow(pid);
@@ -484,6 +499,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     RegisterHotKey(host, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'O');
     tool_keys();
     if (!try_mode) keys_start();
+    mic_init(), own_keys();
     media_init(), radios_get(), weather_load(), again_init();
     glass_refresh(), live_sync();
     SetCoalescableTimer(host, T_TICK, 1000, nullptr, 150);

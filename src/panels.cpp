@@ -106,7 +106,7 @@ struct Calc { // 2*(3+4)^2, 15% , and so on
 };
 struct Page { const wchar_t *uri, *en, *arb; };
 static const Page pages[] = {
-    {L"barq:tasks", L"Task Manager", L"مدير المهام"},
+    {L"barq:tasks", L"Task Manager", L"مدير المهام"}, {L"barq:usage", L"Screen time", L"وقت الشاشة"}, {L"barq:mic", L"Mute the microphone", L"كتم المايك"}, {L"barq:back", L"Back from the mode", L"ارجع من الوضع"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -221,6 +221,7 @@ struct Start : Panel {
     SIZE size() override { return {640, 600}; }
     void go(const App& a, bool admin = false) {
         if (a.target == L"barq:tasks") tasks_open();
+        else if (a.target.rfind(L"barq:", 0) == 0) { panels_close(), barq_go(a.target.substr(5)); return; }
         else if (a.target.rfind(L"copy:", 0) == 0) clip_use(a.target.substr(5), false);
         else if (a.target == L"control") run(L"control.exe");
         else launch(a, admin), used_add(a.key);
@@ -239,6 +240,8 @@ struct Start : Panel {
             if (int k = score(a.name, s_)) res.push_back({a, T(L"App", L"برنامج"), 0, k + std::min(25, used.count(a.key) ? used[a.key] * 3 : 0)});
         for (auto& p : pages)
             if (int k = std::max(score(p.en, s_), score(p.arb, s_)); k > 12) res.push_back({{T(p.en, p.arb), p.uri, L"", p.uri, L""}, !wcsncmp(p.uri, L"barq:", 5) ? L"Barq" : T(L"Windows settings", L"إعدادات ويندوز"), 0xE713, k - 15});
+        for (auto& m : modes_list())
+            if (int k = score(m.name, s_); k > 12) res.push_back({{m.name, L"barq:mode:" + m.id, L"", L"mode", L""}, T(L"Mode", L"وضع"), m.icon, k + 1});
         std::stable_sort(res.begin(), res.end(), [](auto& a, auto& b) { return a.sc > b.sc; });
         if (res.size() > 8) res.resize(8);
         res.push_back({{q.t, L"search-ms:query=" + url_encode(q.t), L"", L"files", L""}, T(L"Search in files", L"ابحث بالملفات"), 0xE8B7});
@@ -373,8 +376,9 @@ struct Quick : Panel {
         if (!demo) brightness_get([](float v) { bright = v, panels_touch(); });
     }
     void closed() override { vols_drop(), Panel::closed(); }
+    bool modes() const { return cfg.b("mode.quick", true); }
     bool apps() const { return !outs && !vols.empty(); }
-    SIZE size() override { return {372, 416 + (LONG)(bright >= 0 ? 50 : 0) + (LONG)(outs ? sound.outs.size() * 36 + 8 : 0) + (LONG)(apps() ? vols.size() * 34 + 10 : 0)}; }
+    SIZE size() override { return {372, 416 + (modes() ? 58 : 0) + (LONG)(bright >= 0 ? 50 : 0) + (LONG)(outs ? sound.outs.size() * 36 + 8 : 0) + (LONG)(apps() ? vols.size() * 34 + 10 : 0)}; }
     void big(uint64_t k, Rc c, wchar_t ic, const wstring& t, const wstring& sub, bool on, Fn fn) {
         float o = hov(k), v = to(k ^ 5, on ? 1.f : 0.f, 24);
         fill(c, 16 * th.radius, mix(th.fill, th.fill2, o));
@@ -400,8 +404,15 @@ struct Quick : Panel {
             else run(L"ms-settings:bluetooth"), panels_close();
         });
         y += 70;
-        slider(id("vol"), {x, y, w - 46, 40}, sound.mute ? 0 : sound.vol, [](float v) { set_volume(v), shell_update(); }, sound.mute ? 0xE74F : 0xE995);
-        text(fmt(L"%.0f", sound.vol * 100), {x + w - 100, y, 44, 40}, 12.5f, th.dim, RIGHT, 600);
+        float mw = mic_any() ? 42.f : 0;
+        if (mw) {
+            bool m = mic_muted();
+            Rc b{x + w - 80, y + 2, 36, 36};
+            fill(b, 18, fade(rgb(0xe5484d), m ? 1.f : 0.f)), iconbtn(id("mic"), b, m ? 0 : 0xE720, [] { mic_toggle(); }, m ? T(L"Nobody hears you. Click to speak.", L"ما حدا سامعك. اكبس لتحكي.") : T(L"Mute the microphone", L"كتم المايك"), 15);
+            if (m) glyph(0xF781, b, 15, rgb(0xffffff));
+        }
+        slider(id("vol"), {x, y, w - 46 - mw, 40}, sound.mute ? 0 : sound.vol, [](float v) { set_volume(v), shell_update(); }, sound.mute ? 0xE74F : 0xE995);
+        text(fmt(L"%.0f", sound.vol * 100), {x + w - 100 - mw, y, 44, 40}, 12.5f, th.dim, RIGHT, 600);
         iconbtn(id("outs"), {x + w - 38, y + 2, 36, 36}, outs ? 0xE70E : 0xE70D, [this] { outs = !outs; }, sound.name, 13);
         y += 48;
         if (outs) {
@@ -468,9 +479,11 @@ struct Quick : Panel {
             hit(k, c, t[i].f);
         }
         y += 226;
+        if (modes()) mode_row(this, {x, y, w, 48}), y += 58;
         footer_power(x + w + 2, y);
         iconbtn(id("set"), {x - 2, y, 34, 34}, 0xE713, [] { settings_open(), panels_close(); }, T(L"Barq settings", L"إعدادات برق"), 15);
         iconbtn(id("wset"), {x + 34, y, 34, 34}, 0xE770, [] { run(L"ms-settings:"), panels_close(); }, T(L"Windows settings", L"إعدادات ويندوز"), 15);
+        if (cfg.b("usage.on", false)) iconbtn(id("use"), {x + 70, y, 34, 34}, 0xE9D2, [] { usage_open(), panels_close(); }, T(L"Screen time", L"وقت الشاشة"), 15);
     }
 };
 

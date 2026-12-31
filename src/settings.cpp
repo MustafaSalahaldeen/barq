@@ -39,7 +39,8 @@ struct Settings : Window {
     wstring page = L"look";
     float scroll = 0, most = 0, x = 0, w = 0, y = 0;
     int sure = 0; // the page's dangerous button was pressed once
-    Edit city, day_name, day_date, own, spot;
+    Edit city, day_name, day_date, own, spot, mode_name;
+    wstring mode_at; // the mode that is being changed
     bool bad_date = false, bad_pic = false;
     HMONITOR at_mon = nullptr; // whose wallpaper is chosen; none: all of them
     vector<City> cities;
@@ -56,6 +57,7 @@ struct Settings : Window {
             auto v = cfg.list("zikr.mine", L"", L'|');
             v.push_back(t), own.put(L""), cfg.setlist("zikr.mine", v, L'|');
         };
+        mode_name.changed = [this] { cfg.set(mode_key(mode_at, "name"), trim(mode_name.t)); };
         spot.enter = [this] { layout_keep(spot.t), spot.put(L""); };
         city.enter = [this] { city_find(trim(city.t), [](vector<City> v) { settings_cities(v); }); };
     }
@@ -597,6 +599,9 @@ struct Settings : Window {
         pick(T(L"Colour code", L"كود اللون"), L"", "pick.form", L"hex", {{L"hex", L"\u200E#3FA2C8"}, {L"rgb", L"\u200Ergb()\u200E"}, {L"hsl", L"\u200Ehsl()\u200E"}}, 270);
         sw(T(L"Volume of each program", L"صوت لكل برنامج"), T(L"In the quick settings", L"بالإعدادات السريعة"), "quick.apps", true);
         sw(T(L"Keys", L"اختصارات"), T(L"Ctrl+Alt with T: text, C: colour, W: the first layout below", L"Ctrl+Alt مع T: نص، C: لون، W: أول ترتيب تحت"), "keys.tools", true);
+        head(T(L"Microphone", L"المايك"));
+        sw(T(L"Mute it from anywhere", L"كتم المايك من أي مكان"), T(L"Ctrl+Alt+M, or the button in the quick settings. It holds for every program.", L"Ctrl+Alt+M، أو الزر بالإعدادات السريعة. وبينكتم عن كل البرامج."), "mic.on", true);
+        if (cfg.b("mic.on", true)) sw(T(L"Red sign in the island", L"إشارة حمرا بالجزيرة"), T(L"As long as nobody can hear you", L"طول ما المايك مكتوم"), "mic.isl", true);
         head(T(L"Task Manager", L"مدير المهام"));
         sw(T(L"The one of Barq", L"تبع برق"), T(L"From the processor and memory in the bar, and from every menu", L"من المعالج والرام اللي بالبار، ومن كل القوائم"), "tasks.own", true);
         if (cfg.b("tasks.own", true)) {
@@ -617,6 +622,104 @@ struct Settings : Window {
         num(T(L"Tell me at", L"نبّهني عند"), T(L"0: never", L"0: بدون تنبيه"), "bat.low", 0, 50, 20, L"%.0f%%", 5);
         for (auto& b : bats) { Rc r = row(b.name, L"", 46, 90, b.icon); text(fmt(L"%d%%", b.pct), {r.r() - 90, r.y, 72, r.h - 1}, 15, th.accent, RIGHT, 700); }
         if (bats.empty()) text(T(L"No connected device reports its charge right now.", L"ما في جهاز موصول بيعطي نسبة شحنه هسا."), {x + 4, y, w, 24}, 12.5f, th.dim), y += 30;
+    }
+    // ------------------------------------------------------------ modes and screen time
+    void mode_go(const wstring& i) { mode_at = i, focus = nullptr; for (auto& m : modes_list()) if (m.id == i) mode_name.put(m.name); }
+    void p_modes() {
+        title(T(L"Modes and screen time", L"الأوضاع ووقت الشاشة"), T(L"One click sets the PC up for what you are about to do. Another brings it back.", L"كبسة بتجهّز الجهاز للي بدك تعمله، وكبسة ثانية بترجّعه."));
+        auto l = modes_list();
+        if (std::none_of(l.begin(), l.end(), [&](auto& m) { return m.id == mode_at; })) mode_go(l.empty() ? L"" : l[0].id);
+        wstring now = cfg.s("mode.now");
+        const int cols = 4;
+        float cw = (w - (cols - 1) * 10) / cols, ch = 84;
+        for (size_t i = 0; i <= l.size(); ++i) {
+            if (i == l.size() && i >= 9) break; // as many as there are keys
+            Rc r{x + (i % cols) * (cw + 10), y + (i / cols) * (ch + 10), cw, ch};
+            uint64_t k = i < l.size() ? idw("modet", l[i].id) : id("modenew");
+            bool on = i < l.size() && l[i].id == mode_at;
+            fill(r, 16 * th.radius, mix(th.fill, th.fill2, std::max(hov(k), on ? 1.f : 0.f)));
+            if (on) stroke(r, 16 * th.radius, th.accent, 2.5f);
+            glyph(i < l.size() ? l[i].icon : 0xE710, {r.x, r.y + 12, r.w, 32}, 22, on ? th.accent : th.dim);
+            text(i < l.size() ? l[i].name : T(L"Your own", L"وضع من عندك"), {r.x + 8, r.b() - 34, r.w - 16, 22}, 13, on ? th.text : th.dim, CENTER, on ? 700 : 500);
+            if (i < l.size() && now == l[i].id) fill({r.r() - 20, r.y + 10, 9, 9}, 4.5f, rgb(0x34c77b));
+            hit(k, r, [this, i, l](const Ev&) { mode_go(i < l.size() ? l[i].id : mode_add()); });
+        }
+        y += (std::min<size_t>(l.size(), 8) / cols + 1) * (ch + 10) + 4;
+        if (!l.empty()) {
+            const wstring m = mode_at;
+            bool on = now == m;
+            field(id("mname"), {x, y, w - 340, 42}, mode_name, T(L"Name", L"الاسم"), 0xE70F);
+            button(id("mgo"), {x + w - 330, y, 160, 42}, 0xE768, on ? T(L"Set it up again", L"جهّزه كمان مرة") : T(L"Start it", L"شغّله"), [m] { mode_start(m); }, !on);
+            button(id("mback"), {x + w - 160, y, 160, 42}, 0xE7A7, T(L"Bring it back", L"رجّع زي ما كان"), [] { mode_start(L""); }, on);
+            y += 50;
+            Rc q = row(T(L"Sign", L"الرمز"), L"", 50, 440);
+            wchar_t ic = 0;
+            for (auto& e : l) if (e.id == m) ic = e.icon;
+            for (int i = 0; i < 12; ++i) {
+                Rc c{q.r() - 12 - (12 - i) * 35.f, q.cy() - 16, 32, 32};
+                bool me = ic == mode_icons[i];
+                fill(c, 9 * th.radius, me ? th.accent : fade(th.fill2, hov(id("mi", i)))), glyph(mode_icons[i], c, 15, me ? th.on_accent : th.dim);
+                hit(id("mi", i), c, [m, i](const Ev&) { cfg.set(mode_key(m, "icon"), (float)i); });
+            }
+            wstring wl = cfg.s(mode_key(m, "wall")), out = cfg.s(mode_key(m, "out"));
+            vector<std::pair<wstring, wstring>> o{{L"", T(L"Leave it", L"خليها")}, {L"-", T(L"The one of Windows", L"خلفية الويندوز")}};
+            for (auto& k : scene_kinds) o.push_back({k.id, T(k.en, k.arb)});
+            vector<wstring> gifs{wl};
+            if (!demo) for (HMONITOR s_ : screens_all()) gifs.push_back(cfg.s(live_key(s_).c_str()));
+            for (auto& g : gifs) if (g.rfind(L"gif:", 0) == 0 && std::none_of(o.begin(), o.end(), [&](auto& e) { return e.first == g; })) o.push_back({g, g.substr(g.find_last_of(L'\\') + 1)});
+            turn(T(L"Wallpaper", L"الخلفية"), T(L"On all screens", L"على كل الشاشات"), mode_key(m, "wall"), wl, o);
+            o = {{L"", T(L"Leave it", L"خليه")}};
+            for (auto& d : sound.outs) o.push_back(d);
+            if (std::none_of(o.begin(), o.end(), [&](auto& e) { return e.first == out; })) o.push_back({out, T(L"Not connected now", L"مش موصول هسا")});
+            turn(T(L"Sound output", L"مخرج الصوت"), T(L"Speakers or headphones", L"السماعات أو سماعة الرأس"), mode_key(m, "out"), out, o);
+            const char* kv = mode_key(m, "vol");
+            float v = cfg.f(kv, -1);
+            q = row(T(L"Volume", L"مستوى الصوت"), v < 0 ? T(L"Stays as it is", L"بضل زي ما هو") : L"", 58, 330);
+            if (v >= 0) text(fmt(L"%.0f", v), {q.r() - 318, q.y, 50, q.h}, 13, th.dim, RIGHT, 600), slider(id("mvol"), {q.r() - 250, q.cy() - 3, 164, 6}, v / 100, [kv](float f) { cfg.set(kv, std::round(f * 20) * 5); });
+            toggle(id("mvon"), {q.r() - 62, q.cy() - 12, 44, 24}, v >= 0, [kv](bool b) { cfg.set(kv, b ? 40.f : -1.f); });
+            sw(T(L"Barq keeps quiet", L"برق ما يزعجك"), T(L"No songs, batteries and other news in the island", L"بدون أغاني وبطاريات وأخبار ثانية بالجزيرة"), mode_key(m, "hush"), m == L"study");
+            head(T(L"Programs it opens", L"البرامج اللي بيفتحها"));
+            auto v_ = mode_apps(m);
+            for (size_t i = 0; i < v_.size(); ++i) {
+                Rc r = row(L"", L"", 46, 60);
+                if (auto* p = icon(v_[i].app.target)) img(p, {r.x + 14, r.cy() - 11, 22, 22});
+                text(v_[i].app.name, {r.x + 48, r.y, 330, r.h - 1}, 14, th.text, LEFT, 600);
+                size_t n = v_[i].at.size();
+                text(n ? n > 1 ? fmt(T(L"%d windows, with their places", L"%d نوافذ، مع أماكنهم"), (int)n) : wstring(T(L"with its place", L"مع مكانه")) : T(L"opens where it likes", L"بيفتح وين ما بده"), {r.r() - 330, r.y, 270, r.h - 1}, 12, th.dim, RIGHT);
+                iconbtn(id("mx", i), {r.r() - 44, r.y + 7, 32, 32}, 0xE711, [m, v_, i]() mutable { v_.erase(v_.begin() + i), mode_apps_set(m, v_); }, T(L"Remove", L"إزالة"), 11);
+            }
+            button(id("mnow"), {x, y, 330, 40}, 0xE7C4, T(L"Take what is open now, at its places", L"خذ اللي مفتوح هسا بأماكنه"), [m] { mode_apps_set(m, seen_now()); }, v_.empty());
+            button(id("mfile"), {x + 340, y, 170, 40}, 0xE710, T(L"Add a program", L"إضافة برنامج"), [this, m, v_]() mutable {
+                wstring f;
+                if (!ask_file(h, L"*.exe\0*.exe\0", f)) return;
+                Win q{nullptr, L"", app_key(f), f};
+                std::erase_if(v_, [&](auto& s_) { return s_.app.key == q.key; }), v_.push_back({{app_name(q), f, L"", q.key, L""}, {}}), mode_apps_set(m, v_);
+            });
+            if (m.rfind(L"own", 0) == 0) button(id("mdel"), {x + w - 180, y, 180, 40}, 0xE74D, sure == 2 ? T(L"Really?", L"أكيد؟") : T(L"Delete this mode", L"احذف هالوضع"), [this, m] { if (sure != 2) { sure = 2; return; } sure = 0, mode_drop(m); });
+            y += 48;
+            vector<std::pair<wstring, std::function<void()>>> c;
+            for (auto& q_ : wins) {
+                if (std::any_of(v_.begin(), v_.end(), [&](auto& s_) { return s_.app.key == q_.key; }) || std::any_of(c.begin(), c.end(), [&](auto& e) { return e.first == app_name(q_); })) continue;
+                c.push_back({app_name(q_), [m, v_, key = q_.key]() mutable { for (auto& s_ : seen_now()) if (s_.app.key == key) v_.push_back(s_), mode_apps_set(m, v_); }});
+            }
+            chips(c, 500);
+        }
+        head(T(L"All modes", L"كل الأوضاع"));
+        sw(T(L"Buttons in the quick settings", L"أزرارها بالإعدادات السريعة"), T(L"Start finds them by name as well", L"وقائمة ابدأ بتلاقيها بالاسم كمان"), "mode.quick", true);
+        sw(T(L"Keys", L"اختصارات"), T(L"Ctrl+Alt+1 for the first, 2 for the second. The same again brings it back.", L"Ctrl+Alt+1 للأول و 2 للثاني. ونفس الاختصار بيرجّع."), "keys.modes", true);
+        sw(T(L"Move windows to their places", L"رجّع النوافذ لأماكنها"), T(L"Also those that are open already", L"حتى اللي مفتوحة أصلاً"), "mode.place", true);
+        sw(T(L"Prayer times always come through", L"مواقيت الصلاة بتوصلك دايماً"), T(L"Also while Barq keeps quiet", L"حتى لو برق ساكت"), "mode.pray", true);
+        head(T(L"Screen time", L"وقت الشاشة"));
+        sw(T(L"Write down which programs I use, and how long", L"سجّل أي برامج بستخدم وكم"), T(L"Off until you want it, because it records what you do. Names and minutes, nothing else.", L"مطفي لحد ما بدك ياه، لأنه بيسجّل شو بتعمل. أسماء ودقايق، وبس."), "usage.on", false);
+        if (cfg.b("usage.on", false)) {
+            num(T(L"Nobody is there after", L"اعتبرني مش موجود بعد"), T(L"Minutes without mouse and keyboard. Films and calls still count.", L"دقايق بدون ماوس وكيبورد. الأفلام والمكالمات بتنحسب."), "usage.away", 1, 15, 3, L"%.0f", 1);
+            num(T(L"Keep it for", L"احتفظ فيه"), T(L"Days. Older ones are deleted by themselves.", L"أيام. والأقدم بينمسح لحاله."), "usage.days", 7, 365, 60, L"%.0f", 1);
+        }
+        auto no = cfg.list("usage.not", L"", L'|');
+        for (size_t i = 0; i < no.size(); ++i) drop_row(id("un", i), T(L"Never recorded: ", L"ما بينحسب: ") + no[i].substr(no[i].find_last_of(L'\\') + 1), L"", 0xE711, [no, i]() mutable { no.erase(no.begin() + i), cfg.setlist("usage.not", no, L'|'); });
+        button(id("uopen"), {x, y + 4, 170, 38}, 0xE9D2, T(L"Open it", L"افتحه"), [] { usage_open(); }, true);
+        button(id("udel"), {x + 180, y + 4, 240, 38}, 0xE74D, sure == 3 ? T(L"Really delete all of it?", L"أكيد بدك تمسحه كله؟") : T(L"Delete all of it", L"امسحه كله"), [this] { if (sure != 3) { sure = 3; return; } sure = 0, usage_delete(); });
+        text(T(L"It never leaves this PC.", L"وما بيطلع من جهازك أبداً."), {x + 434, y + 4, w - 436, 38}, 12.5f, th.dim), y += 54;
     }
     void p_glass() {
         title(T(L"Window glass", L"زجاج النوافذ"), T(L"Blurred wallpaper behind the programs you choose.", L"خلفيتك المبلورة ورا البرامج اللي بتختارها."));
@@ -758,12 +861,22 @@ struct Settings : Window {
             r = row(T(L"Install", L"تثبيت"), T(L"Puts Barq in your programs folder and in Start. No administrator needed.", L"بيحط برق بمجلد برامجك وقائمة ابدأ. بدون صلاحية مسؤول."), 58, 140);
             button(id("inst"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Install", L"ثبّت"), [] { run(exe_path(), L"--install"); }, true);
         }
+        head(T(L"New releases", L"الإصدارات الجديدة"));
+        sw(T(L"Tell me about new releases", L"خبّرني لما ينزل إصدار جديد"), T(L"Asks GitHub once a day, and sends nothing about you or this PC", L"بيسأل GitHub مرة باليوم، وما بيبعت إشي عنك ولا عن جهازك"), "update.on", true);
+        bool fresh = update_.st == Update::NEW || update_.st == Update::LOADS || (update_.st == Update::BAD && !update_.version.empty());
+        r = row(fresh ? fmt(T(L"Barq %s is here", L"نزل برق %s"), update_.version.c_str()) : wstring(T(L"You have " BARQ_VERSION, L"عندك " BARQ_VERSION)),
+            update_.st == Update::LOOKS ? T(L"Looking...", L"بشوف...") : update_.st == Update::LOADS ? T(L"Getting it...", L"عم ينزل...") : update_.st == Update::BAD ? update_.why.c_str() : update_.st == Update::SAME ? T(L"That is the newest", L"هاد أحدث إشي") : fresh ? T(L"Checked against its SHA-256 before it takes the place of this one", L"بنفحص بصمته SHA-256 قبل ما ياخذ مكان هاد") : L"", 58, 170, 0xE896);
+        button(id("upd"), {r.r() - 156, r.cy() - 18, 144, 36}, 0, fresh ? T(L"Get it", L"نزّله") : T(L"Look now", L"شوف هسا"), [fresh] { if (fresh) update_go(); else update_look(true); }, fresh);
+        if (wstring b = update_before(); !b.empty()) {
+            r = row(fmt(T(L"The one before: %s", L"اللي قبله: %s"), b.c_str()), T(L"Still here, if the new one does not suit you", L"لسا موجود، إذا الجديد ما عجبك"), 58, 170, 0xE7A7);
+            button(id("undo"), {r.r() - 156, r.cy() - 18, 144, 36}, 0, T(L"Go back to it", L"ارجع عليه"), [] { update_undo(); });
+        }
         y += 8;
         button(id("reset"), {x, y, 260, 40}, 0xE7A7, sure ? T(L"Really start over?", L"أكيد بدك ترجّع كل إشي؟") : T(L"All settings back to default", L"رجّع كل الإعدادات للأصل"), [this] { if (!sure) { sure = 1; return; } sure = 0, cfg.erase(""), pins_load(), shell_update(true); });
         button(id("fold"), {x + 270, y, 190, 40}, 0xE8B7, T(L"Settings folder", L"مجلد الإعدادات"), [] { run(L"explorer.exe", L"\"" + data_dir() + L"\""); });
         button(id("quit"), {x + 470, y, 130, 40}, 0xE7E8, T(L"Quit", L"إغلاق برق"), [] { PostMessageW(host, WM_CLOSE, 0, 0); });
         y += 56;
-        text(T(L"Free and open source, MIT license. No account, no tracking, no browser inside. The network is used for the weather only.", L"مجاني ومفتوح المصدر برخصة MIT. بدون حساب ولا تتبع ولا متصفح جواته. وبيستخدم النت للطقس بس."), {x + 4, y, w - 8, 44}, 13, th.dim, LEFT, 400, TF_WRAP | TF_TOP), y += 44;
+        text(T(L"Free and open source, MIT license. No account, no tracking, no browser inside. The network is used for the weather and to ask for new releases.", L"مجاني ومفتوح المصدر برخصة MIT. بدون حساب ولا تتبع ولا متصفح جواته. وبيستخدم النت للطقس، وليسأل عن إصدار جديد."), {x + 4, y, w - 8, 44}, 13, th.dim, LEFT, 400, TF_WRAP | TF_TOP), y += 44;
     }
 
     void paint() override {
@@ -782,11 +895,11 @@ struct Settings : Window {
         struct P { const wchar_t *k, *n; wchar_t i; };
         const P ps[] = {{L"look", T(L"Look", L"المظهر"), 0xE790}, {L"bar", T(L"Bar", L"البار"), 0xE700}, {L"dock", T(L"Dock", L"الدوك"), 0xE90E}, {L"island", T(L"Island", L"الجزيرة"), 0xE7F4}, {L"panels", T(L"Panels and weather", L"اللوحات والطقس"), 0xE71D},
             {L"wall", T(L"Wallpapers", L"الخلفيات"), 0xEB9F}, {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
-            {L"tools", T(L"Quick tools", L"الأدوات السريعة"), 0xE90F}, {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Games", L"الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
-        float sy = r.y + 80;
+            {L"tools", T(L"Quick tools", L"الأدوات السريعة"), 0xE90F}, {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"modes", T(L"Modes and screen time", L"الأوضاع ووقت الشاشة"), 0xE821}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Games", L"الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
+        float sy = r.y + 80, rh = std::min(36.f, (r.h - 80 - 16 - 26) / (std::size(ps) - 2.f)); // as many pages as there are, all of them in sight
         for (auto& p : ps) {
             if (!p.i) { line(r.x + 26, sy + 6, r.x + SW - 12, sy + 6, th.line), sy += 13; continue; }
-            Rc c{r.x + 16, sy, SW - 16, 34};
+            Rc c{r.x + 16, sy, SW - 16, rh - 2};
             uint64_t k = idw("page", p.k);
             bool on = page == p.k;
             float o = to(k ^ 9, on ? 1.f : 0.f, 24);
@@ -795,7 +908,7 @@ struct Settings : Window {
             glyph(p.i, {c.x + 10, c.y, 24, c.h}, 15, mix(th.dim, th.accent, o));
             text(p.n, {c.x + 44, c.y, c.w - 50, c.h - 1}, 13.5f, mix(th.dim, th.text, std::max(o, hov(k))), LEFT, on ? 650 : 500);
             hit(k, c, [this, n = wstring(p.k)](const Ev&) { go(n); });
-            sy += 36;
+            sy += rh;
         }
         // the page
         Rc c{r.x + SW + 32, r.y + 22, r.w - SW - 32 - 30, r.h - 40};
@@ -814,6 +927,7 @@ struct Settings : Window {
         else if (page == L"glass") p_glass();
         else if (page == L"calm") p_calm();
         else if (page == L"pray") p_pray();
+        else if (page == L"modes") p_modes();
         else if (page == L"tools") p_tools();
         else if (page == L"over") p_over();
         else if (page == L"clean") p_clean();
@@ -832,7 +946,7 @@ struct Settings : Window {
             fill({r.r() - 12, c.y + (c.h - hh) * (at / std::max(1.f, most)), 4, hh}, 2, th.fill2);
         }
     }
-    void go(const wstring& p) { page = p, scroll = 0, bad_date = bad_pic = false, sure = 0, set_to(id("scroll"), 0), starts.clear(), focus = nullptr, touch(); }
+    void go(const wstring& p) { page = p.substr(0, p.find(L':')), scroll = 0, bad_date = bad_pic = false, sure = 0, set_to(id("scroll"), 0), starts.clear(), focus = nullptr, touch(); if (p.rfind(L"modes:", 0) == 0) { if (p == L"modes:usage") scroll = 1e6f; else mode_go(p.substr(6)); } }
 };
 static Settings* win = nullptr;
 void Settings::closed() { dead = true, win = nullptr, thumbs.clear(), wall_files.clear(), junk.clear(), junk_freed = 0; }
