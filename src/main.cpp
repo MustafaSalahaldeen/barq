@@ -411,6 +411,8 @@ bool selftest_plain();
 bool selftest_across();
 bool selftest_spaces();
 bool selftest_check();
+bool selftest_newcomers();
+bool selftest_heavy();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -457,6 +459,8 @@ static int selftest() {
     check(selftest_across(), "the mouse crosses at the same real height, to the pixel");
     check(selftest_spaces(), "virtual desktops from what Explorer writes down");
     check(selftest_check(), "who signed a file, where it came from, and no promises");
+    check(selftest_newcomers(), "a program that adds itself to the start is told about once");
+    check(selftest_heavy(), "a program that keeps eating the PC, and one that only works hard for a moment");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");

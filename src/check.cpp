@@ -147,7 +147,7 @@ static Scan scan_read(DWORD code, const string& out) { // what MpCmdRun says. It
     Scan s;
     string l = out;
     for (auto& c : l) c = (char)tolower((unsigned char)c);
-    bool failed = l.find("hr = 0x") != string::npos || l.find("failed") != string::npos;
+    bool failed = l.find("hr = 0x") != string::npos || l.find("cmdtool: failed") != string::npos || l.rfind("[failed]", 0) == 0 || l.find("\n[failed]") != string::npos; // the word alone may stand in the name of the file
     if (size_t a = l.find("\nthreat "); a != string::npos) { // "Threat                  : Trojan:Win32/Name"
         size_t c = l.find(':', a), e = l.find('\n', c);
         if (c != string::npos && c - a < 60) s.what = trim(wide(out.substr(c + 1, e == string::npos ? e : e - c - 1)));
@@ -382,6 +382,7 @@ bool selftest_check() {
     Scan s = scan_read(2, "Scan starting...\r\nScan finished.\r\nScanning C:\\a found 1 threats.\r\n\r\n<===== LIST OF DETECTED THREATS =====>\r\n----- Threat information -----\r\nThreat                  : Trojan:Win32/Example.A\r\nResources               : 1 total\r\n");
     ok &= s.st == SCAN_FOUND && s.what == L"Trojan:Win32/Example.A";
     ok &= scan_read(2, "CmdTool: Failed with hr = 0x800106ba. Check C:\\x\\MpCmdRun.log for more information\r\n").st == SCAN_FAILED && scan_read(2, "").st == SCAN_FAILED && scan_read(0, "CmdTool: Failed with hr = 0x80508023").st == SCAN_FAILED && scan_read(99, "").st == SCAN_FAILED;
+    ok &= scan_read(0, "Scanning C:\\failed\\a.txt found no threats.").st == SCAN_CLEAN;
     // names
     bool t = false;
     ok &= plain_name(L"photo\u202Egpj.exe", t) == L"photogpj.exe" && t && two_faces(L"bill.PDF.exe") && two_faces(L"a.jpg   .scr") && !two_faces(L"a.pdf") && !two_faces(L"setup-1.2.exe") && runs(L"X.MSI") && !runs(L"x.txt");

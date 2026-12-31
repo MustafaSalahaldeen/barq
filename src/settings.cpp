@@ -783,6 +783,7 @@ struct Settings : Window, Rows {
             sw(T(L"Also with Ctrl+Shift+Esc", L"وكمان مع Ctrl+Shift+Esc"), T(L"In place of the one of Windows. That one stays in Ctrl+Alt+Del.", L"بدل تبع ويندوز. وهداك بيضل موجود بـ Ctrl+Alt+Del"), "keys.tasks", true);
             button(id("topen"), {x, y + 4, 170, 38}, 0xE9D9, T(L"Open it", L"افتحه"), [] { tasks_open(); }, true), y += 54;
         }
+        heavy_rows(*this, *this);
         head(T(L"Places of windows", L"ترتيب النوافذ"));
         for (size_t i = 0; i < layouts.size(); ++i) {
             Rc r = row(layouts[i].name, fmt(T(L"%d windows", L"%d نافذة"), (int)layouts[i].v.size()), 54, 200, 0xE7C4);
@@ -1109,6 +1110,7 @@ struct Settings : Window, Rows {
             button(id("agtry"), {x, y + 4, 190, 38}, 0xE7F4, T(L"See what it looks like", L"شوف شكل السؤال"), [] { again_sample(); }), y += 54;
         }
         head(T(L"What starts with Windows", L"اللي بيفتح مع الويندوز"));
+        newcomers_rows(*this);
         if (starts.empty() && !demo) starts = startup_list();
         for (size_t i = 0; i < starts.size(); ++i) {
             auto& s_ = starts[i];

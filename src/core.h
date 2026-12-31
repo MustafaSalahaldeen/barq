@@ -982,3 +982,11 @@ void spaces_paint(Surface& u, Rc r);
 
 void check_open(const wstring& file);      // empty: asks for one
 void check_rows(Surface& u, Rows& s);
+
+void newcomers_sync();
+void newcomers_tick(bool locked);
+void newcomers_end();
+void newcomers_rows(Rows& s);
+
+void heavy_tick(bool locked);
+void heavy_rows(Surface& u, Rows& s);

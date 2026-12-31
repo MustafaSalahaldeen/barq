@@ -207,17 +207,26 @@ void tweak_set(const Tweak& t, bool on) {
 #define RUN_ L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define RUN32 L"Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define APPR L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\"
-static const wchar_t* appr(const Startup& s) { return s.folder ? APPR L"StartupFolder" : s.wow ? APPR L"Run32" : APPR L"Run"; }
+#ifdef BARQ_PROF
+wstring startup_test, startup_test_dir;    // for tests: a key and a folder of their own, never the real ones
+static wstring place(const wchar_t* p) { return startup_test.empty() ? wstring(p) : startup_test + L"\\" + (wcsstr(p, L"CurrentVersion") + 15); }
+#else
+static const wchar_t* place(const wchar_t* p) { return p; }
+#endif
+static wstring appr(const Startup& s) { return place(s.folder ? APPR L"StartupFolder" : s.wow ? APPR L"Run32" : APPR L"Run"); }
 vector<Startup> startup_list() {
     vector<Startup> v;
     auto state = [](Startup& s) {
         BYTE b[12]{};
         DWORD n = sizeof b;
-        s.on = RegGetValueW(s.root, appr(s), s.name.c_str(), RRF_RT_REG_BINARY, nullptr, b, &n) || !(b[0] & 1);
+        s.on = RegGetValueW(s.root, appr(s).c_str(), s.name.c_str(), RRF_RT_REG_BINARY, nullptr, b, &n) || !(b[0] & 1);
     };
     for (int i = 0; i < 3; ++i) {
         HKEY root = i ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, k;
-        if (RegOpenKeyExW(root, i == 2 ? RUN32 : RUN_, 0, KEY_READ, &k)) continue;
+#ifdef BARQ_PROF
+        if (i && !startup_test.empty()) break;
+#endif
+        if (RegOpenKeyExW(root, wstring(place(i == 2 ? RUN32 : RUN_)).c_str(), 0, KEY_READ, &k)) continue;
         for (DWORD n = 0;; ++n) {
             wchar_t name[256], val[2048];
             DWORD a = 256, b = sizeof val - 2, t;
@@ -233,6 +242,9 @@ vector<Startup> startup_list() {
     for (int i = 0; i < 2; ++i) {
         wchar_t d[MAX_PATH];
         if (FAILED(SHGetFolderPathW(nullptr, i ? CSIDL_COMMON_STARTUP : CSIDL_STARTUP, nullptr, 0, d))) continue;
+#ifdef BARQ_PROF
+        if (!startup_test.empty()) { if (i) break; wcscpy_s(d, startup_test_dir.c_str()); }
+#endif
         WIN32_FIND_DATAW f;
         HANDLE h = FindFirstFileW((wstring(d) + L"\\*.*").c_str(), &f);
         if (h == INVALID_HANDLE_VALUE) continue;
@@ -249,7 +261,7 @@ vector<Startup> startup_list() {
 static bool startup_mark(const Startup& s, bool on) {
     BYTE b[12]{(BYTE)(on ? 2 : 3)};
     if (!on) { FILETIME f; GetSystemTimeAsFileTime(&f), memcpy(b + 4, &f, 8); }
-    return !RegSetKeyValueW(s.root, appr(s), s.name.c_str(), REG_BINARY, b, sizeof b);
+    return !RegSetKeyValueW(s.root, appr(s).c_str(), s.name.c_str(), REG_BINARY, b, sizeof b);
 }
 bool startup_set(const Startup& s, bool on) {
     if (s.root == HKEY_CURRENT_USER) return startup_mark(s, on);

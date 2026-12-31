@@ -66,20 +66,23 @@ static wstring described(const wstring& path) { // what the program calls itself
         VerQueryValueW(b.data(), fmt(L"\\StringFileInfo\\%04x%04x\\FileDescription", tr->l, tr->c).c_str(), (void**)&s, &k) && k > 1) return trim(s);
     return L"";
 }
+static bool all_procs(vector<BYTE>& b) {
+    ULONG n = 0;
+    nt_query(5, nullptr, 0, &n);
+    for (int i = 0; i < 4; ++i) {
+        b.resize(n + 65536);
+        if (nt_query(5, b.data(), (ULONG)b.size(), &n) >= 0) return true;
+    }
+    return false;
+}
 static vector<Proc> collect() { // on a thread of its own, never two at once
     struct Was { ULONGLONG born, time, io; wstring path; };
     static std::unordered_map<DWORD, Was> was;
     static std::unordered_map<wstring, wstring> names;
     static LARGE_INTEGER when{};
     vector<Proc> v;
-    ULONG n = 0;
-    nt_query(5, nullptr, 0, &n);
     vector<BYTE> b;
-    for (int i = 0; i < 4; ++i) {
-        b.resize(n + 65536);
-        if (nt_query(5, b.data(), (ULONG)b.size(), &n) >= 0) break;
-        if (i == 3) return v;
-    }
+    if (!all_procs(b)) return v;
     LARGE_INTEGER now, f;
     QueryPerformanceCounter(&now), QueryPerformanceFrequency(&f);
     SYSTEM_INFO si;
@@ -130,6 +133,20 @@ static bool of_windows(const wstring& image, const wstring& path) {
         if (lower(image) == x) return true;
     return false;
 }
+// the short version, for heavy.cpp
+struct Load { DWORD pid; ULONGLONG born, time; double mem; wstring image; };
+bool loads_now(vector<Load>& v) {
+    vector<BYTE> b;
+    if (!all_procs(b)) return false;
+    for (size_t at = 0;;) {
+        auto* q = (NtProc*)(b.data() + at);
+        if (q->pid && q->image.s) v.push_back({(DWORD)(ULONG_PTR)q->pid, (ULONGLONG)q->born, (ULONGLONG)(q->user + q->kernel), (double)q->mem_private, wstring(q->image.s, q->image.len / 2)});
+        if (!q->next) return true;
+        at += q->next;
+    }
+}
+wstring load_path(DWORD pid) { return path_of(pid); }
+bool load_of_windows(const wstring& image, const wstring& path) { return of_windows(image, path); }
 static vector<Group> grouped(vector<Proc> v, const wstring& self) {
     vector<Group> g;
     std::unordered_map<wstring, size_t> at;
