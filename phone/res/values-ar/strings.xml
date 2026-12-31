@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="n_computer">الكمبيوتر</string><string name="n_pc">PC</string><string name="n_device">الجهاز</string><string name="n_barq">برق</string>
+    <string name="sent">بعثت إشارة التشغيل</string><string name="sent_sub">بستنى الكمبيوتر يرد…</string>
+    <string name="on">الكمبيوتر اشتغل</string><string name="was_on">الكمبيوتر شغّال أصلاً</string>
+    <string name="quiet">انبعثت، ولسا ما رد</string><string name="quiet_sub">ممكن يكون شغّال عادي: الويندوز كثير مرات ما بيرد على هالسؤال.</string>
+    <string name="nowifi">التلفون مش على واي فاي</string><string name="nowifi_sub">الإشارة بتشتغل بالبيت، على نفس واي فاي الكمبيوتر.</string>
+    <string name="failed">ما زبط الإرسال</string>
+    <string name="again">ابعث كمان مرة</string><string name="settings">الإعدادات</string><string name="save">احفظ وجرّب</string>
+    <string name="mac">عنوان MAC للكمبيوتر</string><string name="mac_bad">12 رقم وحرف، زي 1A:2B:3C:4D:5E:6F</string>
+    <string name="ip">عنوانه بالبيت (اختياري)</string><string name="ip_sub">بس عشان نعرف إذا اشتغل، زي 192.168.1.20</string>
+    <string name="far">العنوان من برّا البيت (اختياري)</string><string name="far_sub">بس إذا الراوتر عندك بيمرّر الإشارة. الاسم أو الرقم وبعده المنفذ: home.example.net:9</string>
+    <string name="name">اسم التطبيق، اللي بتحكيه بالصوت</string>
+    <string name="voice">بالصوت</string>
+    <string name="voice_sub">عشان تحكي "OK Google, turn on PC"، مرة وحدة بس:\n1. افتح تطبيق Google Home وادخل على Automations (أو Routines).\n2. اكبس + واختار Personal.\n3. بالبداية (Starter) اختار الأمر الصوتي، واكتب: turn on PC\n4. بالإجراء (Action) اختار إضافة أمرك الخاص، واكتب: open %1$s\n5. احفظ وجرّبها.</string>
+</resources>

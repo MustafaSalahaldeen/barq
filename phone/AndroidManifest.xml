@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="barq.wake" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Several names for the same thing: only one of them is switched on, so that the voice finds it by the name one says. -->
+    <application android:label="@string/n_pc" android:icon="@mipmap/icon" android:allowBackup="false" android:supportsRtl="true" android:theme="@style/Dark">
+        <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
+        <activity-alias android:name=".AsComputer" android:targetActivity=".Main" android:exported="true" android:enabled="false" android:label="@string/n_computer">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".AsPc" android:targetActivity=".Main" android:exported="true" android:label="@string/n_pc">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".AsDevice" android:targetActivity=".Main" android:exported="true" android:enabled="false" android:label="@string/n_device">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".AsBarq" android:targetActivity=".Main" android:exported="true" android:enabled="false" android:label="@string/n_barq">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <service android:name=".Tile" android:exported="true" android:label="@string/n_pc" android:icon="@drawable/power" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+    </application>
+</manifest>

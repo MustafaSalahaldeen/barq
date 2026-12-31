@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="n_computer">Computer</string><string name="n_pc">PC</string><string name="n_device">My PC</string><string name="n_barq">Barq</string>
+    <string name="sent">The signal is sent</string><string name="sent_sub">Waiting for the computer to answer…</string>
+    <string name="on">The computer is on</string><string name="was_on">It is on already</string>
+    <string name="quiet">Sent, no answer yet</string><string name="quiet_sub">It may be on all the same: Windows often does not answer this question.</string>
+    <string name="nowifi">Not on Wi-Fi</string><string name="nowifi_sub">The signal works at home, on the Wi-Fi of the computer.</string>
+    <string name="failed">Could not send</string>
+    <string name="again">Send again</string><string name="settings">Settings</string><string name="save">Save and try</string>
+    <string name="mac">MAC address of the computer</string><string name="mac_bad">Twelve digits and letters, like 1A:2B:3C:4D:5E:6F</string>
+    <string name="ip">Its address at home (optional)</string><string name="ip_sub">Only to see whether it is on, like 192.168.1.20</string>
+    <string name="far">Address from outside (optional)</string><string name="far_sub">Only if your router passes the signal on. Name or number, then the port: home.example.net:9</string>
+    <string name="name">Name of the app, the one you say</string>
+    <string name="voice">By voice</string>
+    <string name="voice_sub">To say “OK Google, turn on PC”, once only:\n1. Open the Google Home app, then Automations (or Routines).\n2. Tap + and choose Personal.\n3. As the starter choose a voice command and type: turn on PC\n4. As the action choose to add your own and type: open %1$s\n5. Save it and try.</string>
+</resources>

@@ -2,3 +2,5 @@ dist/
 *.obj
 *.res
 .vs/
+*.apk
+*.keystore
