@@ -177,6 +177,11 @@ bool order_typed(const wstring& q, wstring& name, wstring& sub, wchar_t& ic, boo
     if (sure && !o.at) sub = T(L"Enter, then once more to be sure", L"Enter، وكمان مرة للتأكيد");
     return true;
 }
+int order_power(const wstring& q) { // what it does to the PC: as power(), or -1
+    Order o;
+    if (!order_now(q, o)) return -1;
+    return o.what == OFF ? 3 : o.what == RESTART ? 2 : o.what == SIGNOUT ? 4 : o.what == SLEEP ? 1 : -1;
+}
 static void louder(float d) { set_volume(std::clamp(std::round((sound.vol + d) * 20) / 20, 0.f, 1.f)); }
 void order_go(const wstring& q) {
     Order o;

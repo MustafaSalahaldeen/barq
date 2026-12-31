@@ -33,6 +33,7 @@ static void turn_to(const wstring& id) {
     note_say({L"", 0xE7F6, T(L"The sound goes here now", L"الصوت صار هون"), name_of(id), {0, 0, 0, 0}, false, [] { settings_open(L"tools"); }}, 3000);
 }
 void outs_event(const wstring& dev, bool here) {
+    if (here) rules_device(name_of(dev));
     if (demo || !cfg.b("outs.on", false)) return;
     if (!here) { if (came == dev) came.clear(); return; } // Windows goes back to the one before by itself
     came = dev;
