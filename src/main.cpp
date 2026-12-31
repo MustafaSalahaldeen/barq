@@ -426,6 +426,11 @@ bool selftest_cities();
 bool selftest_timers();
 bool selftest_voice();
 bool selftest_week();
+bool selftest_lan();
+bool selftest_remote();
+bool selftest_send();
+bool selftest_rules();
+bool selftest_past();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -486,6 +491,11 @@ static int selftest() {
     check(selftest_cities(), "the time in every city, found in both languages");
     check(selftest_timers(), "timers and stopwatch over a restart");
     check(selftest_voice(), "a tone written as a voice note and read back");
+    check(selftest_lan(), "encryption against the published examples");
+    check(selftest_remote(), "the phone remote: pairing, signatures, strange requests");
+    check(selftest_send(), "files to another PC: pairing, encryption, names");
+    check(selftest_rules(), "rules");
+    check(selftest_past(), "the time machine for windows");
     check(selftest_week(), "the report of the week from made-up files");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");

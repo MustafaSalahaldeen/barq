@@ -119,6 +119,7 @@ static const Page pages[] = {
     {L"barq:helper", L"Make room for a game", L"فضّي الجهاز للعبة"}, {L"barq:lock", L"Lock the programs with a PIN again", L"اقفل البرامج اللي عليها رقم سري"},
     {L"barq:screens", L"Mouse between screens", L"الماوس بين الشاشات"}, {L"barq:check", L"Check a file before opening it", L"افحص ملف قبل ما تفتحه"},
     {L"barq:clock", L"Clock: timers, stopwatch, cities", L"الساعة: مؤقتات وساعة توقيف ومدن"}, {L"barq:voice", L"Voice notes", L"ملاحظات صوتية"}, {L"barq:week", L"Report of the week", L"تقرير الأسبوع"},
+    {L"barq:remote", L"Phone as a remote", L"الموبايل ريموت"}, {L"barq:send", L"Send a file to another PC", L"ابعت ملف لجهاز ثاني"}, {L"barq:rules", L"Rules: when this, do that", L"القواعد: لما يصير هيك، اعمل هيك"}, {L"barq:past", L"Time machine for windows", L"آلة الزمن للنوافذ"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -801,6 +802,7 @@ struct ShelfPanel : Panel {
         Rc r = Rc{0, 0, W(), H()}.in(SH);
         back(r);
         text(T(L"Shelf", L"الرف"), {r.x + 20, r.y + 14, 200, 32}, 17, th.text, LEFT, 650);
+        if (!shelf.empty() && cfg.b("send.on", false)) iconbtn(id("shsend"), {r.r() - 84, r.y + 14, 32, 32}, 0xE724, [] { auto v = shelf; panels_close(), send_open(v); }, T(L"Send to another PC", L"ابعت لجهاز ثاني"));
         if (!shelf.empty()) iconbtn(id("clr"), {r.r() - 48, r.y + 14, 32, 32}, 0xE74D, [] { shelf_remove(vector<wstring>(shelf)); }, T(L"Empty the shelf. The files stay where they are.", L"فضّي الرف. الملفات نفسها بتضل مكانها."));
         Rc b{r.x + 12, r.y + 56, r.w - 24, r.h - 122};
         if (shelf.empty()) {

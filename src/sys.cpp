@@ -314,6 +314,7 @@ void set_dark_mode(bool on) {
     bg([] { SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 500, nullptr); });
 }
 void power(int what) {
+    if (only_said(fmt(L"power %d", what))) return; // a test must never end the work of somebody
     if (what == 0) { LockWorkStation(); return; }
     if (what == 1) { bg([] { SetSuspendState(FALSE, FALSE, FALSE); }); return; }
     HANDLE t;

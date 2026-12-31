@@ -40,11 +40,11 @@ wstring who_icon(const wstring& who) {
 void more_init() {
     if (demo) return;
     lock_init(), uses_sync(), plain_sync(), ways_init(), also_init();
-    across_sync(false), spaces_sync(), newcomers_sync();
+    across_sync(false), spaces_sync(), newcomers_sync(), near_init();
 }
 void more_tick(bool locked) {
     if (demo) return;
-    lock_tick(locked), across_tick(locked), ping_tick(), also_tick(locked); // also while the PC is locked: they stop by themselves then
+    lock_tick(locked), across_tick(locked), ping_tick(), also_tick(locked), near_tick(locked); // also while the PC is locked: they stop by themselves then
     waves_hold = locked;
     if (locked) return;
     ways_tick();
@@ -52,7 +52,7 @@ void more_tick(bool locked) {
 }
 void more_changed(const string& k) {
     auto is = [&](const char* p) { return k.empty() || k.rfind(p, 0) == 0; };
-    also_changed(k);
+    also_changed(k), near_changed(k);
     if (is("lock.")) lock_windows();
     if (is("uses.")) uses_sync();
     if (is("plain.")) plain_sync();
@@ -65,7 +65,7 @@ void more_changed(const string& k) {
 void more_windows() { lock_windows(); }
 void more_screens() { SetTimer(host, 230, 900, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), across_screens(); }); }
 void more_key(int n) { if (n == 220) plain_key(); if (n >= 240) ways_key(n); }
-void more_end() { ways_end(), across_end(), spaces_end(), newcomers_end(), lock_end(), ping_end(), help_end(), plain_end(), also_end(); }
+void more_end() { ways_end(), across_end(), spaces_end(), newcomers_end(), lock_end(), ping_end(), help_end(), plain_end(), also_end(), near_end(); }
 bool more_go(const wstring& w) {
     if (w == L"games") games_open();
     else if (w == L"ping") ping_open();
@@ -75,13 +75,14 @@ bool more_go(const wstring& w) {
     else if (w == L"lock") lock_all();
     else if (w == L"screens") across_open();
     else if (w == L"check" || w.rfind(L"check:", 0) == 0) check_open(w.substr(std::min<size_t>(6, w.size())));
-    else return also_go(w) || game_go(w);
+    else return also_go(w) || near_go(w) || game_go(w);
     return true;
 }
 #ifndef BARQ_PROF
 bool more_test(WPARAM, LPARAM) { return false; }
 #else
 bool more_test(WPARAM w, LPARAM l) { // 220 and up
+    if (w >= 300 && w < 320) return near_test((int)w - 300, l), true;
     extern void test_keys(int), test_wheel(WPARAM, LPARAM), test_waves(int), test_tones(int), test_orders(int);
     if (w == 250) return test_keys((int)l), true;
     if (w == 251) return test_waves((int)l), true;
