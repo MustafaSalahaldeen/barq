@@ -291,7 +291,8 @@ int install(bool quiet) {
     if (!installed_copy()) {
         quit_running();
         SHCreateDirectoryExW(nullptr, home_dir().c_str(), nullptr);
-        if (!CopyFileW(exe_path().c_str(), to.c_str(), FALSE)) {
+        if (!swap_in(exe_path(), to, home_dir() + L"\\Barq-before.exe")) {
+            if (quiet && PathFileExistsW(to.c_str())) ShellExecuteW(nullptr, nullptr, to.c_str(), nullptr, nullptr, SW_SHOWNORMAL); // nobody is left without a bar
             if (!quiet) MessageBoxW(nullptr, T(L"Barq could not be copied to its folder.", L"ما قدرت أنسخ برق لمجلده."), L"Barq", MB_ICONERROR);
             return 1;
         }
@@ -315,7 +316,7 @@ int uninstall() {
     DeleteFileW(link_file().c_str());
     RegDeleteTreeW(HKEY_CURRENT_USER, UNINST);
     if (installed_copy()) { // a program can't delete itself while it runs
-        wstring c = L"cmd.exe /d /c ping -n 3 127.0.0.1 >nul & del /q \"" + home_dir() + L"\\Barq.exe\" & rmdir \"" + home_dir() + L"\"";
+        wstring c = L"cmd.exe /d /c ping -n 3 127.0.0.1 >nul & del /q \"" + home_dir() + L"\\Barq.exe\" \"" + home_dir() + L"\\Barq-before.exe\" & rmdir \"" + home_dir() + L"\"";
         STARTUPINFOW si{sizeof si};
         PROCESS_INFORMATION pi{};
         if (CreateProcessW(nullptr, c.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, L"C:\\", &si, &pi)) CloseHandle(pi.hProcess), CloseHandle(pi.hThread);

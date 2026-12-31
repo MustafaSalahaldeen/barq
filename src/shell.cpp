@@ -284,7 +284,7 @@ struct Island : Surface {
         }
         float a = std::clamp(to(id("mix"), 1, 13), 0.f, 1.f), bh = bar_h(), w = 0, h = bh;
         wstring now = time_text(), left_ = timer_.on ? mmss(timer_.now()) : L"", date = date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM");
-        bool art = media.any && media.playing;
+        bool art = media.any && media.playing, mic = mic_muted() && cfg.b("mic.isl", true);
         float tw_ = tw(now, 14, 700), lw = left_.empty() ? 0 : tw(left_, 13, 600) + 28;
         wstring held_ = shelf.empty() || !cfg.b("shelf.on", true) ? L"" : std::to_wstring(shelf.size());
         float fw = held_.empty() ? 0 : tw(held_, 12.5f, 600) + 30;
@@ -304,7 +304,7 @@ struct Island : Surface {
         case MUSIC: case APP: w = 390, h = 124; break;
         case DAY: w = 340, h = 84; break;
         case FILES: w = 390, h = 104; break;
-        default: w = tw_ + dw + 36 + (art ? 28 : 0) + lw + fw;
+        default: w = tw_ + dw + 36 + (art ? 28 : 0) + lw + fw + (mic ? 34 : 0);
         }
         float z = cfg.b("island.bounce", true) ? .72f : 1;
         w = to(id("w"), w, 17, z), h = to(id("h"), h, 17, z);
@@ -312,13 +312,14 @@ struct Island : Surface {
         float rad = std::min(h / 2, 26.f) * th.radius;
         if (h > bh + 6) shadow(r, rad, 16, .10f);
         glass(r, rad, cfg.s("island.look", L"black") == L"black" && !th.light ? .9f : 0);
+        if (mic) stroke(r, rad, rgb(0xe5484d, .9f), 1.6f);
         Col t = fade(th.text, a), d = fade(th.dim, a), c = fade(th.accent, a);
         auto over_ = [&](const Ev& e) {
             if (e.kind == RCLICK) menu_shell(e.screen, L"island", 0);
             else if (e.kind == WHEEL && (state == TRACK || state >= MUSIC) && GetKeyState(VK_CONTROL) >= 0 && pages().size() > 1) page_turn(-e.wheel);
             else if (e.kind == WHEEL) set_volume(std::clamp(sound.vol + e.wheel * .02f, 0.f, 1.f)), island_say(0), shell_update();
             else if (e.kind == MCLICK) media_cmd(0);
-            else if (state == NOTE) { note_until = 0; if (auto f = note_now.go) f(); }
+            else if (state == NOTE) { auto f = note_now.act; note_until = 0, note_now.act = nullptr; if (f) f(); }
             else panel_open(L"home", e.rect, mon);
         };
         hit(id("island"), r, over_, CLICK | RCLICK | WHEEL | MCLICK);
@@ -449,6 +450,7 @@ struct Island : Surface {
             } else if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
             if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600), x += lw;
             if (fw) glyph(0xE838, {x + 2, r.y, 16, r.h}, 12, c), text(held_, {x + 22, r.y, fw, r.h - 1}, 12.5f, t, LEFT, 600);
+            if (mic) mic_mark(this, {r.r() - 40, r.cy() - 11, 32, 22}, a);
         }
         if (pg.size() > 1 && st != TRACK) {
             Rc q{r.r() - 13, r.y, 13, r.h};
@@ -875,7 +877,7 @@ void shell_tick() {
     last_time = now;
 }
 void note_say(const Note& n, int ms, bool all) {
-    if (demo) return;
+    if (demo || (hushed() && !n.now)) return;
     POINT p;
     GetCursorPos(&p);
     note_now = n, note_until = GetTickCount64() + ms, note_on = all ? nullptr : MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
@@ -890,7 +892,7 @@ static const ULONGLONG born = GetTickCount64(); // when Barq started
 void island_say(int what) {
     if (what == 4 && GetTickCount64() < note_until) return; // the note says more than "copied"
     static const char* sw[] = {"island.volume", "island.track", "island.timer", "island.lang", "island.copy"};
-    if (!cfg.b(sw[what], true) || demo) return;
+    if (!cfg.b(sw[what], true) || demo || (what == 1 && hushed())) return;
     if (GetTickCount64() - born < 3000) return; // the first look at everything is not news
     static const int ms[] = {1500, 3200, 8000, 1300, 1100};
     POINT p;

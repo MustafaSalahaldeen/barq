@@ -23,11 +23,11 @@ void win_top(HWND h) {
     if (!h) return;
     bool on = !win_on_top(h);
     if (!SetWindowPos(h, on ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)) // it runs as administrator
-        return note_say({L"", 0xE7BA, name_of(h), T(L"Windows does not let this one be changed", L"الويندوز ما بيسمح نغيّر هاي النافذة")}, 3000);
+        return note_say({L"", 0xE7BA, name_of(h), T(L"Windows does not let this one be changed", L"الويندوز ما بيسمح نغيّر هاي النافذة"), {0, 0, 0, 0}, true}, 3000);
     std::erase(tops, h);
     if (on) tops.push_back(h);
     mark_restore();
-    note_say({L"", (wchar_t)(on ? 0xE840 : 0xE77A), name_of(h), on ? T(L"Stays in front of all others", L"بتضل فوق الكل") : T(L"Like every other window again", L"رجعت عادية")}, 1800);
+    note_say({L"", (wchar_t)(on ? 0xE840 : 0xE77A), name_of(h), on ? T(L"Stays in front of all others", L"بتضل فوق الكل") : T(L"Like every other window again", L"رجعت عادية"), {0, 0, 0, 0}, true}, 1800);
 }
 int win_pale(HWND h) { for (auto& p : pales) if (p.h == h) return p.a * 100 / 255; return 100; }
 static void solid(Pale& p) {
@@ -46,10 +46,10 @@ void win_pale_set(HWND h, int pct) {
         DWORD f = 0;
         if (ex & WS_EX_LAYERED && (!GetLayeredWindowAttributes(h, &k, &a, &f) || f & LWA_COLORKEY)) return; // paints itself see-through already
         auto g = glass_windows();
-        if (std::find(g.begin(), g.end(), h) != g.end()) return note_say({L"", 0xE7BA, name_of(h), T(L"It has glass behind it already", L"عليها زجاج أصلاً")}, 2600);
+        if (std::find(g.begin(), g.end(), h) != g.end()) return note_say({L"", 0xE7BA, name_of(h), T(L"It has glass behind it already", L"عليها زجاج أصلاً"), {0, 0, 0, 0}, true}, 2600);
         SetLastError(0);
         if (!(ex & WS_EX_LAYERED) && !SetWindowLongW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED) && GetLastError())
-            return note_say({L"", 0xE7BA, name_of(h), T(L"Windows does not let this one be changed", L"الويندوز ما بيسمح نغيّر هاي النافذة")}, 3000);
+            return note_say({L"", 0xE7BA, name_of(h), T(L"Windows does not let this one be changed", L"الويندوز ما بيسمح نغيّر هاي النافذة"), {0, 0, 0, 0}, true}, 3000);
         pales.push_back({h, (ex & WS_EX_LAYERED) != 0, 255}), i = pales.end() - 1, mark_restore();
     }
     i->a = (BYTE)(255 * std::clamp(pct, 20, 99) / 100);

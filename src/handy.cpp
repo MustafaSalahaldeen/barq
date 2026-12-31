@@ -313,7 +313,7 @@ void layout_keep(wstring name) {
     size_t n = l.v.size();
     std::erase_if(layouts, [&](auto& x) { return x.name == name; });
     layouts.insert(layouts.begin(), l), layouts_save();
-    note_say({L"", 0xE7C4, fmt(T(L"\"%s\" saved", L"انحفظ \"%s\""), name.c_str()), fmt(T(L"%d windows", L"%d نافذة"), (int)n)}, 3500);
+    note_say({L"", 0xE7C4, fmt(T(L"\"%s\" saved", L"انحفظ \"%s\""), name.c_str()), fmt(T(L"%d windows", L"%d نافذة"), (int)n), {0, 0, 0, 0}, true}, 3500);
 }
 void layout_drop(size_t i) { if (i < layouts.size()) layouts.erase(layouts.begin() + i), layouts_save(); }
 void layout_apply(size_t i) {
@@ -331,7 +331,7 @@ void layout_apply(size_t i) {
     }
     if (front) activate(front);
     wstring sub = missing ? fmt(T(L"%d windows, %d not open now", L"%d نافذة، و%d مش مفتوحة هسا"), done, missing) : fmt(T(L"%d windows", L"%d نافذة"), done);
-    note_say({L"", 0xE7C4, layouts[i].name, sub}, 3000);
+    note_say({L"", 0xE7C4, layouts[i].name, sub, {0, 0, 0, 0}, true}, 3000);
 }
 void layout_menu(POINT p) {
     vector<std::pair<int, wstring>> v;

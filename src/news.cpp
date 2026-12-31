@@ -50,7 +50,7 @@ static void told(const wstring& id, const wstring& app, vector<wstring> lines) {
     News n = news_words(lines, app, cfg.b("news.text", true));
     Note o{L"", 0xEA8F, n.title, n.text};
     o.pic = id;
-    if (!id.empty()) o.go = [id] { ShellExecuteW(nullptr, nullptr, (L"shell:AppsFolder\\" + id).c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
+    if (!id.empty()) o.act = [id] { ShellExecuteW(nullptr, nullptr, (L"shell:AppsFolder\\" + id).c_str(), nullptr, nullptr, SW_SHOWNORMAL); };
     note_say(o, (int)(1000 * std::clamp(cfg.f("news.secs", 5), 2.f, 15.f)));
 }
 #ifdef BARQ_PROF

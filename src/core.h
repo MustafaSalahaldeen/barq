@@ -573,7 +573,7 @@ void wall_back(HMONITOR m);                // the one from before
 bool wall_had(HMONITOR m);
 
 // ---------------------------------------------------------------- the pieces
-struct Note { wstring emo; wchar_t icon = 0; wstring title, sub; Col col{0, 0, 0, 0}; wstring pic; std::function<void()> go; }; // pic: the icon of this program; go: what a click does
+struct Note { wstring emo; wchar_t icon = 0; wstring title, sub; Col col{0, 0, 0, 0}; bool now = false; std::function<void()> act; wstring pic; }; // now: also while Barq keeps quiet; act: a click on it; pic: the icon of this program
 void note_say(const Note& n, int ms, bool all = false); // the island tells it
 void banner_show(const wchar_t* emo, const wstring& title, const wstring& sub, int ms, bool always); // over a game
 void notes_save();
@@ -685,3 +685,48 @@ void wintools_key(int n);
 void wintools_sync();
 void wintools_windows();
 void wintools_end();
+
+// ---------------------------------------------------------------- modes, screen time, the microphone, new releases
+struct Seen { App app; vector<Place> at; };  // a program and the places of its windows (again.cpp)
+vector<Seen> seen_now();                     // everything that is open, games as well
+string seen_text(const vector<Seen>& v);
+vector<Seen> seen_read(const string& s);
+void seen_open(const vector<Seen>& from, const vector<App>& v, bool place); // v: which of them
+inline bool hushed() { return cfg.b("mode.hush", false); } // only what somebody just asked for is told (Note::now)
+
+struct Mode { wstring id, name; wchar_t icon; };
+vector<Mode> modes_list();
+extern const wchar_t mode_icons[12];
+const char* mode_key(const wstring& id, const char* what); // "mode.work.wall", stays valid
+const vector<Seen>& mode_apps(const wstring& id);
+void mode_apps_set(const wstring& id, const vector<Seen>& v);
+wstring mode_add();                          // one of your own, returns its id
+void mode_drop(const wstring& id);
+void mode_start(const wstring& id);          // nothing: back to how it was
+void mode_toggle(const wstring& id);
+wstring mode_sub(const wstring& id);         // what it does, in a few words
+void mode_row(Surface* s, Rc r);             // one button for each of them
+bool barq_go(const wstring& what);           // "mode:work", "back", "usage", "mic", "modes": from Start and the command line
+void own_keys();                             // takes or gives back the shortcuts of all these
+void own_key(int n);
+
+void usage_front();                          // another window may be in front
+void usage_tick(bool locked);                // once a second
+void usage_quit();
+void usage_open();
+void usage_delete();
+
+void mic_init();                             // or stops, as the settings say
+bool mic_any();                              // there is a microphone
+bool mic_muted();                            // and nobody hears it
+void mic_toggle();
+void mic_mark(Surface* s, Rc r, float a);    // the red sign
+
+void update_tick();
+void update_look(bool asked);                // asks now
+void update_go();                            // fetches, checks and changes to it: only after a click
+struct Update { enum { NONE, LOOKS, NEW, LOADS, BAD, SAME } st = NONE; wstring version, why; };
+extern Update update_;
+wstring update_before();                     // the version from before that can come back, or nothing
+void update_undo();
+bool swap_in(const wstring& from, const wstring& to, const wstring& before); // the new file takes its place, the old one is kept

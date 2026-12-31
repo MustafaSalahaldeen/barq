@@ -11,7 +11,6 @@ static const ULONGLONG STILL = 4000, WAIT = 3000, OFTEN = 5;
 static const ULONGLONG STILL = 45000, WAIT = 15000, OFTEN = 60;
 #endif
 
-struct Seen { App app; vector<Place> at; };
 static vector<Seen> before;    // the last time
 static ULONGLONG due = 0;      // when to ask
 static ULONGLONG session = 0;  // when this sign-in happened
@@ -52,10 +51,11 @@ static vector<Seen> parse(const wstring& all, ULONGLONG& when) {
     }
     return v;
 }
-static bool fits(const wstring& path_, const wstring& key) { // games, installers and tools of Windows are not opened again
+static bool fits(const wstring& path_, const wstring& key, bool any = false) { // games, installers and tools of Windows are not opened again
     wstring p = lower(path_), exe = p.substr(p.find_last_of(L'\\') + 1);
     if (p.empty() || key.empty() || p.find(L"\\temp\\") != wstring::npos || p.find(L"immersivecontrolpanel") != wstring::npos) return false;
     for (const wchar_t* x : {L"setup", L"install", L"unins", L"taskmgr", L"barq", L"credentialui", L"consent"}) if (exe.find(x) != wstring::npos) return false;
+    if (any) return true; // chosen by hand for a mode
     auto no = cfg.list("again.not", L"", L'|');
     return std::find(no.begin(), no.end(), key) == no.end() && !is_game(p);
 }
@@ -68,16 +68,19 @@ static App app_of(const Win& w) { // how it is started
     }
     return a;
 }
-static vector<Seen> look() {
+static vector<Seen> look(bool any = false) {
     vector<Seen> v;
     for (auto& w : wins) {
-        if (!fits(w.path, w.key)) continue;
+        if (!fits(w.path, w.key, any)) continue;
         auto i = std::find_if(v.begin(), v.end(), [&](auto& s) { return s.app.key == w.key; });
         if (i == v.end()) v.push_back({app_of(w), {}}), i = v.end() - 1;
         if (Place p = place_of(w); !p.key.empty()) i->at.push_back(p);
     }
     return v;
 }
+vector<Seen> seen_now() { wins_refresh(); return look(true); }
+string seen_text(const vector<Seen>& v) { return utf8(write(0, v)); }
+vector<Seen> seen_read(const string& s) { ULONGLONG w; return parse(wide(s), w); }
 static bool is_open(const wstring& key) { return std::any_of(wins.begin(), wins.end(), [&](auto& w) { return w.key == key; }); }
 vector<App> again_apps() {
     vector<App> v;
@@ -103,15 +106,16 @@ static void CALLBACK next_one(HWND h, UINT, UINT_PTR i, DWORD) { // one after th
     launch(queue.front()), queue.erase(queue.begin());
     SetTimer(h, i, 450, next_one);
 }
-void again_open(const vector<App>& v) {
+void seen_open(const vector<Seen>& from, const vector<App>& v, bool place) {
     if (v.empty()) return;
     old.clear(), jobs.clear(), fresh.clear();
     for (auto& w : wins) old.push_back(w.h);
-    if (cfg.b("again.place", true))
-        for (auto& s : before) if (std::any_of(v.begin(), v.end(), [&](auto& a) { return a.key == s.app.key; })) for (auto& p : s.at) jobs.push_back({p, nullptr});
+    if (place)
+        for (auto& s : from) if (std::any_of(v.begin(), v.end(), [&](auto& a) { return a.key == s.app.key; })) for (auto& p : s.at) jobs.push_back({p, nullptr});
     until = GetTickCount64() + 90000, queue = v;
     SetTimer(host, 95, 30, next_one);
 }
+void again_open(const vector<App>& v) { seen_open(before, v, cfg.b("again.place", true)); }
 void again_open() { again_open(again_apps()); }
 static void places() {
     if (jobs.empty()) return;
@@ -225,6 +229,7 @@ void again_tick() { // once a second
     static wstring set, saved;
     ++n;
     if (demo) return;
+    places(); // a mode opens programs as well
     if (!cfg.b("again.on", true)) { // switched off: nothing is kept
         if (offer && !offer->sample) offer->hide(true);
         before.clear(), due = 0;
@@ -237,7 +242,6 @@ void again_tick() { // once a second
         GetLastInputInfo(&li);
         if (GetTickCount() - li.dwTime < 3000 && !offer->hot && ++offer->seconds > 60) offer->hide(true); // it waits as long as nobody is there
     }
-    places();
     vector<wstring> keys;
     for (auto& w : wins) if (std::find(keys.begin(), keys.end(), w.key) == keys.end()) keys.push_back(w.key);
     std::sort(keys.begin(), keys.end());

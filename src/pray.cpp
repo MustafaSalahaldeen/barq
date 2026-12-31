@@ -210,8 +210,9 @@ void pray_say(int n, int what, int minutes, bool really) { // minutes: how long 
     else if (what == SAY_IQAMA) t = fmt(T(L"Iqamah for %s", L"حان وقت إقامة %s"), name.c_str()), sub = clock_text(std::max(0, iq));
     else t = fmt(T(L"Iqamah in %d min", L"باقي للإقامة %d د"), minutes), sub = name + L" · " + at_iq;
     bool main = what == SAY_ADHAN || what == SAY_IQAMA;
-    note_say({L"\U0001F54C", 0, t, sub}, what == SAY_ADHAN ? 30000 : main ? 20000 : 10000, true);
-    if (cfg.b("pray.game", true)) banner_show(L"\U0001F54C", t, sub, main ? 12000 : 7000, !really);
+    bool now = !really || cfg.b("mode.pray", true);
+    note_say({L"\U0001F54C", 0, t, sub, {0, 0, 0, 0}, now}, what == SAY_ADHAN ? 30000 : main ? 20000 : 10000, true);
+    if (cfg.b("pray.game", true) && (now || !hushed())) banner_show(L"\U0001F54C", t, sub, main ? 12000 : 7000, !really);
     if (really && what == SAY_ADHAN && cfg.b("pray.pause", true)) media_pause();
 }
 void pray_tick() {
