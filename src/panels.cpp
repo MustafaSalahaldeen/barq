@@ -116,6 +116,7 @@ static const Page pages[] = {
     {L"barq:disk", L"What takes up the disk", L"شو ماخذ مساحة القرص"}, {L"barq:health", L"Disk health", L"صحة الأقراص"},
     {L"barq:games", L"Game library", L"مكتبة الألعاب"}, {L"barq:ping", L"Connection check (ping)", L"فحص النت (بنج)"}, {L"barq:uses", L"Who uses the camera and microphone", L"مين بيستخدم الكاميرا والمايك"},
     {L"barq:helper", L"Make room for a game", L"فضّي الجهاز للعبة"}, {L"barq:lock", L"Lock the programs with a PIN again", L"اقفل البرامج اللي عليها رقم سري"},
+    {L"barq:screens", L"Mouse between screens", L"الماوس بين الشاشات"}, {L"barq:check", L"Check a file before opening it", L"افحص ملف قبل ما تفتحه"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -784,8 +785,9 @@ struct ShelfPanel : Panel {
             fill(q, 13 * th.radius, mix(th.fill, th.fill2, o));
             if (auto* p = icon(f)) img(p, {q.x + 10, q.y + 9, 28, 28});
             else glyph(0xE8A5, {q.x + 10, q.y, 28, q.h}, 18, th.dim);
-            text(shelf_name(f), {q.x + 48, q.y, q.w - 90, q.h - 1}, 13, th.text, LEFT, 500);
+            text(shelf_name(f), {q.x + 48, q.y, q.w - 120, q.h - 1}, 13, th.text, LEFT, 500);
             hit(k, q, [this, f](const Ev& e) { if (e.kind == DOWN) held = 0, shelf_pull(h, {f}); }, DOWN, f);
+            if (cfg.b("check.shelf", true)) iconbtn(kx ^ 3, {q.r() - 68, q.y + 8, 30, 30}, 0xEA18, [f] { panels_close(), check_open(f); }, T(L"Check it before opening it", L"افحصه قبل ما تفتحه"), 13);
             iconbtn(kx, {q.r() - 38, q.y + 8, 30, 30}, 0xE711, [f] { shelf_remove({f}); }, T(L"Take it off the shelf", L"شيله عن الرف"), 11);
         }
         unclip(), trim_hits(from, b);

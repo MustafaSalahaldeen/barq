@@ -984,3 +984,35 @@ bool dock_spot(POINT p, wstring& before);
 void shell_arrange();                      // bars and docks are painted again
 void card_add(const wstring& kind, const POINT* at = nullptr);
 void cards_arrange();
+
+// ---------------------------------------------------------------- mouse across screens, virtual desktops, checking a file, watch over startup, heavy programs
+// (across.cpp, spaces.cpp, check.cpp, newcomers.cpp, heavy.cpp; called by more.cpp)
+void more_screens();                       // from main.cpp, when they change
+void across_sync(bool again);              // starts or stops, as the settings say
+void across_tick(bool locked);
+void across_changed();
+void across_screens();                     // screens came or went
+void across_open();
+void across_end();
+void across_rows(Surface& u, Rows& s);
+
+void spaces_sync();
+void spaces_end();
+int spaces_count();                        // 0: not wanted
+int spaces_at();                           // which one is seen, from 0
+wstring spaces_tip();
+void spaces_go(int i);
+void spaces_wheel(int d);
+void spaces_menu(POINT p);
+void spaces_paint(Surface& u, Rc r);
+
+void check_open(const wstring& file);      // empty: asks for one
+void check_rows(Surface& u, Rows& s);
+
+void newcomers_sync();
+void newcomers_tick(bool locked);
+void newcomers_end();
+void newcomers_rows(Rows& s);
+
+void heavy_tick(bool locked);
+void heavy_rows(Surface& u, Rows& s);

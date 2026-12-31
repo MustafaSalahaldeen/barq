@@ -12,7 +12,7 @@ const vector<Kind> bar_kinds = {
     {L"clock", L"Clock and date", L"الساعة والتاريخ", 0xE823}, {L"desk", L"Show desktop", L"إظهار سطح المكتب", 0xE8FC},
     {L"power", L"Power", L"الطاقة", 0xE7E8},                  {L"pray", L"Next prayer", L"الصلاة الجاية", 0xE823},
     {L"bat", L"Batteries", L"البطاريات", 0xE83F},          {L"uses", L"Camera and microphone in use", L"الكاميرا والمايك لما يشتغلوا", 0xE722},
-    {L"ping", L"Connection check", L"فحص النت", 0xEC05},
+    {L"ping", L"Connection check", L"فحص النت", 0xEC05}, {L"spaces", L"Virtual desktops", L"أسطح المكتب", 0xE7C4},
 };
 const wchar_t* bar_left = L"start,title,media";
 const wchar_t* bar_right = pray_home() ? L"net,cpu,ram,disk,pray,weather,clip,tray,bat,lang,quick,notif" : L"net,cpu,ram,disk,weather,clip,tray,bat,lang,quick,notif";
@@ -41,6 +41,7 @@ struct Item {
     float ring = -1, w = 0;
     bool spark = false, play = false;
     float hold = 0; // room for the widest number, so that nothing jumps
+    int dots = 0;
 };
 
 struct Bar : Surface {
@@ -109,6 +110,11 @@ struct Bar : Surface {
             i.icon = 0xEC05, i.text = ping_text(), i.hold = 46, i.tip = ping_tip();
             if (i.text.empty()) i.text = L"...";
         }
+        else if (k == L"spaces") {
+            if (!(i.dots = spaces_count())) return false;
+            i.tip = spaces_tip();
+            if (i.dots > 9) i.text = fmt(L"%d / %d", spaces_at() + 1, i.dots), i.icon = 0xE7C4, i.dots = 0;
+        }
         else return false;
         float w = 20;
         if (i.icon && !i.text.empty()) w += 20;
@@ -117,6 +123,7 @@ struct Bar : Surface {
         if (i.img || i.emo) w += 24;
         if (i.ring >= 0) w += 22;
         if (i.spark) w += 40;
+        w += i.dots * 16;
         if (!i.text.empty()) w += std::max(i.hold, std::min(k == L"title" || k == L"media" ? 170.f : 220.f, tw(i.text, 13, 600)));
         if (!i.sub.empty()) w += 6 + std::max(i.hold, std::min(220.f, tw(i.sub, 13)));
         if (i.play) w += 24;
@@ -124,10 +131,11 @@ struct Bar : Surface {
         return true;
     }
     static void click(const wstring& k, const Ev& e, HMONITOR m) {
-        if (e.kind == RCLICK) return menu_shell(e.screen, k, 0);
+        if (e.kind == RCLICK) return k == L"spaces" ? spaces_menu(e.screen) : menu_shell(e.screen, k, 0);
         if (e.kind == WHEEL) {
             if (k == L"quick") set_volume(std::clamp(sound.vol + e.wheel * .02f, 0.f, 1.f)), island_say(0), shell_update();
             else if (k == L"media") media_cmd(e.wheel > 0 ? 1 : -1);
+            else if (k == L"spaces") spaces_wheel(e.wheel);
             return;
         }
         if (e.kind == MCLICK) { if (k == L"quick") set_mute(!sound.mute); else if (k == L"media") media_cmd(0); return; }
@@ -139,6 +147,7 @@ struct Bar : Surface {
         else if (k == L"disk") settings_open(L"clean");
         else if (k == L"uses") uses_open();
         else if (k == L"ping") ping_open();
+        else if (k == L"spaces") send_keys({VK_LWIN, VK_TAB});
         else if (k == L"clip") panel_open(L"clip", e.rect, m);
         else if (k == L"tray") panel_open(L"tray", e.rect, m);
         else if (k == L"lang") send_keys({VK_LWIN, VK_SPACE});
@@ -187,7 +196,7 @@ struct Bar : Surface {
         }
         if (arranging && sum > room) for (auto& i : v) sign_only(i, i.id); // all of them have to be within reach
         if (arranging) return v;
-        for (const wchar_t* k : {L"gpu", L"net", L"disk", L"cpu", L"desk", L"clock", L"weather", L"ram", L"bat", L"pray", L"media", L"title", L"clip"}) { // what goes first when it gets tight
+        for (const wchar_t* k : {L"gpu", L"net", L"disk", L"cpu", L"desk", L"spaces", L"clock", L"weather", L"ram", L"bat", L"pray", L"media", L"title", L"clip"}) { // what goes first when it gets tight
             if (sum <= room) break;
             std::erase_if(v, [&](auto& i) { return i.id == k ? sum -= i.w + 6, true : false; });
         }
@@ -217,6 +226,7 @@ struct Bar : Surface {
         if (i.icon2 && !i.text.empty()) x += 6, glyph(i.icon2, {x, r.y, 14, r.h}, 11, th.dim), x += 14;
         if (!i.sub.empty()) x += 6, text(i.sub, {x, r.y, r.r() - x - 8, r.h - 1}, 13, th.dim);
         hit(k, r, [m = mon, id_ = i.id](const Ev& e) { click(id_, e, m); }, CLICK | RCLICK | MCLICK | WHEEL, i.tip);
+        if (i.dots) spaces_paint(*this, {r.x + 10, r.y, r.w - 20, r.h});
         if (i.play) {
             Rc p{r.r() - 30, r.cy() - 11, 22, 22};
             uint64_t kp = id("barplay");
@@ -258,7 +268,7 @@ struct Bar : Surface {
         for (int z = 0; z < 2; ++z)
             for (auto& k : z ? cfg.list("bar.right", bar_right) : cfg.list("bar.left", bar_left)) {
                 Item i;
-                if (make(k, i)) s_ += i.id + i.text + i.sub + i.icon + i.icon2 + (i.spark ? fmt(L"%.2f", stats.cpu) : L"") + (i.play ? fmt(L"%d%p", media.playing, i.img) : L"");
+                if (make(k, i)) s_ += i.id + i.text + i.sub + i.icon + i.icon2 + (i.dots ? fmt(L"%d,%d", spaces_at(), i.dots) : L"") + (i.spark ? fmt(L"%.2f", stats.cpu) : L"") + (i.play ? fmt(L"%d%p", media.playing, i.img) : L"");
             }
         return s_;
     }

@@ -247,7 +247,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SETTINGCHANGE:
         if (w == SPI_SETDESKWALLPAPER || (l && !wcscmp((PCWSTR)l, L"ImmersiveColorSet"))) SetTimer(h, T_WALL, 700, nullptr);
         return 0;
-    case WM_DISPLAYCHANGE: SetTimer(h, T_WALL, 500, nullptr), SetTimer(h, T_BUILD, 900, nullptr), SetTimer(h, T_CARDS, 1000, nullptr); return 0;
+    case WM_DISPLAYCHANGE: more_screens(), SetTimer(h, T_WALL, 500, nullptr), SetTimer(h, T_BUILD, 900, nullptr), SetTimer(h, T_CARDS, 1000, nullptr); return 0;
     case WM_WTSSESSION_CHANGE:
         if (w == WTS_SESSION_LOCK) locked = true, calm_end();
         if (w == WTS_SESSION_UNLOCK) locked = false, touch_all();
@@ -409,6 +409,11 @@ bool selftest_helper();
 bool selftest_outs();
 bool selftest_plain();
 bool selftest_arrange();
+bool selftest_across();
+bool selftest_spaces();
+bool selftest_check();
+bool selftest_newcomers();
+bool selftest_heavy();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -453,6 +458,11 @@ static int selftest() {
     check(selftest_outs(), "which headphones take the sound");
     check(selftest_arrange(), "what is dragged lands where it was dropped, once");
     check(selftest_plain(), "plain text, and the clipboard as it was");
+    check(selftest_across(), "the mouse crosses at the same real height, to the pixel");
+    check(selftest_spaces(), "virtual desktops from what Explorer writes down");
+    check(selftest_check(), "who signed a file, where it came from, and no promises");
+    check(selftest_newcomers(), "a program that adds itself to the start is told about once");
+    check(selftest_heavy(), "a program that keeps eating the PC, and one that only works hard for a moment");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");

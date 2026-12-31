@@ -766,6 +766,7 @@ struct Settings : Window, Rows {
         head(T(L"Microphone", L"المايك"));
         sw(T(L"Mute it from anywhere", L"كتم المايك من أي مكان"), T(L"Ctrl+Alt+M, or the button in the quick settings. It holds for every program.", L"Ctrl+Alt+M، أو الزر بالإعدادات السريعة. وبينكتم عن كل البرامج."), "mic.on", true);
         if (cfg.b("mic.on", true)) sw(T(L"Red sign in the island", L"إشارة حمرا بالجزيرة"), T(L"As long as nobody can hear you", L"طول ما المايك مكتوم"), "mic.isl", true);
+        check_rows(*this, *this);
         uses_rows(*this, *this), outs_rows(*this, *this);
         head(T(L"Task Manager", L"مدير المهام"));
         sw(T(L"The one of Barq", L"تبع برق"), T(L"From the processor and memory in the bar, and from every menu", L"من المعالج والرام اللي بالبار، ومن كل القوائم"), "tasks.own", true);
@@ -773,6 +774,7 @@ struct Settings : Window, Rows {
             sw(T(L"Also with Ctrl+Shift+Esc", L"وكمان مع Ctrl+Shift+Esc"), T(L"In place of the one of Windows. That one stays in Ctrl+Alt+Del.", L"بدل تبع ويندوز. وهداك بيضل موجود بـ Ctrl+Alt+Del"), "keys.tasks", true);
             button(id("topen"), {x, y + 4, 170, 38}, 0xE9D9, T(L"Open it", L"افتحه"), [] { tasks_open(); }, true), y += 54;
         }
+        heavy_rows(*this, *this);
         head(T(L"Places of windows", L"ترتيب النوافذ"));
         for (size_t i = 0; i < layouts.size(); ++i) {
             Rc r = row(layouts[i].name, fmt(T(L"%d windows", L"%d نافذة"), (int)layouts[i].v.size()), 54, 200, 0xE7C4);
@@ -994,6 +996,7 @@ struct Settings : Window, Rows {
         sw(T(L"Only the screen in use stays bright", L"بس الشاشة اللي بتستعملها بتضل مضوية"), T(L"It follows you from screen to screen", L"وبتلحقك من شاشة لشاشة"), "dim.on", false);
         num(T(L"How dark", L"قديش عتمة"), L"", "dim.much", .1f, .95f, .6f, L"%.0f%%", .05f, 100);
         sw(T(L"Key: Ctrl+Alt+D", L"اختصار: Ctrl+Alt+D"), L"", "dim.key", true);
+        across_rows(*this, *this);
         head(T(L"Hide everything at once", L"إخفاء سريع"));
         sw(T(L"Key: Ctrl+Alt+H", L"اختصار: Ctrl+Alt+H"), T(L"All windows go away. Once more brings them back.", L"كل النوافذ بتختفي. وكمان مرة بترجع."), "hide.key", true);
         sw(T(L"Mute the sound as well", L"واكتم الصوت كمان"), L"", "hide.mute", true);
@@ -1098,6 +1101,7 @@ struct Settings : Window, Rows {
             button(id("agtry"), {x, y + 4, 190, 38}, 0xE7F4, T(L"See what it looks like", L"شوف شكل السؤال"), [] { again_sample(); }), y += 54;
         }
         head(T(L"What starts with Windows", L"اللي بيفتح مع الويندوز"));
+        newcomers_rows(*this);
         if (starts.empty() && !demo) starts = startup_list();
         for (size_t i = 0; i < starts.size(); ++i) {
             auto& s_ = starts[i];
