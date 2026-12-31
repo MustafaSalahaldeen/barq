@@ -9,6 +9,8 @@ const vector<Kind> card_kinds = {
     {L"note", L"Note", L"ورقة ملاحظات", 0xE70B}, {L"hours", L"Weather hour by hour", L"الطقس ساعة بساعة", 0xE706},
     {L"habit", L"Habits", L"عادات", 0xE73E}, {L"quran", L"Daily portion of the Quran", L"وِرد القرآن", 0xE736},
     {L"photo", L"Photos", L"صور", 0xEB9F},
+    {L"hands", L"Clock with hands", L"ساعة بعقارب", 0xE823}, {L"thin", L"Large thin clock", L"ساعة كبيرة رفيعة", 0xE823}, {L"bold", L"Large bold clock", L"ساعة كبيرة عريضة", 0xE823},
+    {L"words", L"The time in Arabic words", L"الساعة بالكلمات", 0xE8D2}, {L"quiet", L"Both dates and the moon", L"التاريخين والقمر", 0xE787},
 };
 
 // ================================================================ cards
@@ -27,7 +29,7 @@ struct Card : Surface {
     wstring number; // of a note
     Edit note;
     static SIZE base(const wstring& k) {
-        if (SIZE z; daily_size(k, z) || photo_size(k, z)) return z;
+        if (SIZE z; daily_size(k, z) || photo_size(k, z) || also_size(k, z)) return z;
         if (k == L"clock") return {340, 170};
         if (k == L"date") return {190, 190};
         if (k == L"weather") return {340, 190};
@@ -56,7 +58,7 @@ struct Card : Surface {
         SIZE z = base(kind);
         Rc r{4, 4, (float)z.cx - 8, (float)z.cy - 8};
         float alpha_ = cfg.f("cards.glass", 1);
-        if (alpha_ > .05f) glass(r, 26 * th.radius);
+        if (alpha_ > .05f && !also_glass(kind)) glass(r, 26 * th.radius);
         hit(id("card"), {0, 0, W(), H()}, [this](const Ev& e) {
             if (e.kind == DOWN) { GetCursorPos(&grab), grab.x -= px, grab.y -= py, moved = false; }
             else if (e.kind == DRAG) {
@@ -79,11 +81,11 @@ struct Card : Surface {
                 else if (kind == L"pray" || kind == L"soon") settings_open(L"pray");
                 else if (kind == L"zikr") zikr_next();
                 else if (kind == L"note" || kind == L"todo") focus = &note;
-                else if (daily_click(kind) || photo_click(kind)) {}
+                else if (daily_click(kind) || photo_click(kind) || also_click(kind)) {}
                 else panel_open(L"home", {px, py, px + pw, py + ph}, mon);
             }
         }, CLICK | RCLICK | DOWN | DRAG | UP | WHEEL);
-        if (daily_card(*this, kind, r) || photo_card(*this, kind, r)) {
+        if (daily_card(*this, kind, r) || photo_card(*this, kind, r) || also_card(*this, kind, r)) {
             SIZE now = base(kind);
             if (std::abs(now.cy * s - ph) > 2) ui([this] { if (std::find(surfaces.begin(), surfaces.end(), this) != surfaces.end()) place(px, py, pw, (int)(base(kind).cy * s)); }); // one line more or less
         } else if (kind == L"clock") {
@@ -206,7 +208,11 @@ struct Card : Surface {
             area(id("note"), {r.x + 18, r.y + 28, r.w - 36, r.h - 44}, note, T(L"Write here...", L"اكتب هون..."), cfg.f("note.size", 16), c);
         }
     }
-    float scale_() { return dpi_of(mon) * zoom; }
+    float scale_() { // never wider than the screen, an upright one is narrow
+        MONITORINFO mi{sizeof mi};
+        float k = dpi_of(mon) * zoom;
+        return GetMonitorInfoW(mon, &mi) ? std::min(k, (mi.rcMonitor.right - mi.rcMonitor.left) / (float)base(kind).cx) : k;
+    }
 };
 static vector<Card*> cards;
 void cards_build() {
@@ -257,7 +263,7 @@ void cards_tick(bool minute) {
     bool st = now - stats_at > 3900;
     if (st) stats_at = now;
     for (auto* c : cards)
-        if (minute || c->kind == L"music" || (st && c->kind == L"system")) c->touch();
+        if (minute || c->kind == L"music" || (st && c->kind == L"system") || also_second(c->kind)) c->touch();
 }
 
 // ================================================================ the calm screen

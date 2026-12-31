@@ -569,6 +569,7 @@ struct Settings : Window, Rows {
             v.push_back(e), cfg.setlist("cards", v, L';');
         }});
         chips(c, 200);
+        also_card_rows(*this, *this);
         head(T(L"Photos", L"الصور"));
         {
             wstring p = cfg.s("photo.path");

@@ -958,3 +958,33 @@ void plain_sync();
 void plain_rows(Surface& u, Rows& s);
 void plain_end();
 extern bool plain_key_free;
+
+// ---------------------------------------------------------------- large clocks, occasions, timers and stopwatch, cities, voice notes, the week
+// (also.cpp calls them all; clocks, occasion, timers, cities, voice, week .cpp)
+void also_init();
+void also_tick(bool locked);               // once a second
+void also_end();
+bool also_go(const wstring& what);         // "barq:clock" and so on
+bool also_test(int n, int l);              // for tests
+bool also_size(const wstring& kind, SIZE& z);
+bool also_card(Surface& u, const wstring& kind, Rc r);
+bool also_click(const wstring& kind);
+bool also_glass(const wstring& kind);      // this card paints what is behind it itself
+bool also_second(const wstring& kind);     // and this one wants to be painted once a second
+int also_home_h(int seen);                 // how high its lines in the home panel are
+void also_home(Surface& u, float x, float y, float w);
+void also_day_rows(Surface& u, Rows& s);
+void also_card_rows(Surface& u, Rows& s);
+
+struct Type { const wchar_t* fam; float size; int weight; Col c; int align = CENTER; bool rtl = false; Col low{}; float soft = 0; }; // low: the colour at its lower end; soft: a little dark around it
+void type_at(Pic& p, const wstring& s, float x, float base, const Type& y);
+void type_mid(Pic& p, const wstring& s, float x, float middle, const Type& y);
+void type_in(Pic& p, const wstring& s, Rc r, Type y);
+float type_w(const wstring& s, const Type& y);
+bool font_there(const wchar_t* fam);
+bool clock_size(const wstring& kind, SIZE& z);
+bool clock_card(Surface& u, const wstring& kind, Rc r);
+bool clock_own_glass(const wstring& kind);
+bool clock_second(const wstring& kind);
+void clock_rows(Surface& u, Rows& s);
+void words_ar(int minutes, wstring& hour, wstring& rest); // the time in Arabic words
