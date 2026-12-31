@@ -2,13 +2,16 @@
 #include "core.h"
 
 void also_init() {}
-void also_tick(bool) {}
+void also_tick(bool locked) {
+    if (demo || locked) return;
+    occ_tick();
+}
 void also_end() {}
 bool also_go(const wstring&) { return false; }
 bool also_test(int, int) { return false; }
-bool also_size(const wstring& k, SIZE& z) { return clock_size(k, z); }
-bool also_card(Surface& u, const wstring& k, Rc r) { return clock_card(u, k, r); }
-bool also_click(const wstring&) { return false; }
+bool also_size(const wstring& k, SIZE& z) { return clock_size(k, z) || occ_size(k, z); }
+bool also_card(Surface& u, const wstring& k, Rc r) { return clock_card(u, k, r) || occ_card(u, k, r); }
+bool also_click(const wstring& k) { return occ_click(k); }
 bool also_glass(const wstring& k) { return clock_own_glass(k); }
 bool also_second(const wstring& k) { return clock_second(k); }
 int also_home_h(int) { return 0; }

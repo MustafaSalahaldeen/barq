@@ -463,7 +463,7 @@ wstring hijri_text(bool year);
 bool hijri_on();
 SYSTEMTIME today();
 SYSTEMTIME day_plus(SYSTEMTIME t, int days);
-struct Soon { wstring name; const wchar_t* emo; SYSTEMTIME day; int days; };
+struct Soon { wstring name; const wchar_t* emo; SYSTEMTIME day; int days; wstring key; unsigned col = 0; int span = 354; }; // key: which one, "@9" for Ramadan; span: how many days the ring on its card stands for
 vector<Soon> soon_list();
 wstring days_text(int n);
 bool date_read(const wstring& s, SYSTEMTIME& o);
@@ -988,3 +988,25 @@ bool clock_own_glass(const wstring& kind);
 bool clock_second(const wstring& kind);
 void clock_rows(Surface& u, Rows& s);
 void words_ar(int minutes, wstring& hour, wstring& rest); // the time in Arabic words
+
+struct Occ { // an occasion of one's own
+    wstring name;
+    SYSTEMTIME day{};
+    int emo = 0;
+    unsigned col = 0;                      // 0: the accent
+    bool yearly = false;
+    int from = 0;                          // when it was written down, 20261231
+    wstring key() const;
+    const wchar_t* sign() const;
+};
+bool occ_read(const wstring& entry, Occ& o); // of the list "soon.list"
+wstring occ_write(const Occ& o);
+Occ occ_new(const wstring& name, const SYSTEMTIME& d);
+int occ_next(const Occ& o, const SYSTEMTIME& now, SYSTEMTIME& d);
+vector<Soon> occ_soon(const SYSTEMTIME& now);
+bool occ_size(const wstring& kind, SIZE& z);
+bool occ_card(Surface& u, const wstring& kind, Rc r);
+bool occ_click(const wstring& kind);
+void occ_rows(Surface& u, Rows& s);
+void occ_more_rows(Surface& u, Rows& s);
+void occ_tick();

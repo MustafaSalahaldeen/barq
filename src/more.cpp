@@ -39,11 +39,11 @@ wstring who_icon(const wstring& who) {
 
 void more_init() {
     if (demo) return;
-    lock_init(), uses_sync(), plain_sync();
+    lock_init(), uses_sync(), plain_sync(), also_init();
 }
 void more_tick(bool locked) {
     if (demo) return;
-    lock_tick(locked), ping_tick(); // also while the PC is locked: they stop by themselves then
+    lock_tick(locked), ping_tick(), also_tick(locked); // also while the PC is locked: they stop by themselves then
     if (locked) return;
     uses_tick(), help_tick();
 }
@@ -56,14 +56,14 @@ void more_changed(const string& k) {
 }
 void more_windows() { lock_windows(); }
 void more_key(int n) { if (n == 220) plain_key(); }
-void more_end() { lock_end(), ping_end(), help_end(), plain_end(); }
+void more_end() { lock_end(), ping_end(), help_end(), plain_end(), also_end(); }
 bool more_go(const wstring& w) {
     if (w == L"games") games_open();
     else if (w == L"ping") ping_open();
     else if (w == L"uses") uses_open();
     else if (w == L"helper") help_open();
     else if (w == L"lock") lock_all();
-    else return game_go(w);
+    else return also_go(w) || game_go(w);
     return true;
 }
 #ifndef BARQ_PROF
@@ -79,7 +79,7 @@ bool more_test(WPARAM w, LPARAM l) { // 220 and up
     else if (w == 225) test_themes((int)l);
     else if (w == 226) test_conns();
     else if (w == 227) test_games();
-    else return false;
+    else return w >= 260 && w < 270 && also_test((int)w - 260, (int)l);
     return true;
 }
 #endif

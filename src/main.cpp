@@ -409,6 +409,7 @@ bool selftest_helper();
 bool selftest_outs();
 bool selftest_plain();
 bool selftest_clocks();
+bool selftest_occasion();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -453,6 +454,7 @@ static int selftest() {
     check(selftest_outs(), "which headphones take the sound");
     check(selftest_plain(), "plain text, and the clipboard as it was");
     check(selftest_clocks(), "the time in Arabic words, large clocks");
+    check(selftest_occasion(), "occasions, those of every year and old entries");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");

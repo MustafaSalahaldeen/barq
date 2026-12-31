@@ -70,7 +70,7 @@ struct Settings : Window, Rows {
         bad_date = !date_read(day_date.t, d);
         if (bad_date || n.empty()) return;
         auto v = cfg.list("soon.list", L"", L';');
-        v.push_back(n + fmt(L"|%d-%d-%d", d.wYear, d.wMonth, d.wDay));
+        v.push_back(occ_write(occ_new(n, d)));
         day_name.put(L""), day_date.put(L""), cfg.setlist("soon.list", v, L';');
     }
     bool key(WPARAM k) override { if (k == VK_ESCAPE) return hide(true), true; return false; }
@@ -664,15 +664,7 @@ struct Settings : Window, Rows {
         quran_rows();
         head(T(L"Days that are coming", L"المناسبات الجاية"));
         sw(T(L"Ramadan and both Eids", L"رمضان والعيدين"), L"", "soon.islam", pray_home());
-        auto v = cfg.list("soon.list", L"", L';');
-        for (size_t i = 0; i < v.size(); ++i) {
-            auto at = v[i].find_last_of(L'|');
-            if (at == wstring::npos) continue;
-            SYSTEMTIME d{};
-            wchar_t b[64]{};
-            if (date_read(v[i].substr(at + 1), d)) GetDateFormatEx(ar ? L"ar-JO" : L"en-GB", 0, &d, L"dddd, d MMMM yyyy", b, 64, nullptr);
-            drop_row(id("sx", i), v[i].substr(0, at), b, 0xE787, [v, i]() mutable { v.erase(v.begin() + i), cfg.setlist("soon.list", v, L';'); });
-        }
+        occ_more_rows(*this, *this), occ_rows(*this, *this);
         field(id("dn"), {x, y, w - 300, 42}, day_name, T(L"Exam, trip, birthday", L"امتحان، سفرة، عيد ميلاد"), 0xE710);
         field(id("dd"), {x + w - 292, y, 166, 42}, day_date, T(L"day/month/year", L"يوم/شهر/سنة"));
         button(id("da"), {x + w - 118, y, 118, 42}, 0, T(L"Add", L"أضف"), [this] { add_day(); }, true), y += 48;
