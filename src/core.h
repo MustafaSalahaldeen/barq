@@ -1204,6 +1204,16 @@ void seek_open(const wstring& path);
 vector<SeekHit> seek_for(const wstring& q, size_t most); // for Start; empty while it is off
 void seek_rows(Surface& u, Rows& s);
 
+bool mine_size(const wstring& kind, SIZE& z);
+bool mine_card(Surface& u, const wstring& kind, Rc r);
+bool mine_click(const wstring& kind);
+bool mine_glass(const wstring& kind);
+bool mine_second(const wstring& kind);
+vector<Kind> mine_kinds();                 // the cards of one's own, valid until the next call
+void mine_open(int n);                     // the window where they are made; 0: any
+void mine_end();
+void mine_rows(Surface& u, Rows& s);
+
 void five_init();
 void five_tick(bool locked);               // once a second
 void five_changed(const string& key);

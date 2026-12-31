@@ -567,6 +567,7 @@ struct Settings : Window, Rows {
         vector<std::pair<wstring, std::function<void()>>> c;
         for (auto& k : card_kinds) c.push_back({T(k.en, k.arb), [n = wstring(k.id)] { card_add(n); }});
         chips(c, 200);
+        mine_rows(*this, *this);
         also_card_rows(*this, *this);
         head(T(L"Photos", L"الصور"));
         {

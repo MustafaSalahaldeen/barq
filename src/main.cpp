@@ -504,6 +504,8 @@ static int selftest() {
     check(selftest_qr(), "QR codes read back, and are the same as those of others");
     extern bool selftest_often();
     check(selftest_often(), "Start by the hour: habits, fading, broken files");
+    extern bool selftest_mine();
+    check(selftest_mine(), "cards of one's own: files strictly read, targets, permissions");
     extern bool selftest_seek();
     check(selftest_seek(), "text inside screenshots: kept, broken files, found in both languages");
     extern bool selftest_speak();
