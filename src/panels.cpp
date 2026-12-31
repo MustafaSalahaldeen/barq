@@ -107,7 +107,7 @@ struct Calc { // 2*(3+4)^2, 15% , and so on
     double sum() { double v = mul(); for (;;) { sp(); if (*p == L'+') ++p, op = true, v += mul(); else if (*p == L'-') ++p, op = true, v -= mul(); else return v; } }
     static bool eval(const wstring& s, double& v) { Calc c{s.c_str()}; v = c.sum(); c.sp(); return c.ok && c.op && !*c.p && std::isfinite(v); }
 };
-struct Page { const wchar_t *uri, *en, *arb; };
+namespace { struct Page { const wchar_t *uri, *en, *arb; }; }
 static const Page pages[] = {
     {L"barq:tasks", L"Task Manager", L"مدير المهام"}, {L"barq:usage", L"Screen time", L"وقت الشاشة"}, {L"barq:mic", L"Mute the microphone", L"كتم المايك"}, {L"barq:back", L"Back from the mode", L"ارجع من الوضع"},
     {L"barq:reminders", L"Reminders", L"التذكيرات"}, {L"barq:adhkar", L"Adhkar", L"أذكار الصباح والمساء"},

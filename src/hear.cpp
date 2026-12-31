@@ -137,6 +137,7 @@ struct Own { // a registry of its own for as long as this lives
         SHFileOperationW(&o);
     }
 };
+namespace {
 struct Ear {
     ComPtr<ISpRecognizer> rec;
     ComPtr<ISpRecoContext> con;
@@ -197,6 +198,7 @@ struct Ear {
         return true;
     }
 };
+}
 }
 wstring hear_number(int n) { // 0 to 100, as it is said
     static const wchar_t* a[] = {L"zero", L"one", L"two", L"three", L"four", L"five", L"six", L"seven", L"eight", L"nine", L"ten", L"eleven", L"twelve", L"thirteen", L"fourteen", L"fifteen", L"sixteen", L"seventeen", L"eighteen", L"nineteen"};

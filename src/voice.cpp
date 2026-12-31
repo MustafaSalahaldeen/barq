@@ -193,6 +193,7 @@ using MOUTH = FakeMouth;
 using EARS = Ears;
 using MOUTH = Mouth;
 #endif
+namespace {
 struct Take {
     std::atomic<bool> stop{false}, listens{false}, over{false};
     std::atomic<int> ms{0}, why{FINE};
@@ -200,6 +201,7 @@ struct Take {
     wstring file;
     int most = 600;
 };
+}
 struct Heard { std::atomic<bool> stop{false}; std::atomic<float> at{0}, to{-1}; wstring file; };
 struct Kept_ { wstring file, name; double sec = -1; FILETIME t{}; };
 }

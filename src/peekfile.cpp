@@ -88,7 +88,7 @@ static wstring item_path(IFolderView* v, int i) {
     CoTaskMemFree(p), CoTaskMemFree(c);
     return o;
 }
-struct Spot { wstring path; int at = -1, of = 0; };
+namespace { struct Spot { wstring path; int at = -1, of = 0; }; }
 Spot peek_step(IFolderView* v, int by) { // 0: what is selected, otherwise the one so many further, which is then selected
     Spot s;
     int i = -1;

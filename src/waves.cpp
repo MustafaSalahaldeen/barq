@@ -46,7 +46,7 @@ static unsigned painted = 0, looked = 0;
 float waves_room() { return cfg.b("island.waves", false) && cfg.b("look.motion", true) && song_like(media, GetTickCount64()) ? BARS * BAR + (BARS - 1) * GAP + 9 : 0; }
 // Painting the whole island for a few bars would be a waste many times a second. So its picture is kept without
 // them where they stand, and they alone are drawn over that.
-struct Spot { float x, cy, h; Col c; bool now = false, there = false; RECT r{}; vector<unsigned> below; };
+namespace { struct Spot { float x, cy, h; Col c; bool now = false, there = false; RECT r{}; vector<unsigned> below; }; }
 static std::map<Surface*, Spot> spots;
 void waves_paint(Surface& u, float x, float cy, float h, Col c) {
     if (demo) for (int i = 0; i < BARS; ++i) waves.h[i] = std::initializer_list<float>{.45f, .8f, 1, .6f, .35f}.begin()[i];

@@ -284,7 +284,7 @@ static int say_what = -1;
 static ULONGLONG say_until = 0;
 static HMONITOR say_on = nullptr;
 // When several programs play, the island turns the pages: every song, then programs that only make a sound (a call, a game).
-struct Page { wstring key; bool app; int vol; };
+namespace { struct Page { wstring key; bool app; int vol; }; }
 static wstring isl_app; // the program that is shown instead of a song
 static vector<Page> pages() {
     vector<Page> v;

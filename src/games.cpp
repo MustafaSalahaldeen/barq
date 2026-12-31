@@ -8,7 +8,7 @@ struct Game {
     long long last = 0; // when it was played, seconds since 1970
     bool fav = false;
 };
-struct Mark { bool fav = false; long long last = 0; };
+namespace { struct Mark { bool fav = false; long long last = 0; }; }
 }
 static vector<Game> games;
 static ULONGLONG looked = 0;

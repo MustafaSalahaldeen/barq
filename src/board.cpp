@@ -14,7 +14,7 @@ struct Stroke {
     Rc size;                                                  // of a text, measured once
 };
 using Strokes = vector<std::shared_ptr<Stroke>>;
-struct Page { Strokes s; bool dark = false, grid = false; vector<Strokes> undo, redo; };
+namespace { struct Page { Strokes s; bool dark = false, grid = false; vector<Strokes> undo, redo; }; }
 static const float PW = 1920, PH = 1080;                      // the page; always all of it is seen, whatever the window is like
 static const size_t MOST_PAGES = 30, MOST_STROKES = 5000, MOST_DOTS = 20000;
 static const unsigned colours[] = {0, 0xf0453a, 0xf59e0b, 0x22a35a, 0x2f7df6, 0x9b51e0};

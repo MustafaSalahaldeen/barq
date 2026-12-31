@@ -9,7 +9,7 @@
 #include <shlobj.h>
 
 static const size_t MOST = 3000, LONGEST = 4000; // pictures (the newest ones), letters of each
-struct Shot { wstring path, text; ULONGLONG time = 0, size = 0; };
+namespace { struct Shot { wstring path, text; ULONGLONG time = 0, size = 0; }; }
 
 // ================================================================ the file
 static const char* HEAD = "barq shots 1\n";
