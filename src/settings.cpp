@@ -337,9 +337,11 @@ struct Settings : Window, Rows {
         plain_rows(*this, *this);
         head(T(L"Search and calendar", L"البحث والتقويم"));
         sw(T(L"Commands in Start", L"أوامر بقائمة ابدأ"), T(L"\"shut down in an hour\", \"volume 30\", \"timer 10\", \"mute\"", L"\"طفّي بعد ساعة\"، \"الصوت 30\"، \"مؤقت 10\"، \"اكتم\""), "start.orders", true);
+        often_rows(*this, *this);
         sw(T(L"Files in Start's search", L"ملفات ببحث قائمة ابدأ"), T(L"From the index Windows keeps anyway. Nothing leaves this PC.", L"من فهرس ويندوز الموجود أصلاً. وما بيطلع إشي من جهازك."), "start.files", true);
         pick(T(L"Search the web with", L"محرك البحث"), L"", "start.web", L"https://www.google.com/search?q=", {{L"https://www.google.com/search?q=", L"Google"}, {L"https://duckduckgo.com/?q=", L"DuckDuckGo"}, {L"https://www.bing.com/search?q=", L"Bing"}}, 320);
         sw(T(L"The week begins on Sunday", L"الأسبوع بيبدأ الأحد"), L"", "general.sunday", true);
+        speak_rows(*this, *this);
     }
     // ------------------------------------------------------------ wallpapers
     ID2D1Bitmap* thumb(const wstring& k) {
@@ -574,6 +576,7 @@ struct Settings : Window, Rows {
         vector<std::pair<wstring, std::function<void()>>> c;
         for (auto& k : card_kinds) c.push_back({T(k.en, k.arb), [n = wstring(k.id)] { card_add(n); }});
         chips(c, 200);
+        mine_rows(*this, *this);
         also_card_rows(*this, *this);
         head(T(L"Photos", L"الصور"));
         {
@@ -762,6 +765,7 @@ struct Settings : Window, Rows {
         sw(T(L"With Ctrl+Alt+X", L"مع Ctrl+Alt+X"), fun_key_free[0] ? L"" : T(L"Another program has it already", L"برنامج ثاني ماخذ هالاختصار"), "ink.key", true);
         sw(T(L"Drawings fade by themselves", L"الرسم بيختفي لحاله"), T(L"Good for explaining something", L"منيح لما تشرح إشي لحدا"), "ink.fade", false);
         if (cfg.b("ink.fade", false)) num(T(L"After", L"بعد"), T(L"Seconds", L"ثواني"), "ink.secs", 1, 20, 4, L"%.0f", 1);
+        go_row(T(L"Whiteboard", L"لوح الرسم"), T(L"Pages to draw and write on, kept for the next time", L"صفحات للرسم والكتابة، بتضل محفوظة للمرة الجاية"), 0xE70F, id("tboard"), T(L"Open", L"افتح"), [this] { hide(true), board_open(); });
         go_row(T(L"Record a GIF", L"تسجيل GIF"), T(L"A part of the screen, up to 15 seconds, without sound", L"جزء من الشاشة، لحد 15 ثانية، بدون صوت"), 0xE8B2, id("tgif"), T(L"Open", L"افتح"), [] { fun_soon(1); });
         sw(T(L"With Ctrl+Alt+G", L"مع Ctrl+Alt+G"), fun_key_free[1] ? T(L"Once more stops it", L"وكمان مرة بتوقّفه") : T(L"Another program has it already", L"برنامج ثاني ماخذ هالاختصار"), "gif.key", true);
         num(T(L"At most", L"أطول إشي"), T(L"Seconds", L"ثواني"), "gif.secs", 3, 15, 15, L"%.0f", 1);
@@ -773,6 +777,7 @@ struct Settings : Window, Rows {
         pick(T(L"Colour code", L"كود اللون"), L"", "pick.form", L"hex", {{L"hex", L"\u200E#3FA2C8"}, {L"rgb", L"\u200Ergb()\u200E"}, {L"hsl", L"\u200Ehsl()\u200E"}}, 270);
         sw(T(L"Volume of each program", L"صوت لكل برنامج"), T(L"In the quick settings", L"بالإعدادات السريعة"), "quick.apps", true);
         sw(T(L"Keys", L"اختصارات"), T(L"Ctrl+Alt with T: text, C: colour, W: the first layout below", L"Ctrl+Alt مع T: نص، C: لون، W: أول ترتيب تحت"), "keys.tools", true);
+        seek_rows(*this, *this);
         head(T(L"Microphone", L"المايك"));
         sw(T(L"Mute it from anywhere", L"كتم المايك من أي مكان"), T(L"Ctrl+Alt+M, or the button in the quick settings. It holds for every program.", L"Ctrl+Alt+M، أو الزر بالإعدادات السريعة. وبينكتم عن كل البرامج."), "mic.on", true);
         if (cfg.b("mic.on", true)) sw(T(L"Red sign in the island", L"إشارة حمرا بالجزيرة"), T(L"As long as nobody can hear you", L"طول ما المايك مكتوم"), "mic.isl", true);

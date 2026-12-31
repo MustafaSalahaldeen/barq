@@ -175,6 +175,7 @@ struct Arrange : WinFrame {
             }
         } else
             for (auto& k : card_kinds) v.push_back({{3, false, true, k.id, T(k.en, k.arb), {}, k.icon, this}, [n = wstring(k.id)] { card_add(n); }});
+        if (arrange_tab == 2) for (auto& k : mine_kinds()) v.push_back({{3, false, true, k.id, k.en, {}, k.icon, this}, [n = wstring(k.id)] { card_add(n); }});
         return v;
     }
     void paint() override {

@@ -200,7 +200,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w >= 120 && w < 130) own_key((int)w - 120);
         if (w == 100) shot_open();
         if (w == 210 || w == 211) fun_key((int)w - 210);
-        if ((w >= 220 && w < 230) || (w >= 240 && w < 270)) more_key((int)w);
+        if ((w >= 220 && w < 230) || (w >= 240 && w < 270) || (w >= 340 && w < 360)) more_key((int)w);
         if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
 #ifdef BARQ_PROF
@@ -524,6 +524,16 @@ static int selftest() {
     check(selftest_gif(), "a GIF holds what was seen, and only what has changed");
     check(selftest_photo(), "photos fill the card, the right way up");
     check(selftest_qr(), "QR codes read back, and are the same as those of others");
+    extern bool selftest_often();
+    check(selftest_often(), "Start by the hour: habits, fading, broken files");
+    extern bool selftest_mine();
+    check(selftest_mine(), "cards of one's own: files strictly read, targets, permissions");
+    extern bool selftest_board();
+    check(selftest_board(), "whiteboard: kept, broken files, eraser, points that say nothing");
+    extern bool selftest_seek();
+    check(selftest_seek(), "text inside screenshots: kept, broken files, found in both languages");
+    extern bool selftest_speak();
+    check(selftest_speak(), "voice commands: all that can be said is understood, what is dangerous asks");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");
@@ -567,6 +577,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (auto d = arg(L"--data"); !d.empty()) set_data_dir(d);
     if (has(L"--guard")) return guard_main((DWORD)_wtoi(arg(L"--guard").c_str()));
     if (has(L"--pdf")) return pdf_main(arg(L"--pdf"), std::clamp(_wtoi(arg(L"--pdf", 2).c_str()), 100, 4000));
+    if (has(L"--seek")) return seek_main();
+    if (has(L"--hear")) return hear_main(_wtoi(arg(L"--hear").c_str()));
+#ifdef BARQ_PROF
+    extern int hear_test(const wstring&, const wstring&, int, int);
+    if (has(L"--heartest")) return hear_test(arg(L"--heartest"), arg(L"--heartest", 2), _wtoi(arg(L"--heartest", 3).c_str()), _wtoi(arg(L"--heartest", 4).c_str()));
+#endif
     if (has(L"--tweak")) return tweak_main(arg(L"--tweak"), arg(L"--tweak", 2) == L"on");
     if (has(L"--startup")) return startup_main(_wtoi(arg(L"--startup", 1).c_str()), _wtoi(arg(L"--startup", 2).c_str()), _wtoi(arg(L"--startup", 3).c_str()), arg(L"--startup", 4));
 

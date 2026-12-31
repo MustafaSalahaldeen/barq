@@ -121,6 +121,7 @@ static const Page pages[] = {
     {L"barq:screens", L"Mouse between screens", L"الماوس بين الشاشات"}, {L"barq:check", L"Check a file before opening it", L"افحص ملف قبل ما تفتحه"},
     {L"barq:clock", L"Clock: timers, stopwatch, cities", L"الساعة: مؤقتات وساعة توقيف ومدن"}, {L"barq:voice", L"Voice notes", L"ملاحظات صوتية"}, {L"barq:week", L"Report of the week", L"تقرير الأسبوع"},
     {L"barq:remote", L"Phone as a remote", L"الموبايل ريموت"}, {L"barq:send", L"Send a file to another PC", L"ابعت ملف لجهاز ثاني"}, {L"barq:rules", L"Rules: when this, do that", L"القواعد: لما يصير هيك، اعمل هيك"}, {L"barq:past", L"Time machine for windows", L"آلة الزمن للنوافذ"},
+    {L"barq:board", L"Whiteboard", L"لوح الرسم"}, {L"barq:mycards", L"Make a desktop card", L"صمّم كرت لسطح المكتب"}, {L"barq:find", L"Text inside screenshots", L"نص جوّا اللقطات"}, {L"barq:listen", L"Say a command (voice)", L"احكي أمر بالصوت"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -180,6 +181,8 @@ struct Start : Panel {
     vector<Res> res;
     vector<FileHit> files;
     int sel = 0;
+    vector<App> usual;   // what is usually opened at this hour: found once, or the list would jump
+    bool usual_done = false;
     Start() {
         which = L"start", focus = &q;
         q.changed = [this] { find(); };
@@ -313,6 +316,7 @@ struct Start : Panel {
                 size_t i = 0;
                 while (i < res.size() && res[i].sc < 1000 && norm(res[i].a.name) == s_) ++i;
                 return res.insert(res.begin() + i, {{n, L"barq:order:" + q.t, L"", L"", L""}, at, ic, 1000}), true; }()) {}
+        if (cfg.b("seek.start", true)) for (auto& x : seek_for(q.t, 3)) res.push_back({{x.near_, L"barq:picture:" + x.path, L"", L"", L""}, T(L"In a screenshot", L"جوّا لقطة"), 0xEB9F});
         res.push_back({{q.t, L"search-ms:query=" + url_encode(q.t), L"", L"files", L""}, T(L"Search in files", L"ابحث بالملفات"), 0xE8B7});
         res.push_back({{q.t, cfg.s("start.web", L"https://www.google.com/search?q=") + url_encode(q.t), L"", L"web", L""}, T(L"Search the web", L"ابحث بالإنترنت"), 0xE774});
         std::erase_if(files, [&](auto& f) { return !file_fits(f.name, q.t); }), show_files();
@@ -330,18 +334,21 @@ struct Start : Panel {
         scroll = std::clamp(scroll, std::max(0.f, row_y(sel) + 46 - (H() - 2 * SH - 130)), sel ? row_y(sel) : 0.f); // what is chosen can be seen
         return true;
     }
-    void tile(const App& a, Rc c, uint64_t k) {
+    void tile(const App& a, Rc c, uint64_t k, bool guess = false) {
         float o = hov(k), z = 40 + 3 * o;
         fill(c.in(3), 13 * th.radius, fade(th.fill2, o));
         Rc i{c.cx() - z / 2, c.y + 32 - z / 2, z, z};
         if (auto* b = icon(a.target)) img(b, i);
         else fill(i, 11, th.fill), text(a.name.substr(0, 1), i, 17, th.dim, CENTER, 600);
         text(a.name, {c.x + 6, c.y + 57, c.w - 12, 20}, 11.5f, mix(th.dim, th.text, .5f + o / 2), CENTER);
-        hit(k, c, [this, a](const Ev& e) {
+        hit(k, c, [this, a, guess](const Ev& e) {
             if (e.kind == CLICK) return go(a);
             const App& p = a;
             bool on = pinned(p.key);
-            int r = popup(h, e.screen, {{1, T(L"Open", L"فتح")}, {2, T(L"Run as administrator", L"تشغيل كمسؤول")}, {0, L""}, {3, on ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")}, {4, T(L"Uninstall...", L"إزالة البرنامج...")}});
+            vector<std::pair<int, wstring>> m{{1, T(L"Open", L"فتح")}, {2, T(L"Run as administrator", L"تشغيل كمسؤول")}, {0, L""}, {3, on ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")}, {4, T(L"Uninstall...", L"إزالة البرنامج...")}};
+            if (guess) m.push_back({5, T(L"Never suggest this", L"لا تقترحه أبدًا")});
+            int r = popup(h, e.screen, m);
+            if (r == 5) often_never(a.key), std::erase_if(usual, [&](auto& x) { return x.key == a.key; }), touch();
             if (r == 1) go(a);
             if (r == 2) go(a, true);
             if (r == 3) pin(p, !on), shell_update(true);
@@ -400,6 +407,12 @@ struct Start : Panel {
                     ix += 28;
                 }
                 y += 60;
+            }
+            if (!usual_done && !all_apps.empty()) usual_done = true, usual = often_now(N);
+            if (!usual.empty()) {
+                head(T(L"Usual at this time", L"عادةً بهالوقت"), b.x + 8, y), y += 26;
+                for (int n = 0; n < (int)usual.size(); ++n) if (y > b.y - 82) tile(usual[n], {b.x + n * cw, y, cw, 82}, id("usual", n), true);
+                y += 92;
             }
             if (!pins.empty()) {
                 head(T(L"Pinned", L"المثبتة"), b.x + 8, y), y += 26;

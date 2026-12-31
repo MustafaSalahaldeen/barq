@@ -370,7 +370,7 @@ struct Island : Surface {
         case MUSIC: case APP: w = 390, h = 124; break;
         case DAY: w = 340, h = 84; break;
         case FILES: w = 390, h = 104; break;
-        default: w = tw_ + dw + 36 + uses_mark(nullptr, 0, 0, 0) + voice_mark(nullptr, 0, 0, 0) + near_mark(nullptr, 0, 0, 0) + (art ? 28 : 0) + ww + lw + fw + (mic ? 34 : 0);
+        default: w = tw_ + dw + 36 + uses_mark(nullptr, 0, 0, 0) + speak_mark(nullptr, 0, 0, 0) + near_mark(nullptr, 0, 0, 0) + (art ? 28 : 0) + ww + lw + fw + (mic ? 34 : 0);
         }
         float z = cfg.b("island.bounce", true) ? .72f : 1;
         w = to(id("w"), w, 17, z), h = to(id("h"), h, 17, z);
@@ -378,7 +378,7 @@ struct Island : Surface {
         float rad = std::min(h / 2, 26.f) * th.radius;
         if (h > bh + 6) shadow(r, rad, 16, .10f);
         glass(r, rad, cfg.s("island.look", L"black") == L"black" && !th.light ? .9f : 0);
-        if (mic || voice_on()) stroke(r, rad, rgb(0xe5484d, .9f), voice_on() ? 2.6f : 1.6f);
+        if (bool red = voice_on() || speak_on(); mic || red) stroke(r, rad, rgb(0xe5484d, .9f), red ? 2.6f : 1.6f);
         Col t = fade(th.text, a), d = fade(th.dim, a), c = fade(th.accent, a);
         auto over_ = [&](const Ev& e) {
             if (e.kind == RCLICK) menu_shell(e.screen, L"island", 0);
@@ -527,7 +527,7 @@ struct Island : Surface {
             if (fw) glyph(0xE838, {x + 2, r.y, 16, r.h}, 12, c), text(held_, {x + 22, r.y, fw, r.h - 1}, 12.5f, t, LEFT, 600);
             if (mic) mic_mark(this, {r.r() - 40, r.cy() - 11, 32, 22}, a);
             float mr = r.r() - (mic ? 46 : 8);
-            mr -= voice_mark(this, mr, r.cy(), a), mr -= near_mark(this, mr, r.cy(), a), uses_mark(this, mr, r.cy(), a);
+            mr -= speak_mark(this, mr, r.cy(), a), mr -= near_mark(this, mr, r.cy(), a), uses_mark(this, mr, r.cy(), a);
         }
         if (pg.size() > 1 && st != TRACK) {
             Rc q{r.r() - 13, r.y, 13, r.h};

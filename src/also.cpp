@@ -26,11 +26,11 @@ bool also_go(const wstring& w) {
     else return false;
     return true;
 }
-bool also_size(const wstring& k, SIZE& z) { return clock_size(k, z) || occ_size(k, z) || cities_size(k, z); }
-bool also_card(Surface& u, const wstring& k, Rc r) { return clock_card(u, k, r) || occ_card(u, k, r) || cities_card(u, k, r); }
-bool also_click(const wstring& k) { return occ_click(k) || (k == L"cities" && (clock_open(2), true)); }
-bool also_glass(const wstring& k) { return clock_own_glass(k); }
-bool also_second(const wstring& k) { return clock_second(k); }
+bool also_size(const wstring& k, SIZE& z) { return clock_size(k, z) || occ_size(k, z) || cities_size(k, z) || mine_size(k, z); }
+bool also_card(Surface& u, const wstring& k, Rc r) { return clock_card(u, k, r) || occ_card(u, k, r) || cities_card(u, k, r) || mine_card(u, k, r); }
+bool also_click(const wstring& k) { return occ_click(k) || (k == L"cities" && (clock_open(2), true)) || mine_click(k); }
+bool also_glass(const wstring& k) { return clock_own_glass(k) || mine_glass(k); }
+bool also_second(const wstring& k) { return clock_second(k) || mine_second(k); }
 
 // the home panel
 static bool b_clock() { return cfg.b("clock.home", true); }

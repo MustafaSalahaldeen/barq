@@ -1063,7 +1063,7 @@ vector<wstring> words_of(const wstring& s); // remind.cpp: small letters, and wh
 double word_number(const wstring& w);      // -1: it is none
 bool words_when(const wstring& s, long long now, const int m[6], long long& at); // "in an hour", "الساعة 11"; nothing else may be in it
 long long clock_now();
-bool order_typed(const wstring& q, wstring& name, wstring& sub, wchar_t& ic, bool& sure); // sure: it wants a second Enter
+bool order_typed(const wstring& q, wstring& name, wstring& sub, wchar_t& ic, bool& sure, bool any = false); // sure: it wants a second Enter; any: also with commands in Start switched off
 void order_go(const wstring& q);
 
 bool song_like(const Media& m, ULONGLONG now); // rt.cpp: a song, not a clip somebody flicks through
@@ -1267,3 +1267,58 @@ void badges_look();
 void badges_open();
 void badges_changed(const string& key);
 void badges_rows(Surface& u, Rows& s);
+
+// ---------------------------------------------------------------- text inside screenshots, Start by the hour, cards of one's own, whiteboard, voice commands
+// (five.cpp calls them all; hear, speak, seek, often, mine, board .cpp)
+vector<wstring> hear_languages();          // offline ones, "en-US"
+wstring hear_number(int n);                // 0 to 100, as it is said
+int hear_main(int ms);                     // the process that listens
+
+void speak_start(bool held);               // held: until the keys are let go; otherwise a click, and a second one ends it
+void speak_stop(bool lost);
+bool speak_on();                           // the microphone is open
+void speak_look();
+void speak_sync();
+void speak_tick(bool locked);
+float speak_mark(Surface* s, float right, float cy, float a); // in the island, with the sign of the voice notes
+void speak_rows(Surface& u, Rows& s);
+void order_words(vector<wstring>& v);      // orders.cpp: what can be said, for hear.cpp
+bool order_harmless(const wstring& q);     // it costs nobody their work
+
+wstring read_pixels(const vector<uint32_t>& px, int w, int h); // rt.cpp: the text in a picture; not on the UI thread
+int read_largest();                        // the longest side the reader takes
+struct SeekHit { wstring path, near_; };
+vector<App> often_now(size_t most);         // what is usually opened at this hour
+void often_never(const wstring& key);
+void often_tick(bool locked);
+void often_end();
+void often_rows(Surface& u, Rows& s);
+int seek_main();                           // the process that reads pictures
+void seek_sync();
+void seek_tick(bool locked);
+void seek_end();
+void seek_window();
+void seek_open(const wstring& path);
+vector<SeekHit> seek_for(const wstring& q, size_t most); // for Start; empty while it is off
+void seek_rows(Surface& u, Rows& s);
+
+bool mine_size(const wstring& kind, SIZE& z);
+bool mine_card(Surface& u, const wstring& kind, Rc r);
+bool mine_click(const wstring& kind);
+bool mine_glass(const wstring& kind);
+bool mine_second(const wstring& kind);
+vector<Kind> mine_kinds();                 // the cards of one's own, valid until the next call
+void mine_open(int n);                     // the window where they are made; 0: any
+void mine_end();
+void mine_rows(Surface& u, Rows& s);
+
+void board_open();
+void board_end();
+
+void five_init();
+void five_tick(bool locked);               // once a second
+void five_changed(const string& key);
+void five_key(int n);                      // 340 to 359
+void five_end();
+bool five_go(const wstring& what);         // "barq:board" and so on
+bool five_test(int n, int l);              // for tests
