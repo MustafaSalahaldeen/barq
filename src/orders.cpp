@@ -135,9 +135,9 @@ static wstring span_text(double sec) {
     wstring a = h ? many(h, L"ساعة", L"ساعتين", L"ساعات") : L"", b = m ? many(m, L"دقيقة", L"دقيقتين", L"دقايق") : L"";
     return h && m ? a + L" و" + b : a + b;
 }
-bool order_typed(const wstring& q, wstring& name, wstring& sub, wchar_t& ic, bool& sure) {
+bool order_typed(const wstring& q, wstring& name, wstring& sub, wchar_t& ic, bool& sure, bool any) {
     Order o;
-    if (q.empty() || !cfg.b("start.orders", true) || !order_now(q, o)) return false;
+    if (q.empty() || !(any || cfg.b("start.orders", true)) || !order_now(q, o)) return false;
     sure = o.what == OFF || o.what == RESTART || o.what == SIGNOUT;
     sub = T(L"Enter does it", L"Enter بيعملها");
     int n = (int)std::lround(o.n);
@@ -204,6 +204,19 @@ void order_go(const wstring& q) {
     case PREV: return media_cmd(-1);
     case SHOT: return shot_open();
     default: return;
+    }
+}
+
+bool order_harmless(const wstring& q) { Order o; return order_now(q, o) && o.what != OFF && o.what != RESTART && o.what != SIGNOUT && o.what != SLEEP; }
+void order_words(vector<wstring>& v) { // the English ones. "S all of it" and "N before|after" with a number in between
+    for (auto& p : phrases) for (auto& x : split(p.words, L'|')) {
+        bool en = !x.empty();
+        for (wchar_t c : x) en &= c == L' ' || (c >= L'a' && c <= L'z');
+        if (!en) continue;
+        if (p.what == VOL || p.what == LIGHT_) v.insert(v.end(), {L"N " + x + L"|", L"N " + x + L" to|", L"N " + x + L"|percent"});
+        else if (p.what == TIMER) { v.insert(v.end(), {L"N " + x + L"|minutes", L"S " + x + L" one minute"}); if (x.find(L' ') != wstring::npos) v.insert(v.end(), {L"N " + x + L" for|minutes", L"S " + x + L" for one minute"}); }
+        else v.push_back(L"S " + x);
+        if (p.what == OFF || p.what == RESTART || p.what == SLEEP) v.insert(v.end(), {L"N " + x + L" in|minutes", L"S " + x + L" in an hour"});
     }
 }
 

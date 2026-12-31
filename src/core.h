@@ -1060,7 +1060,7 @@ vector<wstring> words_of(const wstring& s); // remind.cpp: small letters, and wh
 double word_number(const wstring& w);      // -1: it is none
 bool words_when(const wstring& s, long long now, const int m[6], long long& at); // "in an hour", "الساعة 11"; nothing else may be in it
 long long clock_now();
-bool order_typed(const wstring& q, wstring& name, wstring& sub, wchar_t& ic, bool& sure); // sure: it wants a second Enter
+bool order_typed(const wstring& q, wstring& name, wstring& sub, wchar_t& ic, bool& sure, bool any = false); // sure: it wants a second Enter; any: also with commands in Start switched off
 void order_go(const wstring& q);
 
 bool song_like(const Media& m, ULONGLONG now); // rt.cpp: a song, not a clip somebody flicks through
@@ -1169,3 +1169,28 @@ void week_end();
 void week_rows(Surface& u, Rows& s);
 string usage_text();                       // usage.txt with what is not in it yet: "2026-12-31|path|name|sec"
 bool good_moment();                        // for a word nobody waits for: somebody is there, and nothing fills the screen
+
+// ---------------------------------------------------------------- text inside screenshots, Start by the hour, cards of one's own, whiteboard, voice commands
+// (five.cpp calls them all; hear, speak, seek, often, own, board .cpp)
+vector<wstring> hear_languages();          // offline ones, "en-US"
+wstring hear_number(int n);                // 0 to 100, as it is said
+int hear_main(int ms);                     // the process that listens
+
+void speak_start(bool held);               // held: until the keys are let go; otherwise a click, and a second one ends it
+void speak_stop(bool lost);
+bool speak_on();                           // the microphone is open
+void speak_look();
+void speak_sync();
+void speak_tick(bool locked);
+float speak_mark(Surface* s, float right, float cy, float a); // in the island, with the sign of the voice notes
+void speak_rows(Surface& u, Rows& s);
+void order_words(vector<wstring>& v);      // orders.cpp: what can be said, for hear.cpp
+bool order_harmless(const wstring& q);     // it costs nobody their work
+
+void five_init();
+void five_tick(bool locked);               // once a second
+void five_changed(const string& key);
+void five_key(int n);                      // 340 to 359
+void five_end();
+bool five_go(const wstring& what);         // "barq:board" and so on
+bool five_test(int n, int l);              // for tests
