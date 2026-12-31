@@ -971,7 +971,7 @@ bool also_card(Surface& u, const wstring& kind, Rc r);
 bool also_click(const wstring& kind);
 bool also_glass(const wstring& kind);      // this card paints what is behind it itself
 bool also_second(const wstring& kind);     // and this one wants to be painted once a second
-int also_home_h(int seen);                 // how high its lines in the home panel are
+int also_home_h();                         // how high its lines in the home panel are
 void also_home(Surface& u, float x, float y, float w);
 void also_day_rows(Surface& u, Rows& s);
 void also_card_rows(Surface& u, Rows& s);
@@ -1010,3 +1010,19 @@ bool occ_click(const wstring& kind);
 void occ_rows(Surface& u, Rows& s);
 void occ_more_rows(Surface& u, Rows& s);
 void occ_tick();
+
+wstring norm(const wstring& s);            // Arabic letters people mix up count as the same (panels.cpp)
+void focus_state(int& part, int& round);   // work and rest in turns, to be kept over a restart (daily.cpp)
+void focus_resume(int part, int round);
+void timers_init();
+void timers_tick();
+void timers_end();
+bool timers_any();
+bool timers_near(wstring& t, float& full); // the one that ends first, for the island
+int timers_home_h();
+void timers_home(Surface& u, float x, float y, float w);
+void clock_open(int tab);                  // timers, stopwatch, cities
+void clock_touch();
+void cities_paint(Surface& u, Rc r, Edit& q, float& scroll, float& most);
+bool cities_size(const wstring& kind, SIZE& z);
+bool cities_card(Surface& u, const wstring& kind, Rc r);

@@ -10,7 +10,7 @@ const vector<Kind> card_kinds = {
     {L"habit", L"Habits", L"عادات", 0xE73E}, {L"quran", L"Daily portion of the Quran", L"وِرد القرآن", 0xE736},
     {L"photo", L"Photos", L"صور", 0xEB9F},
     {L"hands", L"Clock with hands", L"ساعة بعقارب", 0xE823}, {L"thin", L"Large thin clock", L"ساعة كبيرة رفيعة", 0xE823}, {L"bold", L"Large bold clock", L"ساعة كبيرة عريضة", 0xE823},
-    {L"words", L"The time in Arabic words", L"الساعة بالكلمات", 0xE8D2}, {L"quiet", L"Both dates and the moon", L"التاريخين والقمر", 0xE787}, {L"days", L"Countdown to an occasion", L"عدّاد لمناسبة", 0xE787},
+    {L"words", L"The time in Arabic words", L"الساعة بالكلمات", 0xE8D2}, {L"quiet", L"Both dates and the moon", L"التاريخين والقمر", 0xE787}, {L"days", L"Countdown to an occasion", L"عدّاد لمناسبة", 0xE787}, {L"cities", L"The time in other cities", L"الوقت بمدن ثانية", 0xE774},
 };
 
 // ================================================================ cards

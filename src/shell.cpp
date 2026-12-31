@@ -295,7 +295,9 @@ struct Island : Surface {
             if (st >= MUSIC && !vols_wanted && !demo && cfg.b("island.scroll", true)) vols_wanted = true, vols_read();
         }
         float a = std::clamp(to(id("mix"), 1, 13), 0.f, 1.f), bh = bar_h(), w = 0, h = bh;
-        wstring now = time_text(), left_ = timer_.on ? mmss(timer_.now()) : L"", date = date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM");
+        wstring now = time_text(), left_, date = date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM");
+        float left_full = 0;
+        timers_near(left_, left_full); // the one that ends first
         bool art = media.any && media.playing, mic = mic_muted() && cfg.b("mic.isl", true);
         float tw_ = tw(now, 14, 700), lw = left_.empty() ? 0 : tw(left_, 13, 600) + 28;
         wstring held_ = shelf.empty() || !cfg.b("shelf.on", true) ? L"" : std::to_wstring(shelf.size());
@@ -470,7 +472,7 @@ struct Island : Surface {
                 text(small_, {x + 26, r.y, dw - 22, r.h - 1}, 13, pr.stage ? t : d, LEFT, 600), x += dw;
             } else if (!load.empty()) glyph(0xE896, {x, r.y, 22, r.h}, 12, c), text(small_, {x + 26, r.y, dw - 26, r.h - 1}, 13, d), x += dw;
             else if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
-            if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600), x += lw;
+            if (lw) ring(x + 9, r.cy(), 6, 2.4f, left_full, c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600), x += lw;
             if (fw) glyph(0xE838, {x + 2, r.y, 16, r.h}, 12, c), text(held_, {x + 22, r.y, fw, r.h - 1}, 12.5f, t, LEFT, 600);
             if (mic) mic_mark(this, {r.r() - 40, r.cy() - 11, 32, 22}, a);
             uses_mark(this, r.r() - (mic ? 46 : 8), r.cy(), a);
@@ -900,7 +902,7 @@ void shell_tick() {
     for (auto& s : screens) {
         if (s.full) continue;
         if (s.bar) if (auto g = s.bar->signature(); g != s.bar->sig) s.bar->sig = g, s.bar->touch();
-        if (s.isl && (now != last_time || live || timer_.on || s.isl->state < Island::REST)) s.isl->touch();
+        if (s.isl && (now != last_time || live || timers_any() || s.isl->state < Island::REST)) s.isl->touch();
     }
     last_time = now;
 }

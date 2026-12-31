@@ -733,6 +733,7 @@ struct Settings : Window, Rows {
             for (int i = 0; i < 6; ++i) button(id("offm", i), {x + i * (bw + 8), y, bw, 40}, 0, ms[i] < 60 ? fmt(T(L"%d min", L"%d دقيقة"), ms[i]) : ms[i] == 60 ? T(L"1 hour", L"ساعة") : ms[i] == 90 ? T(L"1½ hours", L"ساعة ونص") : ms[i] == 120 ? T(L"2 hours", L"ساعتين") : T(L"3 hours", L"3 ساعات"), [m = ms[i]] { off_in(m); });
             y += 50;
         }
+        also_day_rows(*this, *this);
     }
     void p_tools() {
         title(T(L"Quick tools", L"الأدوات السريعة"), T(L"All of them are in the quick settings as well.", L"كلها موجودة كمان بالإعدادات السريعة."));

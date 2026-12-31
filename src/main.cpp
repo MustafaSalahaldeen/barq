@@ -410,6 +410,8 @@ bool selftest_outs();
 bool selftest_plain();
 bool selftest_clocks();
 bool selftest_occasion();
+bool selftest_cities();
+bool selftest_timers();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -455,6 +457,8 @@ static int selftest() {
     check(selftest_plain(), "plain text, and the clipboard as it was");
     check(selftest_clocks(), "the time in Arabic words, large clocks");
     check(selftest_occasion(), "occasions, those of every year and old entries");
+    check(selftest_cities(), "the time in every city, found in both languages");
+    check(selftest_timers(), "timers and stopwatch over a restart");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");
