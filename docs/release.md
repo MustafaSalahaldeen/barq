@@ -1,3 +1,33 @@
+## 0.6.0
+
+**Fixed**
+- The dock went up and down by itself when the mouse rested below it. It stays now, down to the very edge of the screen.
+- "Light by day, dark by night" changes only Barq. Windows itself follows only if you switch that on as well.
+
+**Wallpapers**
+- One for each screen: zombies behind the glass, eyes in the dark, the sea, space, rain at night, a valley in the light of the hour, one that moves with the sound, or a GIF or film of your own. They stand still in games, behind windows and on battery.
+- A picture for each part of the day.
+
+**Characters**
+- Four more: a dinosaur, a penguin, a ninja and a ghost. They can play together and say something now and then. Snow and rain on the screen, also by themselves when it snows or rains outside.
+
+**Files**
+- A look into a file with the space bar (off until you want it), folders in the dock, and what is being downloaded in the island.
+- Pictures made smaller, many files renamed at once, Downloads tidied. You see first what happens, and it can be undone.
+- What takes up the disk, and how the disks are doing.
+
+**Look**
+- Eight ready looks, your own, and small files to share them.
+
+**Games and internet**
+- All games in one place, what could be closed before a game, and a connection check that says whether the trouble is at home or outside. The task manager shows who uses the internet.
+
+**Tools**
+- Draw on the screen (Ctrl+Alt+X), record a GIF (Ctrl+Alt+G), paste as plain text (Ctrl+Alt+V), a QR code from a link, a photo card for the desktop.
+- Who uses the camera and the microphone, the right headphones by themselves, and a PIN in front of programs. The PIN only stops curious people, it is no real protection.
+
+انحلّت رجفة الدوك لما ينزل الماوس تحته. وخيار الفاتح بالنهار صار يغيّر برق بس، والويندوز بيتغير إذا شغّلته كمان. خلفيات متحركة لكل شاشة: زومبي، بحر، فضا، وادي بضو الساعة، وحدة مع الصوت، أو فيديو من عندك. أربع شخصيات جديدة بتلعب مع بعض وبتحكي، وثلج ومطر. معاينة الملفات بزر المسافة، مجلدات بالدوك، تقدّم التنزيل بالجزيرة، تصغير صور، تغيير أسماء، ترتيب التنزيلات، ومساحة الأقراص وصحتها. أشكال جاهزة وبتشاركها. مكتبة ألعاب، فحص النت، ومين بيستخدم النت والكاميرا والمايك. رسم على الشاشة، تسجيل GIF، لصق نص عادي، ورمز QR. ورقم سري قدام البرامج، بيوقّف الفضولي بس ومش حماية حقيقية.
+
 ## 0.5.0
 
 **If you update from an older version** and it says that Barq could not be copied, open Barq-Setup.exe once more. From this version on it waits by itself.

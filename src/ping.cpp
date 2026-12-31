@@ -119,7 +119,7 @@ struct PingWin : WinFrame {
         text(t, {r.x + 34, r.y + 10, r.w - 48, 24}, 14, th.text, LEFT, 650), text(sub, {r.x + 34, r.y + 31, r.w - 48, 18}, 11.5f, th.dim);
         float a, j, p;
         l.sums(a, j, p);
-        wstring v[] = {how == NONE ? L"-" : how == DEAD ? T(L"none", L"ما في") : a < 1 ? T(L"under 1 ms", L"أقل من 1 مث") : fmt(T(L"%.0f ms", L"%.0f مث"), a), how == NONE || how == DEAD ? L"-" : fmt(T(L"%.0f ms", L"%.0f مث"), j), how == NONE ? L"-" : fmt(L"%.0f%%", p)};
+        wstring v[] = {how == NONE ? L"-" : how == DEAD ? T(L"none", L"ما في") : a < 1 ? T(L"\u200E< 1 ms", L"\u200F< 1 مث") : fmt(T(L"%.0f ms", L"%.0f مث"), a), how == NONE || how == DEAD ? L"-" : fmt(T(L"%.0f ms", L"%.0f مث"), j), how == NONE ? L"-" : fmt(L"%.0f%%", p)};
         const wchar_t* n[] = {T(L"Ping", L"البنج"), T(L"Jitter", L"التذبذب"), T(L"Lost", L"الضايع")};
         for (int i = 0; i < 3; ++i) {
             float cw = (r.w - 32) / 3;

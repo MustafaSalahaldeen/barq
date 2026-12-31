@@ -346,6 +346,7 @@ static int shots(const wstring& dir) {
     { auto v = base(L"10"); v.push_back(demo_remind(300, 200)), v.push_back(demo_adhkar(1250, 340)), done(L"day.png", v); }
     { auto v = base(L"10"); open(L"clip", 1500, false), v.push_back(demo_settings(L"bar", 460, 130)), done(L"settings.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"look", 460, 130)), done(L"look.png", v); }
+    { auto v = base(L"10"); v.push_back(demo_settings(L"wall", 460, 130)), done(L"wall.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"light", 460, 130)), done(L"quieter.png", v); }
     done(L"calm.png", {demo_calm()});
     for (const wchar_t* st : {L"black", L"light", L"neon"}) {
