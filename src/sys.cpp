@@ -22,18 +22,26 @@ vector<Clip> clips;
 wstring lang_now;
 
 // ---------------------------------------------------------------- load
-static void nvidia() { // the driver's own library, only while something shows it
+static void nvidia(bool on) { // the driver's own library, only while something shows it: it holds 20 MB
+    static int unused = 0;
     using Init = int (*)();
     using Get = int (*)(unsigned, void**);
     using Util = int (*)(void*, unsigned*);
     using Temp = int (*)(void*, int, unsigned*);
     using Mem = int (*)(void*, unsigned long long*);
-    static HMODULE lib = LoadLibraryExW(L"nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    static HMODULE lib = nullptr;
     static void* dev = nullptr;
-    static bool ready = false;
-    if (!lib) return;
-    if (!ready) {
-        ready = true;
+    static bool missing = false;
+    if (!on) {
+        if (!lib || ++unused < 3) return;
+        if (auto end = (Init)GetProcAddress(lib, "nvmlShutdown"); end && dev) end();
+        FreeLibrary(lib), lib = nullptr, dev = nullptr;
+        return;
+    }
+    unused = 0;
+    if (missing) return;
+    if (!lib) {
+        if (missing = !(lib = LoadLibraryExW(L"nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)); missing) return;
         auto init = (Init)GetProcAddress(lib, "nvmlInit_v2");
         auto get = (Get)GetProcAddress(lib, "nvmlDeviceGetHandleByIndex_v2");
         if (init && get && init() == 0) get(0, &dev);
@@ -83,7 +91,7 @@ void stats_tick(bool gpu) {
             if ((bits >> (c - L'A') & 1) && GetDriveTypeW(root) == DRIVE_FIXED && GetDiskFreeSpaceExW(root, &f, &a, nullptr) && a.QuadPart > (1ull << 30)) stats.disks.push_back({c, (double)f.QuadPart, (double)a.QuadPart});
         }
     }
-    if (gpu) nvidia();
+    nvidia(gpu);
 }
 
 // ---------------------------------------------------------------- sound
