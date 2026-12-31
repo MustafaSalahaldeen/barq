@@ -263,6 +263,7 @@ struct Settings : Window, Rows {
         num(T(L"Height", L"الارتفاع"), L"", "bar.h", 26, 48, 34, L"%.0f", 1);
         pick(T(L"Screens", L"الشاشات"), L"", "bar.screens", L"all", where());
         sw(T(L"Join maximised windows", L"التحم مع النوافذ المكبّرة"), T(L"The bar fills its strip, so no wallpaper shows around it", L"البار بيعبّي مكانه كامل، وما بيبيّن فراغ حواليه"), "bar.join", true);
+        sw(T(L"Games fill the whole screen", L"الألعاب بتعبّي الشاشة كلها"), T(L"A borderless game that the bar pushed down goes back to the corner, and the bar gives way", L"لعبة بوردرلس نزّلها البار بترجع لزاوية الشاشة، والبار بيختفي"), "bar.games", true);
         sw(T(L"Window title", L"عنوان النافذة"), T(L"Beside the name of the program", L"جنب اسم البرنامج"), "bar.titles", false);
         vector<std::pair<const wchar_t*, const wchar_t*>> d;
         static wchar_t names[8][4], keys[8][2];

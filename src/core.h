@@ -29,7 +29,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-#define BARQ_VERSION L"0.10.0"
+#define BARQ_VERSION L"0.10.1"
 
 // ---------------------------------------------------------------- language
 extern bool ar; // the interface is Arabic
@@ -370,6 +370,10 @@ void clip_changed();
 void clip_use(const wstring& t, bool paste);
 void timer_start(double sec, bool focus);
 bool full_screen(HMONITOR m);
+void game_fit();                           // a game without a frame that the bar pushed down goes to the corner of the screen
+#ifdef BARQ_PROF
+extern HWND test_front;
+#endif
 extern vector<Media> tunes;                // everything that plays or waits; media is the one shown
 extern Media tune_said;                    // what the island tells about
 void media_pick(const wstring& key);

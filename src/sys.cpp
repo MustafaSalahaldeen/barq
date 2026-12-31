@@ -430,8 +430,22 @@ void clip_use(const wstring& t, bool paste) {
 }
 
 // ---------------------------------------------------------------- is a game or film in front?
+// A game without a frame often asks for the corner of the screen in the coordinates that Windows counts from the end of the
+// bar. It then stands as far down as the bar is high: its lower edge is cut off, and it does not look like full screen.
+static bool pushed(const RECT& r, const RECT& mon, const RECT& work, LONG style) {
+    if (style & (WS_CAPTION | WS_THICKFRAME)) return false; // WS_CAPTION is WS_BORDER and WS_DLGFRAME: no frame of any kind
+    auto near_ = [](long a, long b) { return std::abs(a - b) <= 2; };
+    long dx = r.left - mon.left, dy = r.top - mon.top, wx = work.left - mon.left, wy = work.top - mon.top;
+    return (dx > 2 || dy > 2) && near_(dx, wx) && near_(dy, wy) && near_(r.right - r.left, mon.right - mon.left) && near_(r.bottom - r.top, mon.bottom - mon.top);
+}
+static HWND front_window() {
+#ifdef BARQ_PROF
+    if (test_front) return test_front;
+#endif
+    return GetForegroundWindow();
+}
 bool full_screen(HMONITOR m) {
-    HWND f = GetForegroundWindow();
+    HWND f = front_window();
     if (!f || MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST) != m || !IsWindowVisible(f)) return false;
     wchar_t c[64]{};
     GetClassNameW(f, c, 64);
@@ -440,7 +454,37 @@ bool full_screen(HMONITOR m) {
     MONITORINFO mi{sizeof mi};
     GetWindowRect(f, &r), GetMonitorInfoW(m, &mi);
     if (IsZoomed(f) && (GetWindowLongW(f, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
+    if (pushed(r, mi.rcMonitor, mi.rcWork, GetWindowLongW(f, GWL_STYLE))) return true;
     return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
+}
+void game_fit() { // once a second, and when another window comes to the front
+    static HWND last = nullptr;
+    static int tries = 0;
+    static ULONGLONG since = 0;
+    static bool was = false;
+    HWND f = front_window();
+    HMONITOR m = f ? MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST) : nullptr;
+    bool full = m && full_screen(m);
+    if (f != last) last = f, tries = 0, was = full;
+    else if (full != was) was = full, shell_full_screen(); // the game itself changed from a window to the whole screen
+    if (!full || !cfg.b("bar.games", true) || IsHungAppWindow(f)) return;
+    RECT r;
+    MONITORINFO mi{sizeof mi};
+    if (!GetWindowRect(f, &r) || !GetMonitorInfoW(m, &mi) || !pushed(r, mi.rcMonitor, mi.rcWork, GetWindowLongW(f, GWL_STYLE))) return;
+    ULONGLONG now = GetTickCount64();
+    if (now - since > 60000) tries = 0;
+    if (tries >= 4) return; // it wants to be there: no tug of war
+    ++tries, since = now;
+    SetWindowPos(f, nullptr, mi.rcMonitor.left, mi.rcMonitor.top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+}
+bool selftest_fit() {
+    const RECT mon{0, 0, 1920, 1080}, work{0, 43, 1920, 1080}, left{-1440, 119, 0, 1019}, lwork{-1440, 162, 0, 1019};
+    const LONG bare = WS_POPUP | WS_VISIBLE | WS_CLIPSIBLINGS;
+    bool ok = pushed({0, 43, 1920, 1123}, mon, work, bare) && pushed({-1440, 162, 0, 1062}, left, lwork, bare); // on the main screen and at its side
+    ok &= !pushed({0, 0, 1920, 1080}, mon, work, bare) && !pushed({0, 43, 1920, 1123}, mon, mon, bare);         // right already, or nothing is reserved
+    ok &= !pushed({0, 43, 1920, 1123}, mon, work, WS_OVERLAPPEDWINDOW | WS_VISIBLE) && !pushed({0, 43, 1920, 1080}, mon, work, bare); // a window with a frame, one of the size of the free room
+    ok &= !pushed({0, 90, 1920, 1170}, mon, work, bare) && !pushed({300, 43, 2220, 1123}, mon, work, bare);     // somebody put it there
+    return ok;
 }
 
 void sys_init() {

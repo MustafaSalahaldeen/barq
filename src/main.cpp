@@ -87,7 +87,7 @@ void config_changed(const string& k) {
 static void windows_changed() {
     PROF("windows");
     if (wins_refresh()) shell_update(true), glass_refresh(), panels_touch();
-    usage_front();
+    usage_front(), game_fit();
     shell_full_screen(), wintools_windows(), more_windows();
 }
 static void tick() {
@@ -114,6 +114,7 @@ static void tick() {
         overlay_tick();
         if (!rest || n % 10 == 0) windows_changed();
     }
+    game_fit();
     HWND f = GetForegroundWindow();
     wchar_t loc[LOCALE_NAME_MAX_LENGTH]{};
     HKL kb = GetKeyboardLayout(GetWindowThreadProcessId(f, nullptr));
@@ -536,6 +537,8 @@ static int selftest() {
     check(selftest_made(), "wallpapers of layers: files strictly read, everything inside its box");
     check(selftest_dance(), "the beat of made-up songs, and that dancers stay in their window");
     extern bool selftest_stop(), selftest_oled(), selftest_twist(), selftest_strokes(), selftest_halo(), selftest_side(), selftest_money(), selftest_twins();
+    extern bool selftest_fit();
+    check(selftest_fit(), "games without a frame: pushed down by the bar is told from put there by hand");
     check(selftest_stop(), "end task: only that program and what it started of itself, never Windows");
     check(selftest_oled(), "care for OLED screens: every place in turn, never a jump");
     check(selftest_twist(), "text in the wrong language: both ways, and which part of a line");

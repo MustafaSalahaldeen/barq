@@ -1,3 +1,10 @@
+## 0.10.1
+
+**Fixed**
+- Borderless games stood lower by the height of the bar, with the lower edge cut off and the bar on top of them. Barq now knows them as full screen, puts them back into the corner and gives way. Settings, Bar has a switch for it.
+
+الألعاب البوردرلس كانت تنزل بمقدار البار وينقص أسفلها، والبار يضل فوقها. هسا برق بيعرفها، بيرجّعها لزاوية الشاشة، وبيختفي.
+
 ## 0.10.0
 
 **New**
