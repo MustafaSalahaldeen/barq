@@ -145,6 +145,7 @@ static wchar_t letter_of(const wstring& name) { // under which letter a program 
     return IsCharAlphaW(c) ? c : L'#';
 }
 static bool arabic(wchar_t c) { return c >= 0x600 && c < 0x700; }
+static wstring ltr(const wstring& s) { return std::any_of(s.begin(), s.end(), arabic) ? s : L"\u200E" + s + L"\u200E"; } // "12 GB" stays "12 GB" in an Arabic line
 static vector<wchar_t> letters_of(const vector<App>& v) { // in the order of the list; the language of the interface comes first
     vector<wchar_t> o;
     for (auto& a : v) if (wchar_t c = letter_of(a.name); std::find(o.begin(), o.end(), c) == o.end()) o.push_back(c);
@@ -160,13 +161,14 @@ struct Start : Panel {
     unsigned gen = 0;
     wchar_t went = 0;    // the letter that was chosen last
     Edit q;
-    struct Res { App a; wstring sub; wchar_t icon = 0; int sc = 0; };
+    struct Res { App a; wstring sub; wchar_t icon = 0; int sc = 0; bool file = false; };
     vector<Res> res;
+    vector<FileHit> files;
     int sel = 0;
     Start() {
         which = L"start", focus = &q;
         q.changed = [this] { find(); };
-        q.enter = [this] { if (!res.empty()) go(res[sel].a); };
+        q.enter = [this] { if (res.empty()) return; if (res[sel].file) open_file(res[sel].a.target, GetKeyState(VK_CONTROL) < 0); else go(res[sel].a); };
         used_load();
         apps_scan();
     }
@@ -217,7 +219,7 @@ struct Start : Panel {
         }
     }
     void wheel(int d) override { went = 0, Panel::wheel(d); }
-    ~Start() { ui([] { icons_trim(); }); }
+    ~Start() { files_stop(), ui([] { icons_trim(); }); }
     SIZE size() override { return {640, 600}; }
     void go(const App& a, bool admin = false) {
         if (a.target == L"barq:tasks") tasks_open();
@@ -226,15 +228,29 @@ struct Start : Panel {
         else launch(a, admin), used_add(a.key);
         panels_close();
     }
+    void open_file(const wstring& path, bool folder) {
+        if (folder) run(L"explorer.exe", L"/select,\"" + path + L"\"");
+        else run(path);
+        panels_close();
+    }
+    void show_files() { // between the programs and the two searches at the end
+        size_t was = std::erase_if(res, [](auto& r) { return r.file; });
+        if (!files.empty() && sel == 0) std::erase_if(res, [](auto& r) { return r.sc && r.sc < 38; }); // a file that is called so is worth more than a program with the same letters somewhere
+        size_t at = res.size() - std::min<size_t>(2, res.size());
+        if (sel > (int)at) sel = std::max((int)at, sel - (int)was) + (int)files.size();
+        for (auto& f : files) res.insert(res.begin() + at++, {{f.name, f.path, L"", L"file", L""}, f.dir, 0, 0, true});
+        sel = std::clamp(sel, 0, std::max(0, (int)res.size() - 1));
+    }
     void find() {
         res.clear(), sel = 0, scroll = 0;
         wstring s_ = norm(trim(q.t));
-        if (s_.empty()) return;
+        if (s_.empty()) { files.clear(), files_stop(); return; }
         double v;
         if (Calc::eval(q.t, v)) {
             wstring n = fmt(L"%.10g", v);
             res.push_back({{n, L"copy:" + n, L"", L"", L""}, T(L"Press Enter to copy", L"اكبس Enter للنسخ"), 0xE8EF, 1000});
         }
+        for (auto& u : units_find(s_)) res.push_back({{u.out, L"copy:" + u.out, L"", L"", L""}, ltr(u.in) + (res.empty() ? T(L"  ·  Enter copies", L"\u200F  ·  Enter للنسخ") : L""), 0xE8AB, 1000});
         for (auto& a : all_apps)
             if (int k = score(a.name, s_)) res.push_back({a, T(L"App", L"برنامج"), 0, k + std::min(25, used.count(a.key) ? used[a.key] * 3 : 0)});
         for (auto& p : pages)
@@ -243,12 +259,19 @@ struct Start : Panel {
         if (res.size() > 8) res.resize(8);
         res.push_back({{q.t, L"search-ms:query=" + url_encode(q.t), L"", L"files", L""}, T(L"Search in files", L"ابحث بالملفات"), 0xE8B7});
         res.push_back({{q.t, cfg.s("start.web", L"https://www.google.com/search?q=") + url_encode(q.t), L"", L"web", L""}, T(L"Search the web", L"ابحث بالإنترنت"), 0xE774});
+        std::erase_if(files, [&](auto& f) { return !file_fits(f.name, q.t); }), show_files();
+        files_find(q.t, [this](vector<FileHit> v) { files = v, show_files(), touch(); });
+    }
+    float row_y(int i) { // where a result begins
+        int f = (int)(std::find_if(res.begin(), res.end(), [](auto& r) { return r.file; }) - res.begin());
+        return i * 46.f + (f < (int)res.size() && i >= f ? 28 : 0);
     }
     bool key(WPARAM w) override {
         if (w == VK_DOWN) sel = std::min(sel + 1, (int)res.size() - 1);
         else if (w == VK_UP) sel = std::max(sel - 1, 0);
         else return false;
         sel = std::max(sel, 0);
+        scroll = std::clamp(scroll, std::max(0.f, row_y(sel) + 46 - (H() - 2 * SH - 130)), sel ? row_y(sel) : 0.f); // what is chosen can be seen
         return true;
     }
     void tile(const App& a, Rc c, uint64_t k) {
@@ -272,7 +295,7 @@ struct Start : Panel {
     void paint() override {
         Rc r = Rc{0, 0, W(), H()}.in(SH);
         back(r);
-        field(id("q"), {r.x + 18, r.y + 18, r.w - 36, 46}, q, T(L"Search apps, settings and the web, or do sums", L"دوّر على برنامج أو إعداد، أو احسب"), 0xE721);
+        field(id("q"), {r.x + 18, r.y + 18, r.w - 36, 46}, q, T(L"Search apps, files and the web, sums, 5 kg to lb...", L"دوّر على برنامج أو ملف، أو احسب، أو حوّل 5 كيلو..."), 0xE721);
         Rc b{r.x + 14, r.y + 74, r.w - 28, r.h - 74 - 56};
         clip(b);
         float y = b.y - to(id("scroll"), scroll, 24);
@@ -280,9 +303,10 @@ struct Start : Panel {
         size_t from = hits.size();
         float side = 26, cw = (b.w - side) / N;
         if (!trim(q.t).empty()) {
-            max_scroll = 0;
+            max_scroll = std::max(0.f, row_y((int)res.size()) - b.h);
             for (int i = 0; i < (int)res.size(); ++i) {
                 auto& x = res[i];
+                if (x.file && (!i || !res[i - 1].file)) head(T(L"Files", L"ملفات"), b.x + 16, y + 6), y += 28;
                 Rc c{b.x, y, b.w, 46};
                 uint64_t k = id("res", i);
                 float o = to(id("sel", i), sel == i ? 1.f : 0.f, 30);
@@ -291,10 +315,17 @@ struct Start : Panel {
                 Rc ic{c.x + 16, c.y + 8, 30, 30};
                 if (x.icon) glyph(x.icon, ic, 17, x.sc == 1000 ? th.accent : th.dim);
                 else if (auto* bm = icon(x.a.target)) img(bm, ic);
-                float sw = tw(x.sub, 12);
-                text(x.a.name, {c.x + 60, c.y, c.w - sw - 90, c.h - 1}, x.sc == 1000 ? 18.f : 14.f, th.text, LEFT, i == sel ? 600 : 400);
-                text(x.sub, {c.r() - sw - 16, c.y, sw + 2, c.h}, 12, th.dim, RIGHT);
-                hit(k, c, [this, a = x.a](const Ev&) { go(a); });
+                float sw = std::min(x.file ? 190.f : 330.f, tw(x.sub, 12)), end = x.file ? 38.f : 0.f;
+                text(ltr(x.a.name), {c.x + 60, c.y, c.w - sw - 90 - end, c.h - 1}, x.sc == 1000 ? 18.f : 14.f, th.text, LEFT, i == sel ? 600 : 400);
+                text(x.sub, {c.r() - sw - 16 - end, c.y, sw + 2, c.h}, 12, th.dim, RIGHT);
+                if (x.file) {
+                    hit(k, c, [this, p = x.a.target](const Ev& e) {
+                        int r = e.kind == CLICK ? 1 : popup(h, e.screen, {{1, T(L"Open", L"فتح")}, {2, T(L"Show in its folder", L"ورجيني إياه بمجلده")}, {3, T(L"Copy its path", L"نسخ المسار")}});
+                        if (r == 1 || r == 2) open_file(p, r == 2);
+                        if (r == 3) clip_use(p, false), panels_close();
+                    }, CLICK | RCLICK, x.a.target);
+                    iconbtn(k ^ 9, {c.r() - 44, c.y + 7, 32, 32}, 0xE838, [this, p = x.a.target] { open_file(p, true); }, T(L"Show in its folder", L"ورجيني إياه بمجلده"), 14);
+                } else hit(k, c, [this, a = x.a](const Ev&) { go(a); });
                 y += 46;
             }
         } else {
@@ -447,7 +478,7 @@ struct Quick : Panel {
             {0xF08C, T(L"Night light", L"إضاءة ليلية"), false, [](const Ev&) { run(L"ms-settings:nightlight"), panels_close(); }},
             {0xE7C8, T(L"Focus 25", L"تركيز 25"), timer_.on && timer_.focus, [](const Ev&) { timer_.on && timer_.focus ? timer_start(0, false) : timer_start(25 * 60, true); }},
             {0xE7BA, T(L"Stay awake", L"ما ينام"), awake, [](const Ev&) { awake = !awake; SetThreadExecutionState(ES_CONTINUOUS | (awake ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0)); }},
-            {0xE722, T(L"Screenshot", L"لقطة شاشة"), false, [](const Ev&) { panels_close(), SetTimer(host, 81, 260, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), run(L"ms-screenclip:"); }); }},
+            {0xE722, T(L"Screenshot", L"لقطة شاشة"), false, [](const Ev&) { shot_soon(); }},
             {0xE7FC, T(L"Game monitor", L"مراقب الألعاب"), cfg.b("overlay.on", false), [](const Ev&) { cfg.set("overlay.on", !cfg.b("overlay.on", false)); }},
             {0xEC15, T(L"Cast", L"بث الشاشة"), false, [](const Ev&) { panels_close(), send_keys({VK_LWIN, 'K'}); }},
             {0xE7F8, T(L"Calm now", L"هدوء الآن"), false, [](const Ev&) { panels_close(), cfg.v["calm.now"] = L"1"; }},
