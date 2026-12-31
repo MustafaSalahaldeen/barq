@@ -292,7 +292,7 @@ int install(bool quiet) {
         quit_running();
         SHCreateDirectoryExW(nullptr, home_dir().c_str(), nullptr);
         if (!swap_in(exe_path(), to, home_dir() + L"\\Barq-before.exe")) {
-            if (quiet && PathFileExistsW(to.c_str())) ShellExecuteW(nullptr, nullptr, to.c_str(), nullptr, nullptr, SW_SHOWNORMAL); // nobody is left without a bar
+            if (PathFileExistsW(to.c_str())) ShellExecuteW(nullptr, nullptr, to.c_str(), nullptr, nullptr, SW_SHOWNORMAL); // nobody is left without a bar
             if (!quiet) MessageBoxW(nullptr, T(L"Barq could not be copied to its folder.", L"ما قدرت أنسخ برق لمجلده."), L"Barq", MB_ICONERROR);
             return 1;
         }

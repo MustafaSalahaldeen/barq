@@ -2,6 +2,7 @@
 // the user or the PC is sent. Only a click fetches it, over https, and it takes the place of the installed copy
 // only if its SHA-256 is the one written in the release. The one before stays beside it.
 #include "core.h"
+#include <thread>
 #include <wincrypt.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -99,7 +100,7 @@ bool swap_in(const wstring& from, const wstring& to, const wstring& before) {
     if (lower(from) != lower(before) && PathFileExistsW(to.c_str())) CopyFileW(to.c_str(), before.c_str(), FALSE);
     wstring tmp = to + L".new"; // first the whole file, then one move: there is never half a program
     if (!CopyFileW(from.c_str(), tmp.c_str(), FALSE)) return DeleteFileW(tmp.c_str()), false;
-    for (int i = 0; i < 20; ++i) { // the last process of the old one may need a moment
+    for (int i = 0; i < 60; ++i) { // the guard of the old one stays until the taskbar of Windows is back: up to six seconds
         if (MoveFileExW(tmp.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
         Sleep(250);
     }
@@ -229,6 +230,11 @@ bool selftest_update() {
     write_file(in, "old one"), ok &= swap_in(to, in, old) && read_file(in) == exe && read_file(old) == "old one";
     ok &= swap_in(old, in, old) && read_file(in) == "old one" && read_file(old) == "old one"; // and back
     ok &= !swap_in(d + L"\\missing.exe", in, old) && read_file(in) == "old one";
+    write_file(to, "new one"); // the old program holds its file for a moment longer
+    HANDLE held = CreateFileW(in.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    std::thread later([held] { Sleep(900), CloseHandle(held); });
+    ok &= held != INVALID_HANDLE_VALUE && swap_in(to, in, old) && read_file(in) == "new one";
+    later.join();
     for (auto& f : {to, in, old}) DeleteFileW(f.c_str());
     RemoveDirectoryW(d.c_str());
     return ok;
