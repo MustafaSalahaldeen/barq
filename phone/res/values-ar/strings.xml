@@ -12,7 +12,5 @@
     <string name="far">العنوان من برّا البيت (اختياري)</string><string name="far_sub">بس إذا الراوتر عندك بيمرّر الإشارة. الاسم أو الرقم وبعده المنفذ: home.example.net:9</string>
     <string name="name">اسم التطبيق، اللي بتحكيه بالصوت</string>
     <string name="voice">بالصوت</string>
-    <string name="voice_sub">1. اكبس الزر تحت واسمح للتطبيق يشوف الإشعارات. بيقرأ إشعارات جوجل بس.\n2. بتطبيق Google Home: Automations ثم +.\n3. بالبداية (Starter) الأمر الصوتي: turn on PC\n4. بالإجراء (Action) اختار Notify، واكتب بالرسالة: turn on PC\n5. احفظ، واحكي: OK Google, turn on PC</string>
-    <string name="ear">اسمح بقراءة إشعارات جوجل</string><string name="ear_on">مسموح، الصوت جاهز ✓</string>
-    <string name="ear_no">إذا أندرويد رفض: معلومات التطبيق ← النقاط الثلاث فوق ← السماح بالإعدادات المقيدة، وارجع جرّب.</string>
+    <string name="voice_sub">عشان تحكي "OK Google, turn on PC"، مرة وحدة بس:\n1. افتح تطبيق Google Home وادخل على Automations (أو Routines).\n2. اكبس + واختار Personal.\n3. بالبداية (Starter) اختار الأمر الصوتي، واكتب: turn on PC\n4. بالإجراء (Action) اختار Ask Google، واكتب: open %1$s\n5. احفظ وجرّبها.</string>
 </resources>

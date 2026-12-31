@@ -40,7 +40,6 @@ public class Main extends Activity {
     }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (ready()) go(); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putBoolean("settings", settings); }
-    @Override protected void onRestart() { super.onRestart(); if (settings && Ear.allowed(this)) edit(); } // back from the permission
     @Override protected void onDestroy() { turn++; super.onDestroy(); }
     @Override public void onBackPressed() { if (settings && ready()) wait_(); else super.onBackPressed(); }
     private void setShown() { if (android.os.Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); } }
@@ -122,10 +121,7 @@ public class Main extends Activity {
             row.addView(t, p);
         }
         v.addView(text(getString(R.string.voice), 14, ACCENT, true), full(22));
-        v.addView(text(getString(R.string.voice_sub), 14, DIM, false), full(6));
-        boolean ear = Ear.allowed(this);
-        v.addView(button(ear ? R.string.ear_on : R.string.ear, false, x -> { keep(mac, ip, far); startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }), full(12));
-        if (!ear) v.addView(text(getString(R.string.ear_no), 13, DIM, false), full(6));
+        v.addView(text(getString(R.string.voice_sub, getString(LABELS[now])), 14, DIM, false), full(6));
         v.addView(button(R.string.save, true, x -> {
             if (Wake.mac(mac.getText().toString()) == null) { bad.setTextColor(BAD); mac.requestFocus(); return; }
             keep(mac, ip, far);
