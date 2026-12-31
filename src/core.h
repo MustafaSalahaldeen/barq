@@ -1026,3 +1026,15 @@ void clock_touch();
 void cities_paint(Surface& u, Rc r, Edit& q, float& scroll, float& most);
 bool cities_size(const wstring& kind, SIZE& z);
 bool cities_card(Surface& u, const wstring& kind, Rc r);
+
+void voice_start();                        // or stop; only ever from a click
+void voice_stop();
+bool voice_on();                           // the microphone is open
+void voice_tick(bool locked);
+void voice_end();
+void voice_open();
+void voice_touch();
+float voice_mark(Surface* s, float right, float cy, float a); // the red sign in the island, returns how wide it is
+void voice_rows(Surface& u, Rows& s);
+bool island_seen();                        // on any screen (shell.cpp)
+void island_touch_all();
