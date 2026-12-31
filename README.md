@@ -1,6 +1,6 @@
 <p align="center"><img src="res/barq.png" width="96" alt=""></p>
 <h1 align="center">Barq · برق</h1>
-<p align="center">A new face for Windows 11: a bar, a dock, an island, panels, desktop cards and a handful of tools.<br>One file of about 5 MB. No browser inside, no account, no tracking, free.</p>
+<p align="center">A new face for Windows 11: a bar, a dock, an island, panels, desktop cards and a handful of tools.<br>One file of about 6 MB. No browser inside, no account, no tracking, free.</p>
 <p align="center"><a href="../../releases/latest">Download</a> · <a href="#بالعربي">بالعربي</a></p>
 
 ![Desktop](docs/desktop.png)
@@ -26,6 +26,9 @@
 | **Phone and other PCs** | Your phone as a remote on the home Wi-Fi, without an app: scan a code, say yes on the PC, type six digits. Files straight to another PC with Barq, encrypted, accepted there every time. Both off until you switch them on. |
 | **Rules** | When a program starts, headphones connect or a time comes, Barq does something. A time machine brings the windows back to one of the last 30 arrangements. |
 | **Making** | Desktop cards of your own from text, clock, weather, prayer times, bars, pictures and buttons, shared as a small file. A whiteboard with pages that stay. Screenshots found by the words in them. Voice commands as an experiment, in English and without internet. |
+| **Windows as tabs, floating pictures** | Several windows in one place with a tab strip above them. A screenshot or any picture pinned above all windows. QR codes read from the screen. |
+| **Workshop** | Moving wallpapers of your own from layers: sky by the hour, mountains, a city, rain, characters walking by, text, a clock. Shared as a small text file. |
+| **Care** | Uninstall programs and see what stayed behind. All settings in one backup file. Game sessions with a reminder to rest. A note when a program goes online for the first time. Sounds to focus by, calculated on the PC. |
 | **For fun** | A character that grows from an egg with your focus and habits, wallpapers with depth that follow the mouse, a good-morning card, decorations for Ramadan, both Eids, winter and spring, five small games, quiet badges. |
 | **Looks** | Eight ready ones, your own, and small files to share them. Such a file can change colours, corners and sizes, nothing else, and shows what it wants before it happens. |
 | **Quick tools** | A screenshot to draw on: arrows, boxes, pen, text and blurring. Copy text out of anything on the screen, draw on the screen, record a GIF, a QR code from a link, paste without formatting, pick a colour, keep the places of your windows on all screens, a volume for each program, batteries of Bluetooth devices, the microphone muted from anywhere, and the right headphones by themselves. |
@@ -62,7 +65,7 @@ Measured on a Ryzen 5 3600 with three screens, the bar and dock on all of them a
 | Committed memory | 35 to 52 MB |
 | Processor | 0.08 to 0.15 % |
 | One character on the screen | 1.3 MB and 0.05 % more |
-| Program | about 5 MB, one file |
+| Program | about 6 MB, one file |
 
 That was in everyday use, with browser, chat and file windows open. An open panel takes it to about 37 MB, the task manager to about 60 MB, which is given back when it closes, and what else has gathered goes back every few minutes. While the mouse runs over the bar or the dock, or you move sliders, it works harder for that moment: up to about 8 % of the processor.
 
@@ -95,7 +98,7 @@ Windows may warn about an unknown publisher, because the program is not signed. 
 | `Ctrl+Alt+1` to `9` | Modes |
 | `Shift` while moving a window | Zones |
 | `Barq.exe --try` | Beside the Windows taskbar, hides nothing |
-| `Barq.exe --open start` | Also `quick`, `home`, `clip`, `tray`, `text`, `color`, `shot`, `shelf`, `windows`, `tasks`, `remind`, `adhkar`, `usage`, `mic`, `mode:work`, `back`, `draw`, `gif`, `games`, `ping`, `uses`, `helper`, `lock`, `pictures`, `rename`, `tidy`, `disk`, `health`, `arrange`, `screens`, `check`, `clock`, `voice`, `week`, `remote`, `send`, `rules`, `past`, `find`, `mycards`, `board`, `listen`, `morning`, `fun`, `grow`, `badges`: for shortcuts of your own |
+| `Barq.exe --open start` | Also `quick`, `home`, `clip`, `tray`, `text`, `color`, `shot`, `shelf`, `windows`, `tasks`, `remind`, `adhkar`, `usage`, `mic`, `mode:work`, `back`, `draw`, `gif`, `games`, `ping`, `uses`, `helper`, `lock`, `pictures`, `rename`, `tidy`, `disk`, `health`, `arrange`, `screens`, `check`, `clock`, `voice`, `week`, `remote`, `send`, `rules`, `past`, `find`, `mycards`, `board`, `listen`, `morning`, `fun`, `grow`, `badges`, `sounds`, `programs`, `online`, `float`, `readqr`, `sessions`, `backup`, `workshop`, `groups`: for shortcuts of your own |
 | `Barq.exe --quit` | Ends it and brings everything back |
 | `Barq.exe --restore` | Brings the taskbar and desktop icons back by hand |
 
@@ -116,6 +119,11 @@ You should not have to trust a program that replaces your taskbar. So:
 - **Checking a file** happens on your PC, with Windows and Defender. Nothing is uploaded, changed or deleted, and Barq never says that a file is safe.
 - **Where windows stood**: the time machine keeps programs, places and times of the last 30 arrangements, no titles. One switch turns it off and deletes them. Suggestions in Start, if switched on, keep the program, the hour and a count that fades.
 - **Cards from others** can not run anything by themselves. A button shows its full target and does nothing until you allow it.
+- **Uninstalling**: Barq starts the program's own uninstaller and shows that command first. What stayed behind is only listed; what you tick goes to the Recycle Bin, and registry keys are copied to a file before they go, so they can come back. The list of what was taken away stays on this PC.
+- **A backup** never holds passwords, the PIN, paired phones or PCs, or the clipboard. It is not encrypted and can hold your notes and your city; how you use the PC goes in only if you tick it. A backup from somebody else can not switch on the phone page, file sending, the voice or the reading of notifications, and what starts programs waits for your yes.
+- **Who goes online**: if switched on, Barq looks at the list of open connections of Windows and keeps only the path of each program and the day it was first seen. No addresses, no content, nothing is blocked, and the list can be deleted.
+- **QR codes, floating pictures**: read and shown on this PC only. A floating picture is written to disk only if it should come back after a restart, and deleted when you close it.
+- **Groups of windows**: Barq only moves windows; it never hides them. Titles are shown on the tabs and not kept.
 - **Startup**: Barq keeps a list of what starts with Windows, to notice what is new. Nothing is switched off without your click.
 - **The PIN** in front of programs only stops curious people. Whoever knows Windows gets around it, and your files stay open to other programs. Only a salted slow hash of it is kept.
 - **Your files**: renaming and tidying show first what will happen, never replace anything, and can be undone. Smaller pictures are new files beside the old ones.
@@ -156,7 +164,7 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 
 ## بالعربي
 
-برق بيعطي ويندوز 11 شكل جديد: بار فوق، دوك تحت، جزيرة بالنص، لوحات، كروت على سطح المكتب، وشوية أدوات. ملف واحد حجمه حوالي 5 ميجا، مجاني، بدون حساب وبدون تتبع.
+برق بيعطي ويندوز 11 شكل جديد: بار فوق، دوك تحت، جزيرة بالنص، لوحات، كروت على سطح المكتب، وشوية أدوات. ملف واحد حجمه حوالي 6 ميجا، مجاني، بدون حساب وبدون تتبع.
 
 ![اللوحات](docs/panels-ar.png)
 
@@ -181,6 +189,9 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 - **القواعد:** لما برنامج يفتح أو تنشبك سماعة أو تصير ساعة معيّنة، برق بيعمل اللي بدك ياه. **وآلة الزمن** بترجّع النوافذ لأي ترتيب من آخر 30.
 - **من صنعك:** كروت سطح مكتب من تصميمك وبتشاركها، ولوح رسم بصفحات، وبحث عن الكلام جوا لقطات الشاشة، وأوامر بالصوت (تجربة، بالإنجليزي بس).
 - **للمتعة:** شخصية بتكبر معك، خلفيات فيها عمق، بطاقة صباح الخير، زينة رمضان والعيدين والشتا والربيع، خمس ألعاب صغيرة، وشارات.
+- **النوافذ والصور:** نوافذ مع بعض كتبويبات، صورة طافية فوق كل إشي، وقراءة QR من الشاشة.
+- **ورشة الخلفيات:** خلفية متحركة من صنعك، طبقة طبقة، وبتشاركها بملف صغير.
+- **العناية بالجهاز:** إزالة برامج مع نظرة عاللي بيضل وراها، نسخة احتياط لكل الإعدادات، جلسات اللعب، تنبيه لما برنامج يفوت عالنت أول مرة، وأصوات للتركيز.
 - **أشكال جاهزة:** ثمانية، وبتحفظ شكلك وبتشاركه بملف صغير ما بيقدر يغيّر غير الألوان والأحجام.
 - **الملفات:** معاينة بزر المسافة، تصغير صور، أسماء لملفات كثيرة مرة وحدة، ترتيب التنزيلات (وكله بيرجع بكبسة)، وشو ماخذ مساحة القرص وكيف صحته.
 - **الألعاب:** كل ألعابك بمكان واحد، شو بيزبط يتسكر قبل اللعبة، وفحص بيحكيلك إذا مشكلة النت بالبيت ولا برّا.

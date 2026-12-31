@@ -1,3 +1,26 @@
+## 0.9.0
+
+**Windows and pictures**
+- Groups of windows as tabs: hold Ctrl and drop one window on another (off until you switch it on: Settings, Windows). No window is ever hidden, so nothing is lost if Barq closes. Groups end when Barq closes, and windows of programs running as administrator can not join.
+- Floating picture: pin a screenshot or any picture above all windows, size it, make it see-through, or let clicks pass through it.
+- Read a QR code from the screen. The real address is shown whole, with a warning about tricks, and nothing opens by itself.
+
+**Looks**
+- A workshop for moving wallpapers: build your own from 16 kinds of layers (sky by the hour, mountains, a city, rain, characters walking by, text, a clock), see it live, and share it as a small text file.
+- Characters dance to the song that plays, each in its own way (off until you want it).
+
+**Tools**
+- Uninstall programs: the program's own uninstaller runs, then Barq shows what stayed behind, with a reason and how sure it is. Files go to the Recycle Bin, and registry keys can be brought back.
+- Backup of all settings in one file, and one click back to before. What starts programs stays out until you allow it.
+- Sounds to focus by: rain, waves, fire, wind, a stream, crickets, brown noise. They are calculated, not recorded, and pause for calls and songs.
+- Game sessions: how often, how long, the last four weeks, and a gentle reminder to rest if you want it.
+- A note when a program goes online for the first time (off until you want it). It blocks nothing, and very short connections can be missed.
+
+**Fixed**
+- Closing the screenshot tool could crash Barq.
+
+مجموعات نوافذ كتبويبات: كبّس Ctrl وارمي نافذة فوق الثانية. صورة طافية فوق كل النوافذ، وقراءة رمز QR من الشاشة. ورشة تعمل فيها خلفيتك المتحركة من طبقات وتشاركها، وشخصيات بترقص عالأغنية. إزالة برامج بتورجيك شو ضل وراها وبتقدر ترجّع، ونسخة احتياط لكل الإعدادات. أصوات للتركيز، سجل جلسات اللعب، وتنبيه لما برنامج يفوت عالنت أول مرة. وتصليح: إغلاق أداة لقطة الشاشة كان ممكن يوقّف برق.
+
 ## 0.8.0
 
 **Phone and other PCs**, off until you switch them on, and only on a network Windows calls private
