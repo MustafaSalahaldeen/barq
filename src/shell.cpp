@@ -591,10 +591,10 @@ struct Dock : Surface {
     }
     void paint() override {
         float I = size(), G = 6, mag = cfg.f("dock.mag", .45f), B = bar();
-        bool inside = my > H() - B - 14 && hits.size() ? hot != 0 : hot != 0;
-        float act = to(id("act"), inside ? 1.f : 0.f, 18), off = to(id("off"), covered() && !hot ? 1.f : 0.f, 16);
+        bool over = covered();
+        float act = to(id("act"), hot ? 1.f : 0.f, 18), off = to(id("off"), over && !hot ? 1.f : 0.f, 16);
         float down = off * (B + 12);
-        if (off > .5f) fill({0, H() - 3, W(), 3}, 0, rgb(0, 1.2f / 255)), hit(id("edge"), {0, H() - 3, W(), 3}, nullptr, CLICK);
+        if (over) /* also while it is out, or a mouse that rests there would send it up and down */ fill({0, H() - 3, W(), 3}, 0, rgb(0, 1.2f / 255)), hit(id("edge"), {0, H() - 3, W(), 3}, nullptr, CLICK);
         struct Slot { int kind, n; float w, x, k; }; // kind 0 start 1 app 2 line 3 bin
         vector<Slot> v;
         if (cfg.b("dock.start", true)) v.push_back({0, 0});
@@ -626,7 +626,9 @@ struct Dock : Surface {
         back.x = bx, back.w = bw_;
         shadow(back, 20 * th.radius, 12, .09f);
         glass(back, 20 * th.radius);
-        hit(id("dockback"), back, [](const Ev& e) { if (e.kind == RCLICK) menu_shell(e.screen, L"dock", 1); }, RCLICK);
+        float low = std::max(B, H() - by); // down to the edge of the screen: the gap below belongs to it
+        if (low > B) fill({back.x, back.b(), back.w, H() - back.b()}, 0, rgb(0, 1.2f / 255)); // what is quite clear does not feel the mouse
+        hit(id("dockback"), {back.x, back.y, back.w, low}, [](const Ev& e) { if (e.kind == RCLICK) menu_shell(e.screen, L"dock", 1); }, RCLICK);
         for (auto& q : v) {
             float z = I * (1 + q.k), w = q.w + q.k * I;
             if (q.kind == 2) {
@@ -641,12 +643,12 @@ struct Dock : Surface {
                 Rc g = r.in(z * .06f);
                 fill(g, g.h * .28f * th.radius, mix(th.accent, rgb(0xffffff), .10f * hov(k)));
                 glyph(0xE945, g, g.h * .56f, th.on_accent);
-                hit(k, {px_, by, w, B}, [m = mon](const Ev& e) { if (e.kind == RCLICK) send_keys({VK_LWIN, 'X'}); else panel_open(L"start", e.rect, m); }, CLICK | RCLICK, T(L"Start", L"ابدأ"));
+                hit(k, {px_, by, w, low}, [m = mon](const Ev& e) { if (e.kind == RCLICK) send_keys({VK_LWIN, 'X'}); else panel_open(L"start", e.rect, m); }, CLICK | RCLICK, T(L"Start", L"ابدأ"));
             } else if (q.kind == 3) {
                 static const wstring bin = L"::{645FF040-5081-101B-9F08-00AA002F954E}";
                 if (auto* b = icon(bin)) img(b, r);
                 else glyph(0xE74D, r, z * .5f, th.text);
-                hit(k, {px_, by, w, B}, [](const Ev& e) {
+                hit(k, {px_, by, w, low}, [](const Ev& e) {
                     if (e.kind == CLICK) return run(L"explorer.exe", L"shell:RecycleBinFolder");
                     if (popup(host, e.screen, {{1, T(L"Empty the Recycle Bin...", L"تفريغ سلة المحذوفات...")}}) == 1) bg([] { SHEmptyRecycleBinW(nullptr, nullptr, 0); }); // Windows asks first
                 }, CLICK | RCLICK, T(L"Recycle Bin", L"سلة المحذوفات"));
@@ -668,7 +670,7 @@ struct Dock : Surface {
                     fill({px_ + w / 2 - dw / 2, by + B - 6.5f, dw, 3.5f}, 2, i.flash ? rgb(0xffa726) : i.on ? th.accent : fade(th.text, .55f));
                 }
                 if (i.flash) fill({r.r() - 11, r.y - 1, 11, 11}, 5.5f, rgb(0xff5252));
-                hit(k, {px_, by - 6, w, B + 6}, [this, i, x](const Ev& e) {
+                hit(k, {px_, by - 6, w, low + 6}, [this, i, x](const Ev& e) {
                     if (e.kind == DOWN) { dragged = false, grab = e.x; return; }
                     if (e.kind == DRAG) {
                         if (std::abs(e.x - grab) > 14 && i.pin) dragged = true;
