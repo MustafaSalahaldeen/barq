@@ -50,6 +50,7 @@ void theme_update() {
     th.light = style == L"light", th.neon = style == L"neon", th.blur = style != L"black";
     Col hue = sky ? sky_colour() : rgb(0);
     th.accent = acc == L"auto" ? sky ? hue : wall_accent : rgb(wcstoul(acc.c_str(), nullptr, 16));
+    season_theme();
     if (th.light && lum(th.accent) > .45f) th.accent = mix(th.accent, rgb(0), .35f);
     if (!th.light && lum(th.accent) < .22f) th.accent = mix(th.accent, rgb(0xffffff), .3f);
     th.on_accent = lum(th.accent) > .42f ? rgb(0x0c0c12) : rgb(0xffffff);

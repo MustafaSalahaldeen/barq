@@ -181,6 +181,8 @@ struct Settings : Window, Rows {
             hit(k, c, [v = wstring(cs[i])](const Ev&) { cfg.set("look.accent", v); });
         }
         song_rows(*this, *this);
+        season_rows(*this, *this);
+        head(T(L"Glass and shape", L"الزجاج والشكل"));
         num(T(L"See-through", L"الشفافية"), T(L"How much of the wallpaper shines through", L"قديش بتبين الخلفية"), "look.glass", 0, 1, .5f, L"%.0f%%", .05f, 100);
         num(T(L"Blur", L"قوة البلور"), L"", "look.blur", .1f, 1, .5f, L"%.0f%%", .1f, 100);
         num(T(L"Round corners", L"تدوير الزوايا"), L"", "look.radius", 0, 1, 1, L"%.0f%%", .1f, 100);

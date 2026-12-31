@@ -1210,3 +1210,10 @@ void morning_init();
 void morning_tick(bool locked);
 void morning_open(bool by_hand);
 void morning_rows(Surface& u, Rows& s);
+void season_sync();
+void season_tick(bool locked);
+void season_theme();                       // in theme_update: the warm colour of Ramadan
+void season_dock();                        // the dock has been painted
+void season_try(int kind);
+void season_end();
+void season_rows(Surface& u, Rows& s);

@@ -427,6 +427,7 @@ bool selftest_timers();
 bool selftest_voice();
 bool selftest_week();
 bool selftest_deeds();
+bool selftest_season();
 bool selftest_morning();
 bool selftest_grow();
 bool tweak_apply(const Tweak& t, bool on);
@@ -495,6 +496,7 @@ static int selftest() {
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");
+    check(selftest_season(), "the seasons over nine years, and that they stay in their place");
     check(selftest_grow(), "levels of the growing character, its hat and scarf in every pose");
     check(selftest_live(), "GIF pictures move");
     check(selftest_pictures(), "smaller pictures beside the old ones");
