@@ -763,6 +763,7 @@ struct Settings : Window, Rows {
         pick(T(L"Colour code", L"كود اللون"), L"", "pick.form", L"hex", {{L"hex", L"\u200E#3FA2C8"}, {L"rgb", L"\u200Ergb()\u200E"}, {L"hsl", L"\u200Ehsl()\u200E"}}, 270);
         sw(T(L"Volume of each program", L"صوت لكل برنامج"), T(L"In the quick settings", L"بالإعدادات السريعة"), "quick.apps", true);
         sw(T(L"Keys", L"اختصارات"), T(L"Ctrl+Alt with T: text, C: colour, W: the first layout below", L"Ctrl+Alt مع T: نص، C: لون، W: أول ترتيب تحت"), "keys.tools", true);
+        seek_rows(*this, *this);
         head(T(L"Microphone", L"المايك"));
         sw(T(L"Mute it from anywhere", L"كتم المايك من أي مكان"), T(L"Ctrl+Alt+M, or the button in the quick settings. It holds for every program.", L"Ctrl+Alt+M، أو الزر بالإعدادات السريعة. وبينكتم عن كل البرامج."), "mic.on", true);
         if (cfg.b("mic.on", true)) sw(T(L"Red sign in the island", L"إشارة حمرا بالجزيرة"), T(L"As long as nobody can hear you", L"طول ما المايك مكتوم"), "mic.isl", true);

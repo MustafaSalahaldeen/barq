@@ -1171,7 +1171,7 @@ string usage_text();                       // usage.txt with what is not in it y
 bool good_moment();                        // for a word nobody waits for: somebody is there, and nothing fills the screen
 
 // ---------------------------------------------------------------- text inside screenshots, Start by the hour, cards of one's own, whiteboard, voice commands
-// (five.cpp calls them all; hear, speak, seek, often, own, board .cpp)
+// (five.cpp calls them all; hear, speak, seek, often, mine, board .cpp)
 vector<wstring> hear_languages();          // offline ones, "en-US"
 wstring hear_number(int n);                // 0 to 100, as it is said
 int hear_main(int ms);                     // the process that listens
@@ -1186,6 +1186,18 @@ float speak_mark(Surface* s, float right, float cy, float a); // in the island, 
 void speak_rows(Surface& u, Rows& s);
 void order_words(vector<wstring>& v);      // orders.cpp: what can be said, for hear.cpp
 bool order_harmless(const wstring& q);     // it costs nobody their work
+
+wstring read_pixels(const vector<uint32_t>& px, int w, int h); // rt.cpp: the text in a picture; not on the UI thread
+int read_largest();                        // the longest side the reader takes
+struct SeekHit { wstring path, near_; };
+int seek_main();                           // the process that reads pictures
+void seek_sync();
+void seek_tick(bool locked);
+void seek_end();
+void seek_window();
+void seek_open(const wstring& path);
+vector<SeekHit> seek_for(const wstring& q, size_t most); // for Start; empty while it is off
+void seek_rows(Surface& u, Rows& s);
 
 void five_init();
 void five_tick(bool locked);               // once a second

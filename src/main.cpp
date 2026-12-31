@@ -502,6 +502,8 @@ static int selftest() {
     check(selftest_gif(), "a GIF holds what was seen, and only what has changed");
     check(selftest_photo(), "photos fill the card, the right way up");
     check(selftest_qr(), "QR codes read back, and are the same as those of others");
+    extern bool selftest_seek();
+    check(selftest_seek(), "text inside screenshots: kept, broken files, found in both languages");
     extern bool selftest_speak();
     check(selftest_speak(), "voice commands: all that can be said is understood, what is dangerous asks");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
@@ -547,6 +549,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (auto d = arg(L"--data"); !d.empty()) set_data_dir(d);
     if (has(L"--guard")) return guard_main((DWORD)_wtoi(arg(L"--guard").c_str()));
     if (has(L"--pdf")) return pdf_main(arg(L"--pdf"), std::clamp(_wtoi(arg(L"--pdf", 2).c_str()), 100, 4000));
+    if (has(L"--seek")) return seek_main();
     if (has(L"--hear")) return hear_main(_wtoi(arg(L"--hear").c_str()));
 #ifdef BARQ_PROF
     extern int hear_test(const wstring&, const wstring&, int, int);

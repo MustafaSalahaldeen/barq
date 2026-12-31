@@ -370,7 +370,7 @@ static wstring read_with(const winrt::Windows::Globalization::Language& l, const
     }
     return o;
 }
-static wstring read_now(const vector<uint32_t>& px, int w, int h) {
+static wstring read_now(const vector<uint32_t>& px, int w, int h, bool note = true) {
         try {
             namespace im = winrt::Windows::Graphics::Imaging;
             winrt::Windows::Storage::Streams::Buffer b((uint32_t)(px.size() * 4));
@@ -383,12 +383,14 @@ static wstring read_now(const vector<uint32_t>& px, int w, int h) {
                 (a ? arab : plain) = read_with(l, pic);
             }
 #ifdef BARQ_PROF
-            write_file(data_dir() + L"\\read.txt", utf8(L"arabic reader: " + arab + L"\n\nother reader: " + plain + L"\n"));
+            if (note) write_file(data_dir() + L"\\read.txt", utf8(L"arabic reader: " + arab + L"\n\nother reader: " + plain + L"\n"));
 #endif
             return count_arabic(arab) * 2 > count_latin(arab) || plain.empty() ? arab : plain; // each reader sees its own letters everywhere
         } catch (...) {}
         return {};
 }
+wstring read_pixels(const vector<uint32_t>& px, int w, int h) { return read_now(px, w, h, false); } // not on the UI thread; written down nowhere
+int read_largest() { try { return (int)oc::OcrEngine::MaxImageDimension(); } catch (...) { return 2600; } }
 void read_text(vector<uint32_t> px, int w, int h, std::function<void(wstring)> done) {
     bg([=] {
         wstring t = read_now(px, w, h);
