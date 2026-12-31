@@ -10,8 +10,8 @@ $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.
 if (-not $vs) { throw 'The C++ tools of Visual Studio are missing (workload "Desktop development with C++").' }
 New-Item -ItemType Directory -Force $Out, (Join-Path $root 'dist') | Out-Null
 
-$libs = 'user32 gdi32 shell32 ole32 oleaut32 advapi32 shlwapi dwmapi d2d1 dwrite windowscodecs winhttp iphlpapi dxva2 powrprof propsys version comdlg32 wtsapi32 secur32 windowsapp uuid cfgmgr32 msimg32 wintrust crypt32'.Split(' ') | ForEach-Object { "$_.lib" }
-$late = 'comdlg32 winhttp dxva2 powrprof version iphlpapi secur32 d2d1 dwrite windowscodecs propsys wtsapi32 dwmapi msimg32 wintrust crypt32'.Split(' ') | ForEach-Object { "/DELAYLOAD:$_.dll" }
+$libs = 'user32 gdi32 shell32 ole32 oleaut32 advapi32 shlwapi dwmapi d2d1 dwrite windowscodecs winhttp iphlpapi dxva2 powrprof propsys version comdlg32 wtsapi32 secur32 windowsapp uuid cfgmgr32 msimg32 wintrust crypt32 ws2_32 bcrypt'.Split(' ') | ForEach-Object { "$_.lib" }
+$late = 'comdlg32 winhttp dxva2 powrprof version iphlpapi secur32 d2d1 dwrite windowscodecs propsys wtsapi32 dwmapi msimg32 wintrust crypt32 ws2_32 bcrypt'.Split(' ') | ForEach-Object { "/DELAYLOAD:$_.dll" }
 $all = Get-ChildItem (Join-Path $root 'src') -Filter *.cpp
 $objs = Join-Path $Out $(if ($Fast) { 'fast' } else { 'full' })
 New-Item -ItemType Directory -Force $objs | Out-Null
