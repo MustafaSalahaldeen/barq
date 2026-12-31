@@ -37,6 +37,8 @@ Everything can be added, removed, sorted and changed in the settings, in English
 
 ![Task Manager](docs/tasks.png)
 
+![Wallpapers](docs/wall.png)
+
 ![Characters](docs/pets.png)
 
 | Neon | Light |
@@ -172,6 +174,8 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 - **ورقة ملاحظات** بتكتب عليها مباشرة على سطح المكتب.
 
 ![التذكيرات والأذكار](docs/day-ar.png)
+
+![الخلفيات](docs/wall-ar.png)
 
 ![الشخصيات](docs/pets-ar.png)
 
