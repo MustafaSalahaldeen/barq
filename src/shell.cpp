@@ -341,7 +341,9 @@ struct Island : Surface {
             if (st >= MUSIC && !vols_wanted && !demo && cfg.b("island.scroll", true)) vols_wanted = true, vols_read();
         }
         float a = std::clamp(to(id("mix"), 1, 13), 0.f, 1.f), bh = bar_h(), w = 0, h = bh;
-        wstring now = time_text(), left_ = timer_.on ? mmss(timer_.now()) : L"", date = date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM");
+        wstring now = time_text(), left_, date = date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM");
+        float left_full = 0;
+        timers_near(left_, left_full); // the one that ends first
         bool art = media.any && media.playing, mic = mic_muted() && cfg.b("mic.isl", true);
         float tw_ = tw(now, 14, 700), lw = left_.empty() ? 0 : tw(left_, 13, 600) + 28;
         wstring held_ = shelf.empty() || !cfg.b("shelf.on", true) ? L"" : std::to_wstring(shelf.size());
@@ -368,7 +370,7 @@ struct Island : Surface {
         case MUSIC: case APP: w = 390, h = 124; break;
         case DAY: w = 340, h = 84; break;
         case FILES: w = 390, h = 104; break;
-        default: w = tw_ + dw + 36 + uses_mark(nullptr, 0, 0, 0) + (art ? 28 : 0) + ww + lw + fw + (mic ? 34 : 0);
+        default: w = tw_ + dw + 36 + uses_mark(nullptr, 0, 0, 0) + voice_mark(nullptr, 0, 0, 0) + (art ? 28 : 0) + ww + lw + fw + (mic ? 34 : 0);
         }
         float z = cfg.b("island.bounce", true) ? .72f : 1;
         w = to(id("w"), w, 17, z), h = to(id("h"), h, 17, z);
@@ -376,7 +378,7 @@ struct Island : Surface {
         float rad = std::min(h / 2, 26.f) * th.radius;
         if (h > bh + 6) shadow(r, rad, 16, .10f);
         glass(r, rad, cfg.s("island.look", L"black") == L"black" && !th.light ? .9f : 0);
-        if (mic) stroke(r, rad, rgb(0xe5484d, .9f), 1.6f);
+        if (mic || voice_on()) stroke(r, rad, rgb(0xe5484d, .9f), voice_on() ? 2.6f : 1.6f);
         Col t = fade(th.text, a), d = fade(th.dim, a), c = fade(th.accent, a);
         auto over_ = [&](const Ev& e) {
             if (e.kind == RCLICK) menu_shell(e.screen, L"island", 0);
@@ -521,10 +523,10 @@ struct Island : Surface {
                 text(small_, {x + 26, r.y, dw - 22, r.h - 1}, 13, pr.stage ? t : d, LEFT, 600), x += dw;
             } else if (!load.empty()) glyph(0xE896, {x, r.y, 22, r.h}, 12, c), text(small_, {x + 26, r.y, dw - 26, r.h - 1}, 13, d), x += dw;
             else if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
-            if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600), x += lw;
+            if (lw) ring(x + 9, r.cy(), 6, 2.4f, left_full, c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600), x += lw;
             if (fw) glyph(0xE838, {x + 2, r.y, 16, r.h}, 12, c), text(held_, {x + 22, r.y, fw, r.h - 1}, 12.5f, t, LEFT, 600);
             if (mic) mic_mark(this, {r.r() - 40, r.cy() - 11, 32, 22}, a);
-            uses_mark(this, r.r() - (mic ? 46 : 8), r.cy(), a);
+            uses_mark(this, r.r() - (mic ? 46 : 8) - voice_mark(this, r.r() - (mic ? 46 : 8), r.cy(), a), r.cy(), a);
         }
         if (pg.size() > 1 && st != TRACK) {
             Rc q{r.r() - 13, r.y, 13, r.h};
@@ -950,6 +952,8 @@ bool islands_wave(bool draw) {
     for (auto& s : screens) if (s.isl && !s.full && s.isl->shown && !s.isl->closing && (s.isl->state == Island::REST || s.isl->state == Island::MUSIC || s.isl->state == Island::TRACK)) { any = true; if (draw) waves_over(*s.isl, true); }
     return any;
 }
+void island_touch_all() { for (auto& s : screens) if (s.isl) s.isl->touch(); }
+bool island_seen() { return std::any_of(screens.begin(), screens.end(), [](auto& s) { return s.isl && s.isl->shown && !s.full; }); }
 void island_touch() { for (auto& s : screens) if (s.isl && s.isl->state != Island::REST) s.isl->touch(); }
 static void page_turn(int by) {
     static ULONGLONG last;
@@ -980,7 +984,7 @@ void shell_tick() {
     for (auto& s : screens) {
         if (s.full) continue;
         if (s.bar) if (auto g = s.bar->signature(); g != s.bar->sig) s.bar->sig = g, s.bar->touch();
-        if (s.isl && (now != last_time || live || timer_.on || s.isl->state < Island::REST)) s.isl->touch();
+        if (s.isl && (now != last_time || live || timers_any() || s.isl->state < Island::REST)) s.isl->touch();
     }
     last_time = now;
 }

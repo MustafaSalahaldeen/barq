@@ -14,14 +14,15 @@ struct Panel : Surface {
     Panel() { panel = focusable = true, rtl = ar; }
     virtual SIZE size() = 0;
     RECT anchor{};
+    int room = 2000; // how high it may be here
     void put() {
-        SIZE z = size();
         MONITORINFO mi{sizeof mi};
         GetMonitorInfoW(mon, &mi);
         if (demo) mi.rcMonitor = {0, 0, 1920, 1080};
         RECT& r = mi.rcMonitor;
         bool top = anchor.top + anchor.bottom < r.top + r.bottom;
-        int room = (int)((top ? r.bottom - anchor.bottom : anchor.top - r.top) / s) - 24;
+        room = (int)((top ? r.bottom - anchor.bottom : anchor.top - r.top) / s) - 24;
+        SIZE z = size();
         int w = (int)((z.cx + 2 * SH) * s), h_ = (int)((std::min((int)z.cy, room) + 2 * SH) * s), e = (int)((SH - 8) * s);
         int x = std::clamp((int)(anchor.left + anchor.right - w) / 2, (int)r.left - e, std::max((int)r.left - e, (int)r.right - w + e));
         place(x, top ? anchor.bottom - e : anchor.top - h_ + e, w, h_);
@@ -64,7 +65,7 @@ static vector<Panel*> open_panels() {
 static const wstring& focus_name() { static wstring n; return n = fmt(T(L"Focus %.0f", L"تركيز %.0f"), cfg.f("focus.work", 25)); }
 
 // ================================================================ Start
-static wstring norm(const wstring& s) { // Arabic letters people mix up count as the same
+wstring norm(const wstring& s) { // Arabic letters people mix up count as the same
     wstring o;
     for (wchar_t c : lower(s)) {
         if (c == L'أ' || c == L'إ' || c == L'آ') c = L'ا';
@@ -117,6 +118,7 @@ static const Page pages[] = {
     {L"barq:games", L"Game library", L"مكتبة الألعاب"}, {L"barq:ping", L"Connection check (ping)", L"فحص النت (بنج)"}, {L"barq:uses", L"Who uses the camera and microphone", L"مين بيستخدم الكاميرا والمايك"},
     {L"barq:helper", L"Make room for a game", L"فضّي الجهاز للعبة"}, {L"barq:lock", L"Lock the programs with a PIN again", L"اقفل البرامج اللي عليها رقم سري"},
     {L"barq:screens", L"Mouse between screens", L"الماوس بين الشاشات"}, {L"barq:check", L"Check a file before opening it", L"افحص ملف قبل ما تفتحه"},
+    {L"barq:clock", L"Clock: timers, stopwatch, cities", L"الساعة: مؤقتات وساعة توقيف ومدن"}, {L"barq:voice", L"Voice notes", L"ملاحظات صوتية"}, {L"barq:week", L"Report of the week", L"تقرير الأسبوع"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -582,9 +584,10 @@ struct Home : Panel {
             todos.insert(todos.begin(), {t, false}), todo.put(L""), todos_save(), cards_tick(true);
         };
     }
-    int rows() const { return std::min(5, (int)todos.size()); }
+    int fixed() const { return 92 + (prayer() ? 98 : 0) + (fast_now().what ? 46 : 0) + (media.any ? 122 : 0) + 64 + also_home_h() + 92 + 268; }
+    int rows() const { return std::min({5, (int)todos.size(), std::max(also_home_h() ? 0 : 5, (room - fixed()) / 34)}); } // the calendar stays in sight
     bool prayer() const { return cfg.b("pray.home", true) && cfg.b("pray.on", pray_home()) && pray_ready(); }
-    SIZE size() override { return {420, 92 + (prayer() ? 98 : 0) + (fast_now().what ? 46 : 0) + (media.any ? 122 : 0) + 64 + 92 + rows() * 34 + 268}; }
+    SIZE size() override { return {420, fixed() + rows() * 34}; }
     void paint() override {
         grow();
         Rc r = Rc{0, 0, W(), H()}.in(SH);
@@ -676,6 +679,7 @@ struct Home : Panel {
             for (int i = 2; i >= 0; --i) bx -= 48, button(id("tm", i), {bx, c.y + 9, 42, 34}, 0, t[i].n, [m = t[i].m] { timer_start(m * 60, false); });
         }
         y += 64;
+        also_home(*this, x, y, w), y += also_home_h();
         // to-dos
         head(T(L"To do", L"المهام"), x + 2, y), y += 24;
         field(id("todo"), {x, y, w, 40}, todo, T(L"Add something and press Enter", L"أضف مهمة واكبس Enter"), 0xE710), y += 46;

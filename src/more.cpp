@@ -39,12 +39,12 @@ wstring who_icon(const wstring& who) {
 
 void more_init() {
     if (demo) return;
-    lock_init(), uses_sync(), plain_sync(), ways_init();
+    lock_init(), uses_sync(), plain_sync(), ways_init(), also_init();
     across_sync(false), spaces_sync(), newcomers_sync();
 }
 void more_tick(bool locked) {
     if (demo) return;
-    lock_tick(locked), across_tick(locked), ping_tick(); // also while the PC is locked: they stop by themselves then
+    lock_tick(locked), across_tick(locked), ping_tick(), also_tick(locked); // also while the PC is locked: they stop by themselves then
     waves_hold = locked;
     if (locked) return;
     ways_tick();
@@ -52,6 +52,7 @@ void more_tick(bool locked) {
 }
 void more_changed(const string& k) {
     auto is = [&](const char* p) { return k.empty() || k.rfind(p, 0) == 0; };
+    also_changed(k);
     if (is("lock.")) lock_windows();
     if (is("uses.")) uses_sync();
     if (is("plain.")) plain_sync();
@@ -64,7 +65,7 @@ void more_changed(const string& k) {
 void more_windows() { lock_windows(); }
 void more_screens() { SetTimer(host, 230, 900, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), across_screens(); }); }
 void more_key(int n) { if (n == 220) plain_key(); if (n >= 240) ways_key(n); }
-void more_end() { ways_end(), across_end(), spaces_end(), newcomers_end(), lock_end(), ping_end(), help_end(), plain_end(); }
+void more_end() { ways_end(), across_end(), spaces_end(), newcomers_end(), lock_end(), ping_end(), help_end(), plain_end(), also_end(); }
 bool more_go(const wstring& w) {
     if (w == L"games") games_open();
     else if (w == L"ping") ping_open();
@@ -74,7 +75,7 @@ bool more_go(const wstring& w) {
     else if (w == L"lock") lock_all();
     else if (w == L"screens") across_open();
     else if (w == L"check" || w.rfind(L"check:", 0) == 0) check_open(w.substr(std::min<size_t>(6, w.size())));
-    else return game_go(w);
+    else return also_go(w) || game_go(w);
     return true;
 }
 #ifndef BARQ_PROF
@@ -99,7 +100,7 @@ bool more_test(WPARAM w, LPARAM l) { // 220 and up
     else if (w == 227) test_games();
     else if (w == 240) test_across((int)l);
     else if (w == 241) test_heavy();
-    else return false;
+    else return w >= 260 && w < 270 && also_test((int)w - 260, (int)l);
     return true;
 }
 #endif

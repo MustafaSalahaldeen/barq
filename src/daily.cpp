@@ -8,6 +8,8 @@ static ULONGLONG mine = 0;       // the timer that was started here
 static void run_part(int p, float min) { timer_start(min * 60, p == 1), part = p, mine = timer_.at; }
 void focus_start() { round_ = 0, run_part(1, cfg.f("focus.work", 25)); }
 int focus_round() { return timer_.on && timer_.at == mine ? round_ + 1 : 0; }
+void focus_state(int& p, int& r) { p = timer_.on && timer_.at == mine ? part : 0, r = round_; }
+void focus_resume(int p, int r) { if (p > 0 && p < 3) part = p, round_ = std::clamp(r, 0, 99), mine = timer_.at; }
 bool focus_over() { // a timer has run out; true if the turn that follows was told already
     if (!part || timer_.at != mine || !cfg.b("focus.cycle", true)) { part = 0; return false; }
     if (part == 1) {

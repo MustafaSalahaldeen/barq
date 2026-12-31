@@ -465,7 +465,7 @@ wstring hijri_text(bool year);
 bool hijri_on();
 SYSTEMTIME today();
 SYSTEMTIME day_plus(SYSTEMTIME t, int days);
-struct Soon { wstring name; const wchar_t* emo; SYSTEMTIME day; int days; };
+struct Soon { wstring name; const wchar_t* emo; SYSTEMTIME day; int days; wstring key; unsigned col = 0; int span = 354; }; // key: which one, "@9" for Ramadan; span: how many days the ring on its card stands for
 vector<Soon> soon_list();
 wstring days_text(int n);
 bool date_read(const wstring& s, SYSTEMTIME& o);
@@ -1080,3 +1080,92 @@ enum { TONE_WHEEL, TONE_PANEL, TONE_NOTE, TONE_REMIND, TONE_TIMER, TONES }; // t
 bool tone(int which);                      // false: it is switched off
 void tones_rows(Surface& u, Rows& s);
 void tones_end();
+
+// ---------------------------------------------------------------- large clocks, occasions, timers and stopwatch, cities, voice notes, the week
+// (also.cpp calls them all; clocks, occasion, timers, cities, voice, week .cpp)
+void also_init();
+void also_tick(bool locked);               // once a second
+void also_end();
+void also_changed(const string& key);
+bool also_go(const wstring& what);         // "barq:clock" and so on
+bool also_test(int n, int l);              // for tests
+bool also_size(const wstring& kind, SIZE& z);
+bool also_card(Surface& u, const wstring& kind, Rc r);
+bool also_click(const wstring& kind);
+bool also_glass(const wstring& kind);      // this card paints what is behind it itself
+bool also_second(const wstring& kind);     // and this one wants to be painted once a second
+int also_home_h();                         // how high its lines in the home panel are
+void also_home(Surface& u, float x, float y, float w);
+void also_day_rows(Surface& u, Rows& s);
+void also_card_rows(Surface& u, Rows& s);
+
+struct Type { const wchar_t* fam; float size; int weight; Col c; int align = CENTER; bool rtl = false; Col low{}; float soft = 0; }; // low: the colour at its lower end; soft: a little dark around it
+void type_at(Pic& p, const wstring& s, float x, float base, const Type& y);
+void type_mid(Pic& p, const wstring& s, float x, float middle, const Type& y);
+void type_in(Pic& p, const wstring& s, Rc r, Type y);
+float type_w(const wstring& s, const Type& y);
+bool font_there(const wchar_t* fam);
+bool clock_size(const wstring& kind, SIZE& z);
+bool clock_card(Surface& u, const wstring& kind, Rc r);
+bool clock_own_glass(const wstring& kind);
+bool clock_second(const wstring& kind);
+void clock_rows(Surface& u, Rows& s);
+void words_ar(int minutes, wstring& hour, wstring& rest); // the time in Arabic words
+
+struct Occ { // an occasion of one's own
+    wstring name;
+    SYSTEMTIME day{};
+    int emo = 0;
+    unsigned col = 0;                      // 0: the accent
+    bool yearly = false;
+    int from = 0;                          // when it was written down, 20261231
+    wstring key() const;
+    const wchar_t* sign() const;
+};
+bool occ_read(const wstring& entry, Occ& o); // of the list "soon.list"
+wstring occ_write(const Occ& o);
+Occ occ_new(const wstring& name, const SYSTEMTIME& d);
+int occ_next(const Occ& o, const SYSTEMTIME& now, SYSTEMTIME& d);
+vector<Soon> occ_soon(const SYSTEMTIME& now);
+bool occ_size(const wstring& kind, SIZE& z);
+bool occ_card(Surface& u, const wstring& kind, Rc r);
+bool occ_click(const wstring& kind);
+void occ_rows(Surface& u, Rows& s);
+void occ_more_rows(Surface& u, Rows& s);
+void occ_tick();
+
+wstring norm(const wstring& s);            // Arabic letters people mix up count as the same (panels.cpp)
+void focus_state(int& part, int& round);   // work and rest in turns, to be kept over a restart (daily.cpp)
+void focus_resume(int part, int round);
+void timers_init();
+void timers_tick();
+void timers_end();
+bool timers_any();
+bool timers_near(wstring& t, float& full); // the one that ends first, for the island
+int timers_home_h();
+void timers_home(Surface& u, float x, float y, float w);
+void clock_open(int tab);                  // timers, stopwatch, cities
+void clock_touch();
+void cities_paint(Surface& u, Rc r, Edit& q, float& scroll, float& most);
+bool cities_size(const wstring& kind, SIZE& z);
+bool cities_card(Surface& u, const wstring& kind, Rc r);
+
+void voice_start();                        // or stop; only ever from a click
+void voice_stop();
+bool voice_on();                           // the microphone is open
+void voice_tick(bool locked);
+void voice_end();
+void voice_open();
+void voice_touch();
+float voice_mark(Surface* s, float right, float cy, float a); // the red sign in the island, returns how wide it is
+void voice_rows(Surface& u, Rows& s);
+bool island_seen();                        // on any screen (shell.cpp)
+void island_touch_all();
+
+void week_open();
+void week_tick();
+void week_changed();
+void week_end();
+void week_rows(Surface& u, Rows& s);
+string usage_text();                       // usage.txt with what is not in it yet: "2026-12-31|path|name|sec"
+bool good_moment();                        // for a word nobody waits for: somebody is there, and nothing fills the screen

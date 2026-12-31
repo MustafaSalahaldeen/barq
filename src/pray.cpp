@@ -101,7 +101,6 @@ SYSTEMTIME day_plus(SYSTEMTIME t, int days) {
     return t;
 }
 static int day_key(const SYSTEMTIME& t) { return t.wYear * 10000 + t.wMonth * 100 + t.wDay; }
-static int days_between(const SYSTEMTIME& a, const SYSTEMTIME& b) { return (int)std::lround(julian(b.wYear, b.wMonth, b.wDay) - julian(a.wYear, a.wMonth, a.wDay)); }
 static double zone_of(const SYSTEMTIME& t) { // hours from UTC on that day, summer time included
     if (demo) return 3;
     SYSTEMTIME l = t, u;
@@ -282,19 +281,13 @@ vector<Soon> soon_list() {
         for (int n = 0; n < 390 && islam.size() < 3; ++n) {
             SYSTEMTIME x = day_plus(t, n);
             Hijri h = hijri_of(x);
-            for (auto& q : f) if (h.m == q.m && h.d == q.d && std::none_of(islam.begin(), islam.end(), [&](auto& i) { return i.name == T(q.en, q.a); })) islam.push_back({T(q.en, q.a), q.e, x, n});
+            for (auto& q : f) if (h.m == q.m && h.d == q.d && std::none_of(islam.begin(), islam.end(), [&](auto& i) { return i.name == T(q.en, q.a); })) islam.push_back({T(q.en, q.a), q.e, x, n, fmt(L"@%d", h.m)});
         }
     }
     vector<Soon> v;
     if (cfg.b("soon.islam", pray_home())) v = islam;
     if (demo) v.push_back({T(L"Graduation", L"التخرّج"), L"\U0001F393", day_plus(t, 12), 12});
-    for (auto& e : cfg.list("soon.list", L"", L';')) {
-        auto at = e.find_last_of(L'|');
-        SYSTEMTIME d;
-        if (at == wstring::npos || !date_read(e.substr(at + 1), d)) continue;
-        int n = days_between(t, d);
-        if (n >= 0) v.push_back({e.substr(0, at), L"\U0001F4CC", d, n});
-    }
+    for (auto& e : occ_soon(t)) v.push_back(e);
     std::stable_sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.days < b.days; });
     return v;
 }
