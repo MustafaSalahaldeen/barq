@@ -39,7 +39,7 @@ struct Settings : Window {
     wstring page = L"look";
     float scroll = 0, most = 0, x = 0, w = 0, y = 0;
     int sure = 0; // the page's dangerous button was pressed once
-    Edit city, day_name, day_date, own, spot, mode_name;
+    Edit city, day_name, day_date, own, spot, mode_name, habit;
     wstring mode_at; // the mode that is being changed
     bool bad_date = false, bad_pic = false;
     HMONITOR at_mon = nullptr; // whose wallpaper is chosen; none: all of them
@@ -522,9 +522,22 @@ struct Settings : Window {
             v.push_back(e), cfg.setlist("cards", v, L';');
         }});
         chips(c, 200);
+        head(T(L"Habits", L"العادات"));
+        auto hs = habit_names();
+        for (size_t i = 0; i < hs.size(); ++i) drop_row(id("hab", (int)i), hs[i], L"", 0xE73E, [i] { habit_drop(i); });
+        habit.enter = [this] { habit_add(habit.t), habit.put(L""); };
+        field(id("habn"), {x, y, w - 120, 42}, habit, T(L"Something for every day: water, a walk...", L"إشي لكل يوم: شرب مي، مشي..."), 0xE710);
+        button(id("haba"), {x + w - 112, y, 112, 42}, 0, T(L"Add", L"أضف"), [this] { habit.enter(); }, true), y += 50;
+        text(T(L"They show up on the card. A click there says that it is done today.", L"بتطلع على كرت العادات، وكبسة هناك يعني عملتها اليوم."), {x + 4, y, w, 22}, 12.5f, th.dim), y += 28;
         head(T(L"Notes", L"ورق الملاحظات"));
         pick(T(L"Paper", L"لون الورقة"), T(L"A removed note keeps its text and brings it back", L"الورقة اللي بتشيلها بيضل نصها، وبيرجع معها"), "note.paper", L"0", {{L"0", T(L"Glass", L"زجاج")}, {L"1", T(L"Yellow", L"أصفر")}, {L"2", T(L"Pink", L"زهري")}, {L"3", T(L"Green", L"أخضر")}, {L"4", T(L"Blue", L"أزرق")}}, 340);
         num(T(L"Letters", L"حجم الخط"), L"", "note.size", 12, 30, 16, L"%.0f", 1);
+    }
+    void quran_rows() {
+        head(T(L"Daily portion of the Quran", L"وِرد القرآن"));
+        num(T(L"Pages a day", L"كم صفحة باليوم"), T(L"20 a day: the whole Quran in a month", L"20 باليوم: ختمة كل شهر"), "quran.pages", 1, 40, 4, L"%.0f", 1);
+        num(T(L"Where I am", L"وين وصلت"), T(L"The page that comes next, of 604", L"الصفحة الجاية، من 604"), "quran.page", 1, 604, 1, L"%.0f", 1);
+        text(T(L"The card is under Desktop cards.", L"الكرت موجود بصفحة كروت سطح المكتب."), {x + 4, y, w, 22}, 12.5f, th.dim), y += 28;
     }
     void p_pray() {
         title(T(L"Prayer and days", L"الصلاة والمناسبات"), T(L"Worked out on this PC from the place of your town. Nobody is asked online.", L"بتنحسب على جهازك من موقع مدينتك، وبدون نت."));
@@ -590,6 +603,7 @@ struct Settings : Window {
         head(T(L"Hijri date", L"التاريخ الهجري"));
         sw(T(L"Show it", L"إظهاره"), T(L"In the island, the calendar and on the cards", L"بالجزيرة والتقويم والكروت"), "hijri.on", pray_home());
         num(hijri_text(true).c_str(), T(L"Move it by days if the moon was seen on another day", L"قدّمه أو أخّره يوم حسب رؤية الهلال"), "hijri.shift", -2, 2, 0, L"\u200E%+.0f", 1);
+        quran_rows();
         head(T(L"Days that are coming", L"المناسبات الجاية"));
         sw(T(L"Ramadan and both Eids", L"رمضان والعيدين"), L"", "soon.islam", pray_home());
         auto v = cfg.list("soon.list", L"", L';');
@@ -627,6 +641,27 @@ struct Settings : Window {
         head(T(L"Microphone", L"المايك"));
         sw(T(L"Mute it from anywhere", L"كتم المايك من أي مكان"), T(L"Ctrl+Alt+M, or the button in the quick settings. It holds for every program.", L"Ctrl+Alt+M، أو الزر بالإعدادات السريعة. وبينكتم عن كل البرامج."), "mic.on", true);
         if (cfg.b("mic.on", true)) sw(T(L"Red sign in the island", L"إشارة حمرا بالجزيرة"), T(L"As long as nobody can hear you", L"طول ما المايك مكتوم"), "mic.isl", true);
+        head(T(L"Work and rest in turns", L"تركيز وراحة"));
+        sw(T(L"One after the other", L"ورا بعض لحالهم"), T(L"Focus, then a short rest, and every fourth time a long one", L"تركيز، بعده راحة قصيرة، وكل رابع مرة راحة طويلة"), "focus.cycle", true);
+        num(T(L"Focus", L"التركيز"), T(L"Minutes", L"دقايق"), "focus.work", 5, 90, 25, L"%.0f", 5);
+        num(T(L"Rest", L"الراحة"), T(L"Minutes", L"دقايق"), "focus.rest", 1, 30, 5, L"%.0f", 1);
+        num(T(L"Long rest", L"الراحة الطويلة"), T(L"Minutes", L"دقايق"), "focus.long", 5, 60, 15, L"%.0f", 5);
+        sw(T(L"Barq keeps quiet while you focus", L"برق ما يزعجك وإنت مركّز"), L"", "focus.quiet", true);
+        button(id("fgo"), {x, y + 4, 200, 38}, timer_.on && timer_.focus ? 0xE71A : 0xE7C8, timer_.on && timer_.focus ? T(L"Stop", L"وقّف") : T(L"Start now", L"ابدأ هسا"), [] { timer_.on && timer_.focus ? timer_start(0, false) : focus_start(); }, true), y += 54;
+        head(T(L"Rest for the eyes", L"راحة العيون"));
+        sw(T(L"Remind me to look away", L"ذكّرني أريّح عيوني"), T(L"Not during games or full screen", L"مش وقت اللعب ولا ملء الشاشة"), "eyes.on", false);
+        if (cfg.b("eyes.on", false)) num(T(L"Every", L"كل"), T(L"Minutes in front of the screen", L"دقايق قدام الشاشة"), "eyes.every", 10, 90, 20, L"%.0f", 5), num(T(L"For", L"لمدة"), T(L"Seconds", L"ثواني"), "eyes.secs", 10, 60, 20, L"%.0f", 5);
+        head(T(L"Off after a while", L"إطفاء بعد وقت"));
+        pick(T(L"What", L"شو يعمل"), L"", "off.what", L"3", {{L"3", T(L"Switch off", L"إطفاء")}, {L"1", T(L"Sleep", L"سكون")}, {L"2", T(L"Restart", L"إعادة تشغيل")}}, 300);
+        if (off_left()) {
+            Rc r = row(off_words(), T(L"It tells you 5 minutes and 1 minute before", L"بيخبرك قبل بـ 5 دقايق وبدقيقة"), 58, 150, 0xE7E8);
+            button(id("offx"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Call it off", L"إلغاء"), off_cancel, true);
+        } else {
+            static const int ms[] = {15, 30, 60, 90, 120, 180};
+            float bw = (w - 5 * 8) / 6;
+            for (int i = 0; i < 6; ++i) button(id("offm", i), {x + i * (bw + 8), y, bw, 40}, 0, ms[i] < 60 ? fmt(T(L"%d min", L"%d دقيقة"), ms[i]) : ms[i] == 60 ? T(L"1 hour", L"ساعة") : ms[i] == 90 ? T(L"1½ hours", L"ساعة ونص") : ms[i] == 120 ? T(L"2 hours", L"ساعتين") : T(L"3 hours", L"3 ساعات"), [m = ms[i]] { off_in(m); });
+            y += 50;
+        }
         head(T(L"Task Manager", L"مدير المهام"));
         sw(T(L"The one of Barq", L"تبع برق"), T(L"From the processor and memory in the bar, and from every menu", L"من المعالج والرام اللي بالبار، ومن كل القوائم"), "tasks.own", true);
         if (cfg.b("tasks.own", true)) {

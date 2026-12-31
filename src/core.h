@@ -305,7 +305,8 @@ struct Stats {
     vector<Disk> disks;
 };
 struct Day { wstring name; int code; float hi, lo; };
-struct Weather { bool ok = false, day = true; float t = 0, feels = 0; int code = 0; wstring city; vector<Day> days; };
+struct Hour { int hour; float t; int code, rain; bool day; };
+struct Weather { bool ok = false, day = true; float t = 0, feels = 0; int code = 0; wstring city; vector<Day> days; vector<Hour> hours; };
 struct Media {
     bool any = false, playing = false;
     wstring title, artist, app, key; // key: which one of several
@@ -692,7 +693,7 @@ vector<Seen> seen_now();                     // everything that is open, games a
 string seen_text(const vector<Seen>& v);
 vector<Seen> seen_read(const string& s);
 void seen_open(const vector<Seen>& from, const vector<App>& v, bool place); // v: which of them
-inline bool hushed() { return cfg.b("mode.hush", false); } // only what somebody just asked for is told (Note::now)
+inline bool hushed() { return cfg.b("mode.hush", false) || (timer_.on && timer_.focus && cfg.b("focus.quiet", true)); } // only what somebody just asked for is told (Note::now)
 
 struct Mode { wstring id, name; wchar_t icon; };
 vector<Mode> modes_list();
@@ -730,3 +731,20 @@ extern Update update_;
 wstring update_before();                     // the version from before that can come back, or nothing
 void update_undo();
 bool swap_in(const wstring& from, const wstring& to, const wstring& before); // the new file takes its place, the old one is kept
+
+// ---------------------------------------------------------------- small things for the day (daily.cpp)
+void focus_start();
+bool focus_over();
+int focus_round();                         // which one it is, 0: none runs
+void off_in(int minutes);
+void off_cancel();
+int off_left();                            // seconds
+wstring off_words();
+vector<wstring> habit_names();
+void habit_add(wstring n);
+void habit_drop(size_t i);
+void quran_read();
+bool daily_size(const wstring& kind, SIZE& z);
+bool daily_click(const wstring& kind);
+bool daily_card(Surface& u, const wstring& kind, Rc r);
+void daily_tick();

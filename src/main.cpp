@@ -94,7 +94,7 @@ static void tick() {
     live_tick(locked || calm_on || play.on), news_tick();
     usage_tick(locked);
     if (locked) return; // nobody is looking
-    update_tick();
+    update_tick(), daily_tick();
     bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
     if (two) play_tick();
     again_tick();
@@ -119,7 +119,8 @@ static void tick() {
     if (timer_.on && !timer_.paused && timer_.now() <= 0) {
         timer_.on = false;
         MessageBeep(MB_ICONASTERISK);
-        island_say(2), panels_touch();
+        if (!focus_over()) island_say(2);
+        panels_touch();
     }
     if (rest && n % 10) return;
 #ifdef BARQ_PROF
@@ -351,6 +352,7 @@ bool selftest_live();
 bool selftest_shelf();
 bool selftest_news();
 bool selftest_wintools();
+bool selftest_daily();
 bool selftest_modes();
 bool selftest_usage();
 bool selftest_mic();
@@ -373,6 +375,7 @@ static int selftest() {
     check(selftest_shelf(), "files on the shelf");
     check(selftest_news(), "what a notification says");
     check(selftest_wintools(), "zones for windows");
+    check(selftest_daily(), "habits, and the pages of the Quran");
     check(selftest_again(), "what was open the last time");
     check(selftest_tasks(), "the task manager reads what runs");
     check(selftest_room(), "the dock stands at the edge of the screen");

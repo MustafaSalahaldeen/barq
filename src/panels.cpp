@@ -61,6 +61,8 @@ static vector<Panel*> open_panels() {
     return v;
 }
 
+static const wstring& focus_name() { static wstring n; return n = fmt(T(L"Focus %.0f", L"تركيز %.0f"), cfg.f("focus.work", 25)); }
+
 // ================================================================ Start
 static wstring norm(const wstring& s) { // Arabic letters people mix up count as the same
     wstring o;
@@ -456,7 +458,7 @@ struct Quick : Panel {
         T_ t[] = {
             {0xE708, T(L"Dark mode", L"الوضع الداكن"), dark_mode(), [](const Ev&) { set_dark_mode(!dark_mode()); }},
             {0xF08C, T(L"Night light", L"إضاءة ليلية"), false, [](const Ev&) { run(L"ms-settings:nightlight"), panels_close(); }},
-            {0xE7C8, T(L"Focus 25", L"تركيز 25"), timer_.on && timer_.focus, [](const Ev&) { timer_.on && timer_.focus ? timer_start(0, false) : timer_start(25 * 60, true); }},
+            {0xE7C8, focus_name().c_str(), timer_.on && timer_.focus, [](const Ev&) { timer_.on && timer_.focus ? timer_start(0, false) : focus_start(); }},
             {0xE7BA, T(L"Stay awake", L"ما ينام"), awake, [](const Ev&) { awake = !awake; SetThreadExecutionState(ES_CONTINUOUS | (awake ? ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED : 0)); }},
             {0xE722, T(L"Screenshot", L"لقطة شاشة"), false, [](const Ev&) { panels_close(), SetTimer(host, 81, 260, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), run(L"ms-screenclip:"); }); }},
             {0xE7FC, T(L"Game monitor", L"مراقب الألعاب"), cfg.b("overlay.on", false), [](const Ev&) { cfg.set("overlay.on", !cfg.b("overlay.on", false)); }},
@@ -588,7 +590,7 @@ struct Home : Panel {
             text(T(L"Timer", L"مؤقت"), {c.x + 44, c.y, 80, c.h}, 13.5f, th.text, LEFT, 600);
             struct { const wchar_t* n; int m; } t[] = {{L"5", 5}, {L"15", 15}, {L"45", 45}};
             float bx = c.r() - 10 - 104;
-            button(id("tf"), {bx, c.y + 9, 104, 34}, 0xE7C8, T(L"Focus 25", L"تركيز 25"), [] { timer_start(25 * 60, true); }, true);
+            button(id("tf"), {bx, c.y + 9, 104, 34}, 0xE7C8, focus_name().c_str(), [] { focus_start(); }, true);
             for (int i = 2; i >= 0; --i) bx -= 48, button(id("tm", i), {bx, c.y + 9, 42, 34}, 0, t[i].n, [m = t[i].m] { timer_start(m * 60, false); });
         }
         y += 64;

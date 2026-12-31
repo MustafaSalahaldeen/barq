@@ -463,7 +463,7 @@ void weather_load() {
         Weather w;
         w.city = city;
         string s = http_get(fmt(L"https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,apparent_temperature,weather_code,is_day"
-                                L"&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=6&timezone=auto%s", lat, lon, unit == L"f" ? L"&temperature_unit=fahrenheit" : L""));
+                                L"&daily=weather_code,temperature_2m_max,temperature_2m_min&hourly=temperature_2m,weather_code,precipitation_probability,is_day&forecast_hours=16&forecast_days=6&timezone=auto%s", lat, lon, unit == L"f" ? L"&temperature_unit=fahrenheit" : L""));
         try {
             auto o = js::JsonObject::Parse(wide(s));
             auto c = o.GetNamedObject(L"current"), d = o.GetNamedObject(L"daily");
@@ -480,6 +480,12 @@ void weather_load() {
                 w.days.push_back({b, (int)k.GetNumberAt(i), (float)hi.GetNumberAt(i), (float)lo.GetNumberAt(i)});
             }
             w.ok = true;
+            try {
+                auto e = o.GetNamedObject(L"hourly");
+                auto at = e.GetNamedArray(L"time"), deg = e.GetNamedArray(L"temperature_2m"), sky = e.GetNamedArray(L"weather_code"), rain = e.GetNamedArray(L"precipitation_probability"), sun = e.GetNamedArray(L"is_day");
+                auto num = [](js::JsonArray const& v, uint32_t i) { return i < v.Size() && v.GetAt(i).ValueType() == js::JsonValueType::Number ? v.GetNumberAt(i) : 0; };
+                for (uint32_t i = 0; i < at.Size() && i < 24; ++i) if (wstring q{at.GetStringAt(i)}; q.size() >= 13) w.hours.push_back({_wtoi(q.substr(11, 2).c_str()), (float)num(deg, i), (int)num(sky, i), (int)num(rain, i), num(sun, i) > 0});
+            } catch (...) {}
         } catch (...) { return; } // offline: what we know stays
         ui([w] { weather = w, shell_update(), panels_touch(), cards_tick(true); });
     });

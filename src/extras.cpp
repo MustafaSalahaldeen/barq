@@ -6,7 +6,8 @@ const vector<Kind> card_kinds = {
     {L"clock", L"Clock", L"الساعة", 0xE823},      {L"date", L"Calendar", L"التقويم", 0xE787},  {L"weather", L"Weather", L"الطقس", 0xE706},
     {L"system", L"This PC", L"حالة الجهاز", 0xE9D9}, {L"todo", L"To do", L"المهام", 0xE73E}, {L"music", L"Music", L"الموسيقى", 0xE8D6},
     {L"pray", L"Prayer times", L"مواقيت الصلاة", 0xE823}, {L"zikr", L"Remembrance and beads", L"أذكار ومسبحة", 0xE734}, {L"soon", L"Days that are coming", L"مناسبات جاية", 0xE787},
-    {L"note", L"Note", L"ورقة ملاحظات", 0xE70B},
+    {L"note", L"Note", L"ورقة ملاحظات", 0xE70B}, {L"hours", L"Weather hour by hour", L"الطقس ساعة بساعة", 0xE706},
+    {L"habit", L"Habits", L"عادات", 0xE73E}, {L"quran", L"Daily portion of the Quran", L"وِرد القرآن", 0xE736},
 };
 
 // ================================================================ cards
@@ -25,6 +26,7 @@ struct Card : Surface {
     wstring number; // of a note
     Edit note;
     static SIZE base(const wstring& k) {
+        if (SIZE z; daily_size(k, z)) return z;
         if (k == L"clock") return {340, 170};
         if (k == L"date") return {190, 190};
         if (k == L"weather") return {340, 190};
@@ -75,11 +77,15 @@ struct Card : Surface {
                 else if (kind == L"system") tasks_open();
                 else if (kind == L"pray" || kind == L"soon") settings_open(L"pray");
                 else if (kind == L"zikr") zikr_next();
-                else if (kind == L"note") focus = &note;
+                else if (kind == L"note" || kind == L"todo") focus = &note;
+                else if (daily_click(kind)) {}
                 else panel_open(L"home", {px, py, px + pw, py + ph}, mon);
             }
         }, CLICK | RCLICK | DOWN | DRAG | UP | WHEEL);
-        if (kind == L"clock") {
+        if (daily_card(*this, kind, r)) {
+            SIZE now = base(kind);
+            if (std::abs(now.cy * s - ph) > 2) ui([this] { if (std::find(surfaces.begin(), surfaces.end(), this) != surfaces.end()) place(px, py, pw, (int)(base(kind).cy * s)); }); // one line more or less
+        } else if (kind == L"clock") {
             text(time_text(), {r.x, r.y + 18, r.w, 92}, 80, th.text, CENTER, 600);
             text(date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM"), {r.x, r.y + 112, r.w, 26}, 16, th.dim, CENTER, 500);
         } else if (kind == L"date") {
@@ -115,9 +121,10 @@ struct Card : Surface {
             }
         } else if (kind == L"todo") {
             text(T(L"To do", L"المهام"), {r.x + 20, r.y + 14, r.w - 40, 26}, 17, th.text, LEFT, 700);
-            if (todos.empty()) text(T(L"All done. Click to add something.", L"كله خالص. اكبس لتضيف مهمة."), {r.x + 20, r.y + 46, r.w - 40, 40}, 13, th.dim, LEFT, 400, TF_WRAP | TF_TOP);
-            for (int i = 0; i < std::min(5, (int)todos.size()); ++i) {
-                float y = r.y + 48 + i * 33.f;
+            if (todos.empty()) text(T(L"All done.", L"كله خالص."), {r.x + 20, r.y + 46, r.w - 40, 40}, 13, th.dim, LEFT, 400, TF_WRAP | TF_TOP);
+            field(id("tnew"), {r.x + 14, r.b() - 46, r.w - 28, 34}, note, T(L"Add something and press Enter", L"أضف مهمة واكبس Enter"), 0xE710);
+            for (int i = 0; i < std::min(4, (int)todos.size()); ++i) {
+                float y = r.y + 44 + i * 33.f;
                 Rc b{r.x + 20, y + 5, 18, 18};
                 fill(b, 6, todos[i].done ? th.accent : th.fill2);
                 if (todos[i].done) glyph(0xE73E, b, 10, th.on_accent);
@@ -213,12 +220,19 @@ void cards_build() {
         int at = n++;
         if (f.size() < 3) continue;
         auto* c = new Card;
-        c->kind = f[0], c->index = at, c->zoom = f.size() > 3 ? (float)_wtof(f[3].c_str()) : 1, c->rtl = f[0] == L"zikr" || (ar && f[0] != L"system" && f[0] != L"note");
+        c->kind = f[0], c->index = at, c->zoom = f.size() > 3 ? (float)_wtof(f[3].c_str()) : 1, c->rtl = f[0] == L"zikr" || f[0] == L"quran" || (ar && f[0] != L"system" && f[0] != L"note");
         if (f[0] == L"note") {
             c->number = f.size() > 4 ? std::to_wstring(_wtoi(f[4].c_str())) : L"1", c->focusable = c->quiet = true;
             wstring t = wide(read_file(data_dir() + L"\\note-" + c->number + L".txt"));
             std::erase(t, L'\r'), c->note.put(t);
             c->note.changed = [c] { notes_new[c->number] = c->note.t; SetTimer(host, 91, 900, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), notes_save(); }); };
+        }
+        if (f[0] == L"todo") {
+            c->focusable = c->quiet = true;
+            c->note.enter = [c] {
+                wstring t = trim(c->note.t);
+                if (!t.empty()) todos.insert(todos.begin(), {t, false}), c->note.put(L""), todos_save(), panels_touch(), cards_tick(true);
+            };
         }
         POINT p{_wtoi(f[1].c_str()), _wtoi(f[2].c_str())};
         SIZE z = Card::base(f[0]);
