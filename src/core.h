@@ -1341,3 +1341,7 @@ void hum_changed(const string& key);
 void hum_end();
 float hum_mark(Surface* s, float right, float cy, float a); // the sign in the island, returns how wide it is
 void hum_rows(Surface& u, Rows& s);
+
+void leave_open();                         // "barq:programs"; not "uninstall", that is the switch which takes Barq itself away
+void leave_rows(Surface& u, Rows& s);
+

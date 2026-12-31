@@ -521,7 +521,7 @@ void hum_open() {
 }
 void hum_rows(Surface& u, Rows& s) {
     s.head(T(L"Sounds to focus by", L"أصوات للتركيز"));
-    Rc r = s.row(T(L"Rain, waves, fire, wind, crickets...", L"مطر وموج ونار وهوا وصراصير..."), T(L"Calculated by Barq while they play, without files or internet. Mix them as you like.", L"برق بيحسبهم وهمّ شغّالين، بدون ملفات ولا نت. اخلطهم زي ما بدك."), 58, 270, 0xE8D6);
+    Rc r = s.row(T(L"Rain, waves, fire, wind, crickets...", L"مطر وموج ونار وهوا وصراصير..."), T(L"Calculated while they play, no files, no internet", L"برق بيحسبهم وهمّ شغّالين، بدون ملفات ولا نت. اخلطهم زي ما بدك."), 58, 270, 0xE8D6);
     bool on = live_ || polite.held;
     u.button(id("humopen"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Open", L"افتح"), hum_open, true);
     u.button(id("humplay"), {r.r() - 248, r.cy() - 18, 114, 36}, on ? 0xE71A : 0xE768, on ? T(L"Stop", L"وقّف") : T(L"Play", L"شغّل"), [on] { on ? hum_stop() : hum_play(); });

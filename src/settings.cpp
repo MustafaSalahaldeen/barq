@@ -1095,6 +1095,7 @@ struct Settings : Window, Rows {
         button(id("jre"), {x + 280, y, 130, 42}, 0xE72C, T(L"Look again", L"افحص من جديد"), [this] { sure = 0, junk_scan(); });
         if (junk_freed > 0) text(fmt(T(L"%s freed", L"تحرّر %s"), size_text(junk_freed).c_str()), {x + 424, y, 200, 42}, 14, th.accent, LEFT, 650);
         y += 52;
+        leave_rows(*this, *this);
         disk_rows();
     }
     void p_light() {
