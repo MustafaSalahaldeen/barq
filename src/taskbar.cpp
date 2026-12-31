@@ -39,8 +39,9 @@ extern vector<HWND> glass_windows(); // glass.cpp
 void mark_restore() {
     if (demo) return;
     auto g = glass_windows();
-    if (!hidden_bar && !icons_hidden && g.empty()) { DeleteFileW(restore_file().c_str()); return; }
+    if (!hidden_bar && !icons_hidden && g.empty() && !night_changed()) { DeleteFileW(restore_file().c_str()); return; }
     string o = "by " + std::to_string(GetCurrentProcessId()) + "\nbar " + std::to_string(hidden_bar ? (int)bar_state : -1) + "\nicons " + std::to_string(icons_hidden) + "\n";
+    if (night_changed()) o += "night 1\n";
     for (HWND h : g) o += "glass " + std::to_string((ULONGLONG)h) + "\n";
     write_file(restore_file(), o);
     static bool guarded = false;
@@ -92,6 +93,8 @@ void restore_everything(DWORD by) {
             if (HWND h = real_tray()) set_state(h, (UINT)v);
         } else if (f[0] == L"icons" && v) {
             if (HWND x = desktop_list()) ShowWindowAsync(x, SW_SHOWNA);
+        } else if (f[0] == L"night") {
+            night_restore();
         } else if (f[0] == L"glass" && IsWindow((HWND)v)) {
             SetLayeredWindowAttributes((HWND)v, 0, 255, LWA_ALPHA);
             SetWindowLongW((HWND)v, GWL_EXSTYLE, GetWindowLongW((HWND)v, GWL_EXSTYLE) & ~WS_EX_LAYERED);

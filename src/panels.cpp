@@ -106,7 +106,7 @@ struct Calc { // 2*(3+4)^2, 15% , and so on
 };
 struct Page { const wchar_t *uri, *en, *arb; };
 static const Page pages[] = {
-    {L"barq:tasks", L"Task Manager", L"مدير المهام"},
+    {L"barq:tasks", L"Task Manager", L"مدير المهام"}, {L"barq:reminders", L"Reminders", L"التذكيرات"}, {L"barq:adhkar", L"Adhkar", L"أذكار الصباح والمساء"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -221,6 +221,7 @@ struct Start : Panel {
     SIZE size() override { return {640, 600}; }
     void go(const App& a, bool admin = false) {
         if (a.target == L"barq:tasks") tasks_open();
+        else if (day_go(a.target)) {}
         else if (a.target.rfind(L"copy:", 0) == 0) clip_use(a.target.substr(5), false);
         else if (a.target == L"control") run(L"control.exe");
         else launch(a, admin), used_add(a.key);
@@ -235,6 +236,7 @@ struct Start : Panel {
             wstring n = fmt(L"%.10g", v);
             res.push_back({{n, L"copy:" + n, L"", L"", L""}, T(L"Press Enter to copy", L"اكبس Enter للنسخ"), 0xE8EF, 1000});
         }
+        if (wstring n, at; remind_typed(q.t, n, at)) res.push_back({{n, L"barq:remind:" + q.t, L"", L"", L""}, at, 0xEA8F, 1000});
         for (auto& a : all_apps)
             if (int k = score(a.name, s_)) res.push_back({a, T(L"App", L"برنامج"), 0, k + std::min(25, used.count(a.key) ? used[a.key] * 3 : 0)});
         for (auto& p : pages)
@@ -488,7 +490,7 @@ struct Home : Panel {
     }
     int rows() const { return std::min(5, (int)todos.size()); }
     bool prayer() const { return cfg.b("pray.home", true) && cfg.b("pray.on", pray_home()) && pray_ready(); }
-    SIZE size() override { return {420, 92 + (prayer() ? 98 : 0) + (media.any ? 122 : 0) + 64 + 92 + rows() * 34 + 268}; }
+    SIZE size() override { return {420, 92 + (prayer() ? 98 : 0) + (fast_now().what ? 46 : 0) + (media.any ? 122 : 0) + 64 + 92 + rows() * 34 + 268}; }
     void paint() override {
         grow();
         Rc r = Rc{0, 0, W(), H()}.in(SH);
@@ -525,6 +527,7 @@ struct Home : Panel {
             }
             y += 98;
         }
+        if (fast_now().what) fast_row(*this, {x, y, w, 36}), y += 46;
         if (media.any) {
             Rc c{x, y, w, 110};
             fill(c, 18 * th.radius, mix(th.fill, fade(media.tint, .28f), .6f));
@@ -632,6 +635,9 @@ struct Home : Panel {
             bool now = !month && d == st.wDay;
             if (now) fill({q.cx() - 14, q.cy() - 14, 28, 28}, 14 * th.radius, th.accent);
             text(std::to_wstring(d), q, 13, now ? th.on_accent : th.text, CENTER, now ? 700 : 400);
+            bool has = remind_day(m.wYear, m.wMonth, d) > 0;
+            if (has) fill({q.cx() - 2, q.b() - 6, 4, 4}, 2, now ? th.on_accent : th.accent);
+            if (cfg.b("remind.on", true)) hit(id("cal", d), q, [y_ = m.wYear, m_ = m.wMonth, d](const Ev&) { panels_close(), remind_open_day(y_, m_, d); }, CLICK, has ? T(L"Reminders", L"التذكيرات") : L"");
         }
     }
 };

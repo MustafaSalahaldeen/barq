@@ -586,6 +586,42 @@ struct Settings : Window {
         field(id("zo"), {x, y, w - 126, 42}, own, T(L"Words of your own", L"ذكر أو دعاء من عندك"), 0xE710);
         button(id("za"), {x + w - 118, y, 118, 42}, 0, T(L"Add", L"أضف"), [this] { own.enter(); }, true), y += 50;
     }
+    void p_day() {
+        title(T(L"Your day", L"يومك"), T(L"Reminders, adhkar, Ramadan and the light in the evening.", L"التذكيرات والأذكار ورمضان وضو المسا."));
+        head(T(L"Reminders", L"التذكيرات"));
+        sw(T(L"Reminders", L"التذكيرات"), T(L"Type in Start: remind me tomorrow at 5 meeting", L"اكتب بقائمة ابدأ: ذكرني بكرا الساعة 5 اجتماع"), "remind.on", true);
+        if (cfg.b("remind.on", true)) {
+            sw(T(L"With a sound", L"مع صوت"), T(L"One short sound of Windows", L"صوت ويندوز قصير مرة وحدة"), "remind.sound", true);
+            pick(T(L"Put off by", L"تأجيل"), T(L"The second button in the island", L"الزر الثاني بالجزيرة"), "remind.snooze", L"10", {{L"5", T(L"5 min", L"5 د")}, {L"10", T(L"10 min", L"10 د")}, {L"15", T(L"15 min", L"15 د")}, {L"30", T(L"30 min", L"30 د")}}, 300);
+            button(id("rop"), {x, y + 4, 230, 38}, 0xEA8F, T(L"All reminders", L"كل التذكيرات"), [] { remind_open(L""); }, true), y += 50;
+        }
+        head(T(L"Morning and evening adhkar", L"أذكار الصباح والمساء"));
+        sw(T(L"A card at their time", L"كرت بوقتهم"), T(L"Click to count. It goes away when you are through.", L"اكبس عشان تعد. وبيختفي لما تخلص."), "adhkar.on", false);
+        if (cfg.b("adhkar.on", false)) {
+            sw(T(L"In the morning", L"الصبح"), T(L"After Fajr, until Dhuhr", L"بعد الفجر، لحد الظهر"), "adhkar.am", true);
+            if (cfg.b("adhkar.am", true)) num(T(L"After Fajr", L"بعد الفجر"), T(L"Minutes", L"دقايق"), "adhkar.am.after", 0, 120, 20, L"%.0f", 5);
+            sw(T(L"In the evening", L"المسا"), T(L"After Asr, until Isha", L"بعد العصر، لحد العشاء"), "adhkar.pm", true);
+            if (cfg.b("adhkar.pm", true)) num(T(L"After Asr", L"بعد العصر"), T(L"Minutes", L"دقايق"), "adhkar.pm.after", 0, 120, 20, L"%.0f", 5);
+        }
+        button(id("aop"), {x, y + 4, 230, 38}, 0xE734, T(L"Show the card now", L"شوف الكرت هسا"), [] { adhkar_open(); }), y += 50;
+        head(T(L"Ramadan", L"رمضان"));
+        pick(T(L"Ramadan mode", L"وضع رمضان"), pray_ready() ? T(L"By itself with the Hijri date", L"لحاله حسب التاريخ الهجري") : T(L"Choose your town first", L"اختار مدينتك أول"), "ramadan.mode", L"auto", {{L"auto", T(L"By itself", L"لحاله")}, {L"on", T(L"On", L"شغّال")}, {L"off", T(L"Off", L"مطفي")}}, 300);
+        if (cfg.s("ramadan.mode", L"auto") != L"off") {
+            pick(T(L"Countdown in the island", L"العد بالجزيرة"), T(L"To iftar, and to the end of suhoor", L"للإفطار، وللإمساك"), "ramadan.isl", L"all", {{L"all", T(L"All day", L"طول النهار")}, {L"near", T(L"The last hour", L"آخر ساعة")}, {L"off", T(L"No", L"بدون")}}, 330);
+            num(T(L"Imsak before Fajr", L"الإمساك قبل الفجر"), T(L"Minutes", L"دقايق"), "ramadan.imsak", 0, 30, 10, L"%.0f", 1);
+            sw(T(L"Tell me at imsak", L"ذكّرني وقت الإمساك"), L"", "ramadan.say", true);
+            num(T(L"Tarawih after Isha", L"التراويح بعد العشاء"), T(L"A reminder so many minutes after the call. 0: none", L"تذكير بعد الأذان بكم دقيقة. 0: بدون"), "ramadan.tarawih", 0, 120, 20, L"%.0f", 5);
+        }
+        head(T(L"Night light", L"ضو الليل"));
+        sw(T(L"Warmer colours in the evening", L"ألوان أدفى المسا"), T(L"From Maghrib on, slowly. Switch the night light of Windows off.", L"من المغرب، شوي شوي. وطفّي الإضاءة الليلية تبعت ويندوز."), "night.on", false);
+        num(T(L"How warm", L"قديش دافي"), L"", "night.k", .1f, 1, .5f, L"%.0f %%", .05f, 100);
+        if (cfg.b("night.on", false)) {
+            pick(T(L"Until", L"لحد"), L"", "night.end", L"fajr", {{L"fajr", T(L"Fajr", L"الفجر")}, {L"rise", T(L"Sunrise", L"الشروق")}}, 220);
+            num(T(L"How slowly", L"على مهل"), T(L"Minutes from the one to the other", L"كم دقيقة لحد ما يكمل"), "night.slow", 5, 120, 45, L"%.0f", 5);
+            sw(T(L"Off while a game runs", L"مطفي وقت اللعب"), L"", "night.game", true);
+        }
+        button(id("ntry"), {x, y + 4, 230, 38}, 0xE706, T(L"See it for five seconds", L"شوفه خمس ثواني"), [] { night_try(); }), y += 50;
+    }
     void p_tools() {
         title(T(L"Quick tools", L"الأدوات السريعة"), T(L"All of them are in the quick settings as well.", L"كلها موجودة كمان بالإعدادات السريعة."));
         auto go_row = [&](const wchar_t* t, const wstring& sub, wchar_t ic, uint64_t k, const wchar_t* b, std::function<void()> f) {
@@ -781,12 +817,12 @@ struct Settings : Window {
         text(T(L"Settings", L"الإعدادات"), {r.x + 70, r.y + 43, 130, 18}, 12, th.dim);
         struct P { const wchar_t *k, *n; wchar_t i; };
         const P ps[] = {{L"look", T(L"Look", L"المظهر"), 0xE790}, {L"bar", T(L"Bar", L"البار"), 0xE700}, {L"dock", T(L"Dock", L"الدوك"), 0xE90E}, {L"island", T(L"Island", L"الجزيرة"), 0xE7F4}, {L"panels", T(L"Panels and weather", L"اللوحات والطقس"), 0xE71D},
-            {L"wall", T(L"Wallpapers", L"الخلفيات"), 0xEB9F}, {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
+            {L"wall", T(L"Wallpapers", L"الخلفيات"), 0xEB9F}, {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"day", T(L"Your day", L"يومك"), 0xEA8F}, {L"", L"", 0},
             {L"tools", T(L"Quick tools", L"الأدوات السريعة"), 0xE90F}, {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Games", L"الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
-        float sy = r.y + 80;
+        float sy = r.y + 80, sh = std::min(36.f, (r.h - 80 - 2 * 13 - 12) / (std::size(ps) - 2)); // all of them fit, however many there are
         for (auto& p : ps) {
             if (!p.i) { line(r.x + 26, sy + 6, r.x + SW - 12, sy + 6, th.line), sy += 13; continue; }
-            Rc c{r.x + 16, sy, SW - 16, 34};
+            Rc c{r.x + 16, sy, SW - 16, sh - 2};
             uint64_t k = idw("page", p.k);
             bool on = page == p.k;
             float o = to(k ^ 9, on ? 1.f : 0.f, 24);
@@ -795,7 +831,7 @@ struct Settings : Window {
             glyph(p.i, {c.x + 10, c.y, 24, c.h}, 15, mix(th.dim, th.accent, o));
             text(p.n, {c.x + 44, c.y, c.w - 50, c.h - 1}, 13.5f, mix(th.dim, th.text, std::max(o, hov(k))), LEFT, on ? 650 : 500);
             hit(k, c, [this, n = wstring(p.k)](const Ev&) { go(n); });
-            sy += 36;
+            sy += sh;
         }
         // the page
         Rc c{r.x + SW + 32, r.y + 22, r.w - SW - 32 - 30, r.h - 40};
@@ -814,6 +850,7 @@ struct Settings : Window {
         else if (page == L"glass") p_glass();
         else if (page == L"calm") p_calm();
         else if (page == L"pray") p_pray();
+        else if (page == L"day") p_day();
         else if (page == L"tools") p_tools();
         else if (page == L"over") p_over();
         else if (page == L"clean") p_clean();

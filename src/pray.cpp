@@ -78,12 +78,15 @@ void pray_calc(int y, int m, int d, double lat, double lon, double zone, const M
 // ================================================================ today
 #ifdef BARQ_PROF
 int test_sec = -1; // for tests: this second of the day
+int test_day = 0;  // and this day, 20270208
 #endif
 SYSTEMTIME today() {
     if (demo) return {2027, 1, 4, 14, 9, 41};
     SYSTEMTIME t;
     GetLocalTime(&t);
 #ifdef BARQ_PROF
+    SYSTEMTIME n;
+    if (test_day) t = day_plus({(WORD)(test_day / 10000), (WORD)(test_day / 100 % 100), 0, (WORD)(test_day % 100), 12}, 0), GetLocalTime(&n), t.wHour = n.wHour, t.wMinute = n.wMinute, t.wSecond = n.wSecond;
     if (test_sec >= 0) t.wHour = (WORD)(test_sec / 3600), t.wMinute = (WORD)(test_sec / 60 % 60), t.wSecond = (WORD)(test_sec % 60);
 #endif
     return t;
@@ -209,6 +212,7 @@ void pray_say(int n, int what, int minutes, bool really) { // minutes: how long 
     else if (what == SAY_ADHAN) t = fmt(T(L"It is time for %s", L"حان وقت أذان %s"), name.c_str());
     else if (what == SAY_IQAMA) t = fmt(T(L"Iqamah for %s", L"حان وقت إقامة %s"), name.c_str()), sub = clock_text(std::max(0, iq));
     else t = fmt(T(L"Iqamah in %d min", L"باقي للإقامة %d د"), minutes), sub = name + L" · " + at_iq;
+    if (what == SAY_ADHAN && n == 4 && iftar_now()) t = T(L"Time for iftar, Maghrib", L"حان وقت الإفطار"), sub = ar ? L"ذهب الظمأ وابتلّت العروق وثبت الأجر إن شاء الله" : sub;
     bool main = what == SAY_ADHAN || what == SAY_IQAMA;
     note_say({L"\U0001F54C", 0, t, sub}, what == SAY_ADHAN ? 30000 : main ? 20000 : 10000, true);
     if (cfg.b("pray.game", true)) banner_show(L"\U0001F54C", t, sub, main ? 12000 : 7000, !really);
