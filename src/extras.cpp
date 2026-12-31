@@ -21,6 +21,7 @@ void notes_save() {
     notes_new.clear();
 }
 struct Card : Surface {
+    Card() { stays = true; }
     wstring kind;
     int index = 0;
     float zoom = 1;
@@ -331,21 +332,24 @@ static ULONGLONG calm_since;
 struct Calm : Surface {
     bool main = false;
     void paint() override {
-        glass({-40, -40, W() + 80, H() + 80}, 0);
-        fill({0, 0, W(), H()}, 0, rgb(0, .22f));
+        const bool black = oled_black(mon);
+        if (black) fill({0, 0, W(), H()}, 0, rgb(0));
+        else glass({-40, -40, W() + 80, H() + 80}, 0), fill({0, 0, W(), H()}, 0, rgb(0, .22f));
         if (!main) return;
+        const P2 far_ = oled_wander(mon, W() * .22f, H() * .22f);
+        const Rc all{far_.x, far_.y, W(), H()}; // everything goes together
         Col w = rgb(0xffffff, .97f), d = rgb(0xffffff, .72f);
-        text(time_text(), {0, H() * .30f, W(), 170}, 150, w, CENTER, 600);
-        text(date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM") + (hijri_on() ? L"  ·  " + hijri_text(false) : L""), {0, H() * .30f + 168, W(), 40}, 26, d, CENTER, 500);
-        float y = H() * .30f + 236;
+        text(time_text(), {all.x, all.y + H() * .30f, W(), 170}, 150, w, CENTER, 600);
+        text(date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM") + (hijri_on() ? L"  ·  " + hijri_text(false) : L""), {all.x, all.y + H() * .30f + 168, W(), 40}, 26, d, CENTER, 500);
+        float y = all.y + H() * .30f + 236;
         if (weather.ok) {
             wstring t = fmt(L"%.0f°  ", weather.t) + weather_text(weather.code) + L" · " + weather.city;
             float tw_ = tw(t, 18, 500);
-            emoji(weather_emoji(weather.code, weather.day), {W() / 2 - tw_ / 2 - 40, y, 32, 32}, 22);
-            text(t, {W() / 2 - tw_ / 2, y, tw_ + 4, 32}, 18, d, LEFT, 500);
+            emoji(weather_emoji(weather.code, weather.day), {all.cx() - tw_ / 2 - 40, y, 32, 32}, 22);
+            text(t, {all.cx() - tw_ / 2, y, tw_ + 4, 32}, 18, d, LEFT, 500);
         }
         if (media.any && media.playing) {
-            float tw_ = std::min(400.f, std::max(tw(media.title, 17, 650), tw(media.artist, 14))), x = W() / 2 - (tw_ + 74) / 2;
+            float tw_ = std::min(400.f, std::max(tw(media.title, 17, 650), tw(media.artist, 14))), x = all.cx() - (tw_ + 74) / 2;
             y += 70;
             img(media.art.Get(), {x, y, 58, 58}, 14);
             text(media.title, {x + 74, y + 6, tw_ + 4, 24}, 17, w, LEFT, 650), text(media.artist, {x + 74, y + 30, tw_ + 4, 22}, 14, d);

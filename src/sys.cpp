@@ -386,8 +386,9 @@ void todos_save() {
 }
 
 // ---------------------------------------------------------------- clipboard: in memory only, never on disk
+bool twist_busy();
 void clip_changed() {
-    if (!cfg.b("clip.on", true) || !OpenClipboard(host)) return;
+    if (twist_busy() || !cfg.b("clip.on", true) || !OpenClipboard(host)) return;
     // Password managers mark what nobody should remember.
     static UINT no1 = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing"), no2 = RegisterClipboardFormatW(L"Clipboard Viewer Ignore"),
                 may = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");

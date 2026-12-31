@@ -144,6 +144,7 @@ void timers_tick() {
         more_.erase(more_.begin() + i);
     }
     if (rang) {
+        halo(HALO_TIMER);
 #ifndef BARQ_PROF // tests are silent
         MessageBeep(MB_ICONASTERISK);
 #endif

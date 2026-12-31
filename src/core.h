@@ -29,7 +29,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-#define BARQ_VERSION L"0.9.2"
+#define BARQ_VERSION L"0.10.0"
 
 // ---------------------------------------------------------------- language
 extern bool ar; // the interface is Arabic
@@ -187,6 +187,7 @@ struct Surface {
     bool rtl = false, focusable = false, through = false, panel = false;
     bool closing = false;
     bool quiet = false; // takes the keyboard only when it is clicked
+    bool stays = false, lays_itself = false; // is there all day: see oled.cpp; it moves what is in it by itself
     Spring open;
     float mx = -1e6f, my = -1e6f;
     uint64_t hot = 0, held = 0;
@@ -1429,6 +1430,62 @@ void craft_key(int n);                     // 400 to 419
 void craft_end();
 bool craft_go(const wstring& what);        // "barq:workshop", "barq:groups"
 bool craft_test(int n, int l);             // for tests
+
+// ---------------------------------------------------------------- end task, OLED screens, wrong keyboard language, strokes with the mouse, glow, a screen as a board, currencies, files twice
+// (ten.cpp calls them; stop, oled, twist, strokes, halo, side, money, twins .cpp)
+void ten_init();
+void ten_tick(bool locked);                // once a second
+void ten_changed(const string& key);
+void ten_windows();                        // windows came, went or changed places
+void ten_key(int n);                       // 420 to 439
+void ten_end();
+bool ten_go(const wstring& what);
+bool ten_test(int n, int l);               // for tests
+
+bool stop_can(const wstring& path);        // it may be ended from the dock
+void stop_windows(const vector<HWND>& v, const wstring& name); // at once, without asking the program
+
+bool oled_on(HMONITOR m);
+P2 oled_shift(HMONITOR m);                 // in dots of the screen
+P2 oled_wander(HMONITOR m, float w, float h); // so far to each side
+float oled_faint(HMONITOR m);              // 1: as always
+bool oled_black(HMONITOR m);
+void oled_tick(bool locked);
+void oled_changed();
+void oled_rows(Surface& u, Rows& s);
+void screens_row(Surface& u, Rows& s, const wstring& t, const wstring& sub, const char* key, bool all); // which screens; all: nothing chosen means all of them
+
+void twist_sync();
+void twist_key();                          // what was typed in the wrong language, once more in the right one
+void twist_end();
+void twist_rows(Surface& u, Rows& s);
+
+void strokes_sync(bool first);
+void strokes_tick(bool locked);
+void strokes_end();
+bool strokes_go(const wstring& what);      // "wmax", "wclose" and so on: to the window under the stroke, or the one in front
+void strokes_rows(Surface& u, Rows& s);
+
+enum { HALO_TIMER, HALO_PRAY, HALO_REMIND, HALO_SOON, HALOS };
+void halo(int which, bool sure = false);   // sure: also where it is switched off, to look at it
+void halo_end();
+void halo_rows(Surface& u, Rows& s);
+
+void side_sync();
+void side_tick(bool locked);
+void side_windows();
+void side_flip();
+void side_end();
+void side_rows(Surface& u, Rows& s);
+
+struct MoneyHit { wstring out, in, sub; bool ask = false; }; // ask: it is switched off, and could be switched on
+bool money_typed(const wstring& q, MoneyHit& o); // q as norm() makes it
+void money_tick(bool locked);
+void money_changed();
+void money_rows(Surface& u, Rows& s);
+
+void twins_open();
+void twins_end();
 
 struct HourLight { Col top, low, tint; float light, sun; int m[6]; }; // light: 0 night to 1 day; sun: 0 at sunrise, 1 at sunset
 HourLight hour_light(int minute);          // scenes.cpp

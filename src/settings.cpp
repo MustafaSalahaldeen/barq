@@ -279,6 +279,7 @@ struct Settings : Window, Rows {
         pick(T(L"Screens", L"الشاشات"), L"", "dock.screens", L"all", where());
         pick(T(L"Open windows", L"النوافذ المفتوحة"), T(L"What the dock on each screen shows", L"شو بيعرض الدوك على كل شاشة"), "dock.here", L"1", {{L"1", T(L"Its own screen", L"تبعت شاشته بس")}, {L"0", T(L"All, the same everywhere", L"الكل، نفس الإشي")}}, 330);
         sw(T(L"Preview windows", L"معاينة النوافذ"), T(L"Live pictures when you point at a program", L"صورة حية لما توقف على البرنامج"), "dock.peek", true);
+        sw(T(L"End task", L"إنهاء المهمة (End task)"), T(L"In the menu of a right click on an open program. It ends at once, and what is not saved is lost.", L"بقائمة الكليك اليمين على برنامج مفتوح. بيسكّر فوراً، واللي مش محفوظ بيروح."), "dock.end", true);
         sw(T(L"Start button", L"زر ابدأ"), L"", "dock.start", true);
         sw(T(L"Recycle Bin", L"سلة المحذوفات"), L"", "dock.bin", true);
         head(T(L"Pinned programs", L"البرامج المثبتة"));
@@ -322,6 +323,7 @@ struct Settings : Window, Rows {
         sw(T(L"Copied", L"تم النسخ"), L"", "island.copy", true);
         sw(T(L"Timer is over", L"انتهاء المؤقت"), L"", "island.timer", true);
         tones_rows(*this, *this);
+        halo_rows(*this, *this);
         head(T(L"Notifications of Windows", L"إشعارات الويندوز"));
         sw(T(L"Show them in the island", L"تظهر بالجزيرة"), T(L"Barq shows them and forgets them. Windows asks for your permission once.", L"برق بيعرضها وبينساها، وما بيحفظ إشي منها. والويندوز بيسألك الإذن مرة."), "news.on", false);
         if (cfg.b("news.on", false)) {
@@ -367,12 +369,13 @@ struct Settings : Window, Rows {
         pick(T(L"Unit", L"الوحدة"), L"", "weather.unit", L"c", {{L"c", L"°C"}, {L"f", L"°F"}});
         head(T(L"Keys", L"الأزرار"));
         sw(T(L"The Windows key opens Barq's Start", L"زر الويندوز بيفتح قائمة برق"), T(L"Win+V opens Barq's clipboard. All other shortcuts stay as they are.", L"و Win+V بيفتح حافظة برق. باقي الاختصارات زي ما هي."), "keys.win", true);
-        keys_rows(*this, *this), wheel_rows(*this, *this);
+        keys_rows(*this, *this), wheel_rows(*this, *this), strokes_rows(*this, *this), money_rows(*this, *this);
         head(T(L"Clipboard", L"الحافظة"));
         sw(T(L"Remember what I copy", L"تذكّر اللي بنسخه"), T(L"In memory only. Passwords from password managers are left out.", L"بالذاكرة بس. وكلمات السر من برامج كلمات السر ما بتنحفظ."), "clip.on", true);
         sw(T(L"Paste with one click", L"لصق بكبسة وحدة"), T(L"Into the window you were in", L"بالنافذة اللي كنت فيها"), "clip.paste", true);
         num(T(L"How many", L"كم عنصر"), L"", "clip.max", 5, 100, 25, L"%.0f", 5);
         plain_rows(*this, *this);
+        twist_rows(*this, *this);
         head(T(L"Search and calendar", L"البحث والتقويم"));
         sw(T(L"Commands in Start", L"أوامر بقائمة ابدأ"), T(L"\"shut down in an hour\", \"volume 30\", \"timer 10\", \"mute\"", L"\"طفّي بعد ساعة\"، \"الصوت 30\"، \"مؤقت 10\"، \"اكتم\""), "start.orders", true);
         often_rows(*this, *this);
@@ -623,6 +626,7 @@ struct Settings : Window, Rows {
         chips(c, 200);
         mine_rows(*this, *this);
         also_card_rows(*this, *this);
+        side_rows(*this, *this);
         head(T(L"Photos", L"الصور"));
         {
             wstring p = cfg.s("photo.path");
@@ -879,6 +883,7 @@ struct Settings : Window, Rows {
     void disk_rows() {
         head(T(L"Disks", L"الأقراص"));
         open_row(T(L"What takes up the room", L"شو ماخذ المساحة"), T(L"The biggest folders and files. It only looks.", L"أكبر المجلدات والملفات. بس بيشوف."), 0xEDA2, L"disk");
+        open_row(T(L"Files that are there twice", L"ملفات مكررة"), T(L"Finds what is there more than once. Only what you choose goes, to the Recycle Bin.", L"بيلاقي اللي موجود أكثر من مرة. وبيروح بس اللي بتختاره، على السلة."), 0xE8C8, L"twins");
         open_row(T(L"How the disks are doing", L"كيف وضع الأقراص"), T(L"Health, temperature and wear, as far as Windows tells", L"الصحة والحرارة والعمر، قد ما ويندوز بيحكي"), 0xE95E, L"health");
         sw(T(L"Warn me when a disk fails", L"نبهني إذا قرص بده يخرب"), T(L"A look every six hours, a note in the island", L"نظرة كل ست ساعات، وخبر بالجزيرة"), "disk.watch", true);
     }
@@ -1079,6 +1084,7 @@ struct Settings : Window, Rows {
         num(T(L"After", L"بعد"), T(L"Minutes without mouse and keyboard", L"دقائق بدون ماوس وكيبورد"), "calm.min", 1, 60, 5, L"%.0f", 1);
         sw(T(L"Clock on the main screen only", L"الساعة على الشاشة الرئيسية بس"), T(L"The others are just blurred", L"الباقي بس بلور"), "calm.main", true);
         button(id("calmnow"), {x, y + 6, 170, 38}, 0xE7F8, T(L"Try it now", L"جرّبها هسا"), [] { cfg.v["calm.now"] = L"1"; }, true), y += 56;
+        oled_rows(*this, *this);
     }
     void p_over() {
         title(T(L"Games", L"الألعاب"), T(L"Barq steps back while you play, and can show the load on top.", L"برق بيهدّي حاله وأنت بتلعب، وبيقدر يعرضلك الاستهلاك فوق اللعبة."));

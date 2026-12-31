@@ -93,6 +93,7 @@ static bool number(const wstring& s, size_t& i, double& v) { // 1,000.5 and ١٢
     v = wcstod(n.c_str(), &e), i = p;
     return !*e;
 }
+bool units_number(const wstring& s, size_t& i, double& v) { return number(s, i, v); }
 wstring unit_number(double v) {
     double a = std::abs(v);
     if (a && (a >= 1e15 || a < 1e-9)) return fmt(L"%.5g", v);

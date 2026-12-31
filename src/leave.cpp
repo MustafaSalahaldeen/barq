@@ -510,6 +510,7 @@ static bool to_bin(const wstring& p) {
     return !SHFileOperationW(&o) && !o.fAnyOperationsAborted && !there(p);
 #endif
 }
+bool bin_it(const wstring& p) { return to_bin(p); }
 static bool take_away(const Left& x, const Prog& p, const vector<Prog>& others, const Land& l, Gone& g) { // looks once more before it does anything
     SYSTEMTIME t;
     GetLocalTime(&t);

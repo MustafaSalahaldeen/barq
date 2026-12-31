@@ -150,11 +150,15 @@ static const Kind own_acts[] = {
     {L"barq:top", L"This window always in front", L"هالنافذة دايماً فوق", 0xE718}, {L"barq:layout", L"Windows to their places", L"النوافذ لأماكنها", 0xE737}, {L"barq:dim", L"Dim the other screens", L"تعتيم الشاشات الثانية", 0xE793},
     {L"barq:play", L"Music: play or pause", L"الموسيقى: تشغيل أو وقف", 0xE768}, {L"barq:next", L"Next song", L"الأغنية اللي بعدها", 0xE893}, {L"barq:prev", L"Previous song", L"الأغنية اللي قبلها", 0xE892},
     {L"barq:mute", L"Sound on or off", L"كتم الصوت أو تشغيله", 0xE74F}, {L"barq:focus", L"Focus on or off", L"التركيز: بدء أو وقف", 0xE7C8}, {L"barq:dark", L"Windows dark or light", L"ويندوز غامق أو فاتح", 0xE708},
+    {L"barq:wmax", L"Window: large or as before", L"النافذة: تكبير أو زي ما كانت", 0xE922}, {L"barq:wmin", L"Window: minimise", L"النافذة: تصغير", 0xE921}, {L"barq:wclose", L"Window: close", L"النافذة: إغلاق", 0xE8BB},
+    {L"barq:wback", L"Page back", L"الصفحة اللي قبل", 0xE72B}, {L"barq:wnext", L"Page forward", L"الصفحة اللي بعد", 0xE72A}, {L"barq:wfresh", L"Load again (F5)", L"تحديث (F5)", 0xE72C},
+    {L"barq:wtab", L"Close the tab", L"إغلاق التبويب", 0xE894}, {L"barq:wuntab", L"Bring back the closed tab", L"رجّع التبويب اللي تسكّر", 0xE7A7}, {L"barq:wtabnext", L"Next tab", L"التبويب اللي بعده", 0xE76C}, {L"barq:wtabprev", L"Tab before", L"التبويب اللي قبله", 0xE76B},
+    {L"barq:twist", L"Text in the wrong language: turn it round", L"نص باللغة الغلط: اقلبه", 0xE8C1},
     {L"barq:monitor", L"Game monitor", L"مراقب الألعاب", 0xE7FC}, {L"barq:calm", L"Calm screen", L"شاشة الهدوء", 0xE7F8}, {L"barq:pclock", L"Lock the PC", L"قفل الجهاز", 0xE72E}, {L"barq:sleep", L"Sleep", L"سكون", 0xE708},
 };
 static wchar_t page_icon(const wstring& u) {
     static const std::pair<const wchar_t*, wchar_t> l[] = {{L"barq:tasks", 0xE9D9}, {L"barq:usage", 0xE9D2}, {L"barq:mic", 0xE720}, {L"barq:back", 0xE7A7}, {L"barq:reminders", 0xEA8F}, {L"barq:adhkar", 0xE734}, {L"barq:draw", 0xEDC6}, {L"barq:gif", 0xE8B2},
-        {L"barq:pictures", 0xEB9F}, {L"barq:rename", 0xE8AC}, {L"barq:tidy", 0xE896}, {L"barq:disk", 0xEDA2}, {L"barq:health", 0xE95E}, {L"barq:games", 0xE7FC}, {L"barq:ping", 0xEC05}, {L"barq:uses", 0xE722}, {L"barq:helper", 0xE945}, {L"barq:lock", 0xE72E}, {L"barq:listen", 0xE720}, {L"barq:board", 0xE70F}, {L"barq:find", 0xE721}, {L"barq:mycards", 0xF246}, {L"barq:float", 0xE840}, {L"barq:readqr", 0xED14}, {L"barq:sessions", 0xE916}, {L"barq:backup", 0xE777}, {L"barq:workshop", 0xE790}, {L"barq:groups", 0xE737}};
+        {L"barq:pictures", 0xEB9F}, {L"barq:rename", 0xE8AC}, {L"barq:twins", 0xE8C8}, {L"barq:side", 0xE7F4}, {L"barq:tidy", 0xE896}, {L"barq:disk", 0xEDA2}, {L"barq:health", 0xE95E}, {L"barq:games", 0xE7FC}, {L"barq:ping", 0xEC05}, {L"barq:uses", 0xE722}, {L"barq:helper", 0xE945}, {L"barq:lock", 0xE72E}, {L"barq:listen", 0xE720}, {L"barq:board", 0xE70F}, {L"barq:find", 0xE721}, {L"barq:mycards", 0xF246}, {L"barq:float", 0xE840}, {L"barq:readqr", 0xED14}, {L"barq:sessions", 0xE916}, {L"barq:backup", 0xE777}, {L"barq:workshop", 0xE790}, {L"barq:groups", 0xE737}};
     for (auto& [k, i] : l) if (u == k) return i;
     return 0xE945;
 }

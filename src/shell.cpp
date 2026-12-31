@@ -45,6 +45,7 @@ struct Item {
 };
 
 struct Bar : Surface {
+    Bar() { stays = lays_itself = true; }
     wstring sig;
     bool joined = false; // a maximised window begins right below
     vector<std::pair<wstring, float>> spots[2]; // where the middle of each widget is
@@ -250,7 +251,8 @@ struct Bar : Surface {
             spots[z].clear();
             for (auto& i : v) sum += i.w + gap;
             sum -= gap;
-            float x = z ? W() - 10 - sum : 10, y = shape == L"full" ? 3 : gap_top;
+            P2 o = oled_shift(mon);
+            float x = (z ? W() - 10 - sum : 10) + std::clamp(o.x / s, -8.f, 8.f), y = (shape == L"full" ? 3 : gap_top) + std::clamp(o.y / s, -3.f, 3.f);
             if (shape == L"islands" && !v.empty() && jn < .99f) {
                 float gx = glide(id("zx", z), x), gw = glide(id("zw", z), sum);
                 glass({gx, y, gw, h_}, h_ / 2 * th.radius);
@@ -318,6 +320,7 @@ static void vol_row(Surface* u, uint64_t k, const wstring& path, Rc r, float a, 
 struct Island : Surface {
     int state = -1, force = -1;
     enum { VOL, TRACK, TIMER, LANG, COPY, NOTE, REST = 10, MUSIC, DAY, APP, FILES };
+    Island() { stays = lays_itself = true; }
     ~Island() { shelf_close_for(this), waves_gone(this); }
     int want() {
         if (force >= 0) return force;
@@ -374,7 +377,8 @@ struct Island : Surface {
         }
         float z = cfg.b("island.bounce", true) ? .72f : 1;
         w = to(id("w"), w, 17, z), h = to(id("h"), h, 17, z);
-        Rc r{W() / 2 - w / 2, gap_top, w, h};
+        P2 o = oled_shift(mon);
+        Rc r{W() / 2 - w / 2 + o.x / s, gap_top + std::clamp(o.y / s, -3.f, 3.f), w, h};
         float rad = std::min(h / 2, 26.f) * th.radius;
         if (h > bh + 6) shadow(r, rad, 16, .10f);
         glass(r, rad, cfg.s("island.look", L"black") == L"black" && !th.light ? .9f : 0);
@@ -546,6 +550,7 @@ static void peek_show(Dock* d, const DockItem& i, RECT r);
 static void peek_hide(bool now = false);
 
 struct Dock : Surface {
+    Dock() { stays = lays_itself = true; }
     ~Dock() { dockdir_leave(this); }
     vector<DockItem> items;
     RECT strip{};
@@ -634,6 +639,7 @@ struct Dock : Surface {
         int pale = one ? win_pale(one) : 100;
         if (one) v.push_back({6, wstring(win_on_top(one) ? L"✓  " : L"") + T(L"Always in front", L"فوق الكل دايماً")}), v.push_back({7, pale < 100 ? T(L"Solid again", L"رجّعها مش شفافة") : T(L"See-through", L"شفافة")});
         if (!i.win.empty()) v.push_back({4, i.win.size() > 1 ? T(L"Close all windows", L"إغلاق كل النوافذ") : T(L"Close", L"إغلاق")});
+        if (!i.win.empty() && stop_can(i.app.target)) v.push_back({9, T(L"End task", L"إنهاء المهمة (End task)")});
         v.push_back({0, L""}), v.push_back({8, T(L"Arrange by dragging", L"تعديل بالسحب")}), v.push_back({5, T(L"Dock settings", L"إعدادات الدوك")});
         int r = popup(host, p, v);
         if (r >= 100) activate(i.win[r - 100]);
@@ -641,6 +647,7 @@ struct Dock : Surface {
         else if (r == 2) launch(i.app, true);
         else if (r == 3) { pin(i.app, !i.pin); shell_update(true); }
         else if (r == 4) for (HWND w : i.win) PostMessageW(w, WM_CLOSE, 0, 0);
+        else if (r == 9) stop_windows(i.win, i.app.name);
         else if (r == 5) settings_open(L"dock");
         else if (r == 8) arrange_open(1);
         else if (r == 6) win_top(one);
@@ -673,7 +680,8 @@ struct Dock : Surface {
             grown += q.k * I;
         }
         if (mx < -1e5f) for (auto& q : v) q.k = 0;
-        float x = W() / 2 - (all + grown) / 2, by = H() - B - 6 + down;
+        P2 o = oled_shift(mon);
+        float x = W() / 2 - (all + grown) / 2 + o.x / s, by = H() - B - 6 + down + std::clamp(o.y / s, -4.f, 4.f);
         Rc back{x - pad(), by, all + grown + 2 * pad(), B};
         if (h) { // for the characters, which walk on it
             const std::pair<const wchar_t*, float> at[] = {{L"BarqL", px + back.x * s}, {L"BarqT", py + back.y * s}, {L"BarqR", px + back.r() * s}};
@@ -1074,6 +1082,8 @@ void menu_shell(POINT p, const wstring& item, int zone) {
         v.push_back({2, T(L"Move left", L"تحريك لليسار")}), v.push_back({3, T(L"Move right", L"تحريك لليمين")});
         v.push_back({4, L_ ? T(L"To the right side", L"للجهة اليمين") : T(L"To the left side", L"للجهة اليسار")}), v.push_back({0, L""});
     }
+    const HWND front_ = item == L"title" ? fg : nullptr; // the program that is named there
+    if (wstring path = window_path(front_); front_ && stop_can(path)) v.insert(v.begin(), {{17, T(L"Close", L"إغلاق")}, {18, T(L"End task", L"إنهاء المهمة (End task)")}, {0, L""}});
     v.push_back({15, T(L"Arrange by dragging", L"تعديل بالسحب")});
     v.push_back({10, zone == 1 ? T(L"Dock settings", L"إعدادات الدوك") : item == L"island" ? T(L"Island settings", L"إعدادات الجزيرة") : T(L"Add or change widgets", L"إضافة أو تعديل القطع")});
     v.push_back({11, T(L"All settings", L"كل الإعدادات")}), v.push_back({12, T(L"Task Manager", L"مدير المهام")}), v.push_back({0, L""});
@@ -1083,6 +1093,8 @@ void menu_shell(POINT p, const wstring& item, int zone) {
     if (zone == 1 && screens.size() > 1) v.insert(v.begin(), {{16, T(L"The same windows on every screen", L"نفس النوافذ على كل الشاشات")}, {0, L""}});
     int c = popup(host, p, v, all ? 16 : -1);
     if (c == 16) cfg.set("dock.here", all);
+    if (c == 17) PostMessageW(front_, WM_CLOSE, 0, 0);
+    if (c == 18) { wstring n; for (auto& w : wins) if (w.h == front_) n = app_name(w); stop_windows({front_}, n); }
     auto& from = L_ ? l : r;
     auto& to_ = L_ ? r : l;
     int at = L_ ? (int)(il - l.begin()) : (int)(ir - r.begin());

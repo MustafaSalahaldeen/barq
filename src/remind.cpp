@@ -722,6 +722,7 @@ static void ring_show(int ms, bool first) {
         note_ask({L"\U000023F0", 0, t, sub}, ms, {{T(L"Show them", L"اعرضهم"), [=] { for (int i : all) if (Rem* r = find(i)) r->said = 3; save(), stop(), remind_open(L""); }, true}, {T(L"All done", L"كلهم تم"), [=] { stop(); for (int i : all) finish(i); }}, {T(L"In an hour", L"بعد ساعة"), [=] { stop(); for (int i : all) put_off(i, 60); }}}, [] { remind_open(L""); });
         if (first) banner_show(L"\U000023F0", t, sub.substr(0, 60), 9000, !cfg.b("island.on", true));
     }
+    if (first) halo(HALO_REMIND);
     if (first && cfg.b("remind.sound", true) && !tone(TONE_REMIND)) MessageBeep(MB_ICONASTERISK);
 }
 void remind_tick(bool busy) { // busy: a game, or a locked screen

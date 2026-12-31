@@ -102,6 +102,8 @@ static void press() { // once the fingers are off the shortcut: Ctrl+V with Alt 
     });
 }
 // The text alone lies in the clipboard until it is taken. False: better not, then nothing has changed.
+static vector<Piece> held;    // from before something else was copied for a moment (twist.cpp)
+static bool holding = false;
 static bool lend(const wstring& t) {
     if (!owner) {
         WNDCLASSW c{};
@@ -110,8 +112,8 @@ static bool lend(const wstring& t) {
     }
     if (ours) put_back();
     if (ours || !open_clip(owner)) return false;
-    bool had = CountClipboardFormats() > 0, ok = grab(before);
-    if (had && !ok) return CloseClipboard(), false; // it could not come back
+    if (holding) before = std::move(held), held.clear(), holding = false;
+    else if (bool had = CountClipboardFormats() > 0, ok = grab(before); had && !ok) return CloseClipboard(), false; // it could not come back
     lent = t;
     EmptyClipboard();
     ours = true;
@@ -132,6 +134,25 @@ void plain_key() {
     if (!only || n != t) if (!lend(n)) return no(T(L"The clipboard holds something that could not come back, so it was left alone", L"بالحافظة إشي ما بيرجع بعدها، فتركناه زي ما هو"));
     press();
 }
+bool plain_hold() {
+    if (ours) put_back();
+    if (ours || !open_clip(host)) return false;
+    bool had = CountClipboardFormats() > 0, ok = grab(held);
+    CloseClipboard();
+    return holding = !had || ok;
+}
+void plain_unhold() {
+    if (!holding) return;
+    holding = false;
+    if (open_clip(host)) {
+        EmptyClipboard();
+        for (auto& p : held) give(p.f, p.b.data(), p.b.size());
+        if (DWORD no = 0; !held.empty() && std::none_of(held.begin(), held.end(), [](auto& p) { return p.f == reg(L"CanIncludeInClipboardHistory"); })) give(reg(L"CanIncludeInClipboardHistory"), &no, 4);
+        CloseClipboard();
+    }
+    held.clear(), held.shrink_to_fit();
+}
+bool plain_swap(const wstring& t) { return lend(t) && (press(), true); }
 void plain_text(const wstring& t) {
     if (!lend(tidy(t))) { clip_use(t, true); return; } // as a click on it does
     if (fg) activate(fg);

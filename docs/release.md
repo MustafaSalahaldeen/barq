@@ -1,3 +1,17 @@
+## 0.10.0
+
+**New**
+- End task: a right click on an open program in the dock, or on the title in the bar, ends it at once. It also ends what the program started of itself, and never Windows.
+- Typed in the wrong keyboard language? `Ctrl+Alt+K` turns `اثممخ` into `hello`, and the other way: the end of the line, or what you selected. Your clipboard stays as it was.
+- Strokes with the mouse: hold the right button and move. Eight strokes, each with an action of your own. An ordinary right click stays as it is. Off until you switch it on, and off in games.
+- A screen as a board: a screen nobody uses shows a large clock, prayers, weather, the song and your to-dos. It goes as soon as a window opens there. Off until you switch it on.
+- A glow around the screen when a timer ends, at the call to prayer and for reminders.
+- Care for OLED and AMOLED screens: bar, dock, island and cards move by a dot now and then and get faint while nobody is there, and the calm screen turns black with a clock that wanders. Off until you switch it on.
+- Currencies in Start: `50 usd`, `20 dinar to euro`. One table of rates a day, off until you switch it on.
+- Files that are there twice: finds them in the folders you choose and shows how much room they take. Only what you choose goes to the Recycle Bin, one of each always stays.
+
+**ثماني إضافات:** إنهاء المهمة بكليك يمين من الدوك، قلب الكلام المكتوب باللغة الغلط <code dir="ltr">Ctrl+Alt+K</code>، حركات بالماوس، الشاشة الجانبية كلوحة، هالة حوالين الشاشة للمؤقت والأذان والتذكير، حماية شاشات OLED من الحرق، العملات بقائمة ابدأ، والملفات المكررة. وكل وحدة إلها زر بالإعدادات.
+
 ## 0.9.2
 
 **New**

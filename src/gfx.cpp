@@ -839,8 +839,13 @@ void Surface::push(const RECT* part) {
     if (!h || !mem) return;
     PROF("push");
     POINT src{}, dst{px, py + (int)std::lround(offy * s)};
+    float a = alpha;
+    if (stays) {
+        a *= oled_faint(mon);
+        if (P2 o = lays_itself ? P2{} : oled_shift(mon); o.x || o.y) dst.x += std::lround(o.x), dst.y += std::lround(o.y);
+    }
     SIZE z{pw, ph};
-    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)std::lround(std::clamp(alpha, 0.f, 1.f) * 255), AC_SRC_ALPHA};
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, (BYTE)std::lround(std::clamp(a, 0.f, 1.f) * 255), AC_SRC_ALPHA};
     if (part) {
         UPDATELAYEREDWINDOWINFO i{sizeof i, nullptr, &dst, &z, mem, &src, 0, &bf, ULW_ALPHA, part};
         UpdateLayeredWindowIndirect(h, &i);

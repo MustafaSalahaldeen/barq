@@ -127,6 +127,7 @@ static const Page pages[] = {
     {L"barq:board", L"Whiteboard", L"لوح الرسم"}, {L"barq:mycards", L"Make a desktop card", L"صمّم كرت لسطح المكتب"}, {L"barq:find", L"Text inside screenshots", L"نص جوّا اللقطات"}, {L"barq:listen", L"Say a command (voice)", L"احكي أمر بالصوت"},
     {L"barq:float", L"Floating picture above all windows", L"صورة طافية فوق النوافذ"}, {L"barq:readqr", L"Read a QR code from the screen", L"اقرأ رمز QR من الشاشة"}, {L"barq:sessions", L"Game sessions", L"جلسات اللعب"}, {L"barq:backup", L"Backup of all settings", L"نسخة احتياط للإعدادات"},
     {L"barq:workshop", L"Workshop for moving wallpapers", L"ورشة الخلفيات المتحركة"}, {L"barq:groups", L"Groups of windows (tabs)", L"مجموعات النوافذ (تبويبات)"},
+    {L"barq:twins", L"Files that are there twice", L"ملفات مكررة"}, {L"barq:side", L"Screen as a board, on or off", L"شاشة كلوحة: تشغيل أو إطفاء"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -307,6 +308,7 @@ struct Start : Panel {
             res.push_back({{L"QR  ·  " + what, L"barq:qr:" + what, L"", L"", L""}, T(L"Show it as a QR code, for a phone", L"ورجيه كرمز QR، ليقرأه الموبايل"), 0xED14, 1001});
         }
         for (auto& u : units_find(s_)) res.push_back({{u.out, L"copy:" + u.out, L"", L"", L""}, ltr(u.in) + (res.empty() ? T(L"  ·  Enter copies", L"\u200F  ·  Enter للنسخ") : L""), 0xE8AB, 1000});
+        if (MoneyHit m; money_typed(s_, m)) res.push_back({{m.out, m.ask ? L"barq:money" : L"copy:" + m.out, L"", L"", L""}, m.ask ? m.sub : ltr(m.in) + (ar ? L"\u200F" : L"") + L"  ·  " + m.sub, 0xE8AB, m.ask ? 15 : 1000});
         for (auto& a : all_apps)
             if (int k = score(a.name, s_)) res.push_back({a, T(L"App", L"برنامج"), 0, k + std::min(25, used.count(a.key) ? used[a.key] * 3 : 0)});
         for (auto& p : pages)

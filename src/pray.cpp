@@ -216,6 +216,7 @@ void pray_say(int n, int what, int minutes, bool really) { // minutes: how long 
     bool now = !really || cfg.b("mode.pray", true);
     note_say({L"\U0001F54C", 0, t, sub, {0, 0, 0, 0}, now}, what == SAY_ADHAN ? 30000 : main ? 20000 : 10000, true);
     if (cfg.b("pray.game", true) && (now || !hushed())) banner_show(L"\U0001F54C", t, sub, main ? 12000 : 7000, !really);
+    if (now || !hushed()) halo(main ? HALO_PRAY : HALO_SOON);
     if (really && what == SAY_ADHAN && cfg.b("pray.pause", true)) media_pause();
 }
 void pray_tick() {

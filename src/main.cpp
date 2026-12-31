@@ -125,6 +125,7 @@ static void tick() {
     if (timer_.on && !timer_.paused && timer_.now() <= 0) {
         timer_.on = false;
         if (!tone(TONE_TIMER)) MessageBeep(MB_ICONASTERISK);
+        halo(HALO_TIMER);
         if (!focus_over()) island_say(2);
         panels_touch();
     }
@@ -534,6 +535,15 @@ static int selftest() {
     extern bool selftest_made(), selftest_dance(), selftest_groups();
     check(selftest_made(), "wallpapers of layers: files strictly read, everything inside its box");
     check(selftest_dance(), "the beat of made-up songs, and that dancers stay in their window");
+    extern bool selftest_stop(), selftest_oled(), selftest_twist(), selftest_strokes(), selftest_halo(), selftest_side(), selftest_money(), selftest_twins();
+    check(selftest_stop(), "end task: only that program and what it started of itself, never Windows");
+    check(selftest_oled(), "care for OLED screens: every place in turn, never a jump");
+    check(selftest_twist(), "text in the wrong language: both ways, and which part of a line");
+    check(selftest_strokes(), "strokes with the mouse: each direction, a click stays a click");
+    check(selftest_halo(), "glow around the screen: no jumps, no seams");
+    check(selftest_side(), "a screen as a board: every size, nothing over another part");
+    check(selftest_money(), "currencies: what people type, both languages, bad answers");
+    check(selftest_twins(), "files that are there twice: found, compared, one always stays");
     check(selftest_groups(), "groups of windows: tabs, places, the way out");
     extern bool selftest_lookup();
     check(selftest_lookup(), "the search of the settings: both languages, small mistakes, the best first");
