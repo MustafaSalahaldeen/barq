@@ -107,6 +107,15 @@ static void lay_out(Desk& d) {
         }
 }
 
+// By eye: the heights t1 and t2 on the desk are seen in the rows r1 and r2 of this screen. Its place and its size follow.
+static bool match(Scr& b, double t1, double t2, int r1, int r2) {
+    if (r2 - r1 < 20 || t2 - t1 < 10) return false;
+    double k = (t2 - t1) / (r2 - r1), was = b.py();
+    if (k < was * .5 || k > was * 2) return false; // somebody has only begun to drag
+    b.w *= k / was, b.h = k * (b.r.bottom - b.r.top), b.y = t1 - (r1 + .5 - b.r.top) * k;
+    return true;
+}
+
 // ---------------------------------------------------------------- how large they are
 static bool edid_size(const BYTE* e, size_t n, double& w, double& h, wstring& name) { // what the screen says about itself
     static const BYTE head[8] = {0, 255, 255, 255, 255, 255, 255, 0};
@@ -297,7 +306,72 @@ struct Ruler : Surface { // a line across a screen, to look along from one scree
         fill(flat ? Rc{0, H() / 3, W(), H() / 3} : Rc{W() / 3, 0, W() / 3, H()}, 0, rgb(0xffd23d));
     }
 };
+struct Aim : Surface { // a line on a screen at the side, to be dragged until it goes on from the one in the middle
+    RECT in{};
+    int row = 0, off = 0;     // where the line is; how far from it the mouse took it
+    bool grip_right = false;
+    std::function<void()> moved, let_go;
+    void put(int r) { row = std::clamp(r, (int)in.top + 2, (int)in.bottom - 3), place(in.left, row - 24, in.right - in.left, 49); }
+    void paint() override {
+        Rc r{0, 0, W(), H()};
+        uint64_t k = id("aim");
+        fill(r, 0, rgb(0, .01f)); // so that it can be taken anywhere
+        float y = 24 / s, w = 118;
+        fill({0, y - 1 / s, W(), 3 / s}, 0, held == k ? rgb(0xffffff) : rgb(0x3ddc84));
+        Rc g{grip_right ? W() - w - 40 : 40, y - 15, w, 30};
+        fill(g, 15, rgb(0x101014, .92f)), stroke(g, 15, rgb(0x3ddc84), 1.5f), text(T(L"↕  Drag me", L"↕  اسحبني"), g, 13, rgb(0xffffff), CENTER, 650);
+        hit(k, r, [this](const Ev& e) {
+            POINT p;
+            GetCursorPos(&p);
+            if (e.kind == DOWN) { off = p.y - row; return; }
+            if (e.kind == WHEEL) put(row - e.wheel);
+            else if (e.kind == DRAG) put(p.y - off);
+            touch(), e.kind == DRAG ? moved() : let_go();
+        }, DOWN | DRAG | UP | WHEEL);
+    }
+};
 struct ScreensWin : WinFrame {
+    vector<Aim*> aims;
+    double t1 = 0, t2 = 0;    // the two heights
+    bool aiming = false;
+    int base = -1;
+    bool aim_at(size_t i) const { return base >= 0 && (int)i != base && (touches(d[base].r, d[i].r, LEFT_) || touches(d[base].r, d[i].r, RIGHT_)); }
+    void find_base() { base = -1; for (size_t i = 0; i < d.size(); ++i) if (!d[i].r.left && !d[i].r.top) base = (int)i; }
+    bool can_aim() { find_base(); for (size_t i = 0; i < d.size(); ++i) if (aim_at(i)) return true; return false; }
+    void aim(bool on) {
+        for (auto* a : aims) a->hide(), a->dead = true;
+        aims.clear(), aiming = on && can_aim();
+        if (on) lines = false;
+        rulers();
+        if (!aiming) return;
+        double lo = d[base].y, hi = lo + d[base].h;
+        for (size_t i = 0; i < d.size(); ++i) if (aim_at(i)) lo = std::max(lo, d[i].y), hi = std::min(hi, d[i].y + d[i].h);
+        if (hi - lo < 60) lo = d[base].y + d[base].h * .25, hi = d[base].y + d[base].h * .75;
+        t1 = lo + (hi - lo) * .2, t2 = lo + (hi - lo) * .8;
+        auto& m = d[base];
+        auto row = [](const Scr& s_, double t) { return s_.r.top + cell(t, s_.y, s_.py(), s_.r.bottom - s_.r.top); };
+        for (double* t : {&t1, &t2}) {
+            int y = row(m, *t);
+            *t = m.y + (y + .5 - m.r.top) * m.py(); // the middle of that very line
+            auto* r = new Ruler;
+            r->through = true, r->create(true, L"Barq ruler"), r->place(m.r.left, y - 1, m.r.right - m.r.left, 3), r->show(), rul.push_back(r);
+        }
+        for (size_t i = 0; i < d.size(); ++i) if (aim_at(i)) {
+            Aim* two[2];
+            for (int n : {0, 1}) {
+                auto* a = two[n] = new Aim;
+                a->in = d[i].r, a->grip_right = d[i].r.right == m.r.left;
+                a->create(true, L"Barq line"), a->put(row(d[i], n ? t2 : t1)), a->show(), aims.push_back(a);
+            }
+            auto set = [this, i, a = two[0], b = two[1]](bool done) {
+                if (i >= d.size() || !match(d[i], t1, t2, a->row, b->row)) return;
+                beside(), choose(sel);
+                if (done) cfg.set(desk_key(d).c_str(), desk_text(d));
+                touch();
+            };
+            for (auto* a : two) a->moved = [set] { set(false); }, a->let_go = [set] { set(true); };
+        }
+    }
     Desk d;
     int sel = -1, held_ = -1;
     float gx = 0, gy = 0, k = 1, ox = 0, oy = 0; // where it was taken; how large and where it is drawn
@@ -316,7 +390,7 @@ struct ScreensWin : WinFrame {
             choose(sel), focus = nullptr;
         };
     }
-    void read() { d = desk_now(); if (sel >= (int)d.size()) sel = (int)d.size() - 1; }
+    void read() { if (aiming) aim(false); d = desk_now(); if (sel >= (int)d.size()) sel = (int)d.size() - 1; }
     void choose(int i) { sel = i; if (i >= 0) inch.put(fmt(L"%.1f", std::hypot(d[i].w, d[i].h) / 25.4)); }
     void resize(int i, double in) { // square pixels; its middle stays where it is
         auto& s = d[i];
@@ -329,7 +403,7 @@ struct ScreensWin : WinFrame {
         lay_out(o);
         for (size_t i = 0; i < d.size(); ++i) { if (!along(i, true)) d[i].y = o[i].y; if (!along(i, false)) d[i].x = o[i].x; }
     }
-    void keep() { cfg.set(desk_key(d).c_str(), desk_text(d)), rulers(); }
+    void keep() { if (aiming) aim(false); cfg.set(desk_key(d).c_str(), desk_text(d)), rulers(); }
     bool along(size_t i, bool up) const { // it has a neighbour at the side, so its height matters; or above or below, so its place sideways does
         for (size_t j = 0; j < d.size(); ++j) if (j != i && (up ? touches(d[i].r, d[j].r, LEFT_) || touches(d[i].r, d[j].r, RIGHT_) : touches(d[i].r, d[j].r, UP_) || touches(d[i].r, d[j].r, DOWN_))) return true;
         return false;
@@ -351,7 +425,7 @@ struct ScreensWin : WinFrame {
     void rulers() {
         for (auto* r : rul) r->hide(), r->dead = true;
         rul.clear();
-        if (!lines || d.size() < 2) return;
+        if (aiming || !lines || d.size() < 2) return;
         bool flat = false;
         for (size_t i = 0; i < d.size(); ++i) flat |= along(i, true);
         double lo = -1e9, hi = 1e9;
@@ -425,7 +499,15 @@ struct ScreensWin : WinFrame {
         if (d.size() < 2) return text(T(L"There is only one screen now. With a second one you can set it up here.", L"في شاشة وحدة هسا. لما توصل ثانية بتقدر تضبطها من هون."), {r.x, r.y + 120, r.w, 40}, 15, th.dim, CENTER);
         text(T(L"The screens as they stand on your desk, drawn to scale. Drag one up or down until it fits, or use the arrow keys: one press is one pixel, with Shift ten.",
                L"الشاشات زي ما هي على مكتبك، بحجمها الحقيقي. اسحب الشاشة لفوق أو لتحت لتزبط، أو بالأسهم: كل كبسة بكسل واحد، ومع Shift عشرة."), {r.x, r.y - 6, r.w, 38}, 13, th.dim, LEFT, 400, TF_WRAP | TF_TOP);
-        canvas({r.x, r.y + 38, r.w, r.h - 38 - 196});
+        canvas({r.x, r.y + 38, r.w, r.h - 38 - 196 - 60});
+        if (can_aim()) {
+            Rc b{r.x, r.b() - 196 - 52, r.w, 46};
+            fill(b, 14 * th.radius, th.fill);
+            text(aiming ? T(L"Drag the green lines on the screens at the side until they go on straight from the yellow ones. The wheel moves one pixel.",
+                            L"اسحب الخطوط الخضرا على الشاشات الجانبية لحد ما تكمّل دغري مع الصفرا. وعجلة الماوس بتحرّك بكسل واحد.")
+                        : T(L"The surest way: fit them by eye, with two lines on each screen.", L"أضمن طريقة: زبّطها بعينك، بخطين على كل شاشة."), {b.x + 16, b.y, b.w - 226, b.h - 1}, 12.5f, th.text, LEFT, 500, TF_WRAP);
+            button(id("aim"), {b.r() - 196, b.y + 5, 190, 36}, aiming ? 0xE73E : 0xECC8, aiming ? T(L"It fits", L"زبطت") : T(L"Fit by eye", L"زبّطها بالنظر"), [this] { aim(!aiming); }, true);
+        }
         float y = r.b() - 184;
         auto& s_ = d[sel];
         text(title(s_), {r.x + 4, y, 300, 26}, 17, th.text, LEFT, 700), text(words(sel), {r.x + 4, y + 26, r.w - 260, 20}, 12.5f, th.dim);
@@ -439,14 +521,14 @@ struct ScreensWin : WinFrame {
         text(T(L"The mouse crosses at the same real height", L"الماوس بيقطع على نفس الارتفاع الحقيقي"), {a.x + 16, a.y, a.w - 100, a.h - 1}, 14, th.text, LEFT, 600);
         toggle(id("on"), {a.r() - 62, a.cy() - 12, 44, 24}, cfg.b("mouse.on", false), [](bool v) { cfg.set("mouse.on", v); });
         y += 60;
-        button(id("lines"), {r.x, y, 250, 38}, 0xED5E, lines ? T(L"Take the lines away", L"شيل الخطوط") : T(L"Lines across the screens", L"خطوط على الشاشات"), [this] { lines = !lines, rulers(); }, lines);
-        button(id("again"), {r.r() - 200, y, 200, 38}, 0xE7A7, T(L"Start again", L"من الأول"), [this] { cfg.set(desk_key(d).c_str(), wstring()), read(), choose(sel), rulers(); });
+        button(id("lines"), {r.x, y, 250, 38}, 0xED5E, lines ? T(L"Take the lines away", L"شيل الخطوط") : T(L"Lines across the screens", L"خطوط على الشاشات"), [this] { if (aiming) aim(false); lines = !lines, rulers(); }, lines);
+        button(id("again"), {r.r() - 200, y, 200, 38}, 0xE7A7, T(L"Start again", L"من الأول"), [this] { if (aiming) aim(false); cfg.set(desk_key(d).c_str(), wstring()), read(), choose(sel), rulers(); });
         text(T(L"If they go straight on from screen to screen, it fits.", L"إذا بيكمّلوا دغري من شاشة لشاشة، فهي مزبوطة."), {r.x + 264, y, r.w - 264 - 212, 38}, 12, th.dim, LEFT, 400, TF_WRAP);
     }
 };
 }
 static ScreensWin* win = nullptr;
-void ScreensWin::closed() { dead = true, lines = false, rulers(); if (win == this) win = nullptr; }
+void ScreensWin::closed() { dead = true, lines = false, aim(false); if (win == this) win = nullptr; }
 void across_open() {
     if (!win) win = new ScreensWin, win->start(880, 720, T(L"Mouse between screens", L"الماوس بين الشاشات"));
     win->show(true), activate(win->h);
@@ -547,6 +629,16 @@ bool selftest_across() {
         int w = rnd(640, 1600), h = rnd(480, 1200), w2 = rnd(640, 1600), h2 = rnd(480, 1200), at = rnd(-h2 + 1, h - 1), w3 = rnd(640, 1600), h3 = rnd(480, 1200), up = rnd(-w3 + 1, w - 1);
         if (at < 0) up = std::min(up, w - w3); // they must not overlap in Windows either; now they stand side by side
         ok &= crossings(desk_of({{{0, 0, w, h}, 0, 0, (double)rnd(200, 900), (double)rnd(150, 600)}, {{w, at, w + w2, at + h2}, 0, 0, (double)rnd(200, 900), (double)rnd(150, 600)}, {{up, -h3, up + w3, 0}, 0, 0, (double)rnd(200, 900), (double)rnd(150, 600)}}));
+    }
+    // by eye: whatever a screen says about itself, two lines are enough
+    for (double real : {.21, .2833, .35}) {
+        Desk e = d, f = d;
+        e[1].y = 31, e[1].w = 1440 * real, e[1].h = 900 * real; // how it truly stands
+        auto row = [&](double t) { return 124 + (int)std::floor((t - 31) / real); };
+        double a = 31 + (row(90) - 124 + .5) * real, b = 31 + (row(200) - 124 + .5) * real;
+        ok &= match(f[1], a, b, row(90), row(200)) && std::abs(f[1].y - 31) < .01 && std::abs(f[1].h - e[1].h) < .01 && std::abs(f[1].w - e[1].w) < .01;
+        for (int y = 200; y < 600; ++y) { POINT p{1920, y}, q = p; step(e, 0, {1919, y}, {1920, y}, false, p), step(f, 0, {1919, y}, {1920, y}, false, q); ok &= std::abs(p.y - q.y) <= 1; }
+        ok &= !match(f[1], a, b, 300, 310) && !match(f[1], a, b, 500, 200);
     }
     // while a window is dragged, or a program holds the pointer, nothing happens; neither does anything in the middle of a screen
     ok &= wants(d, {1919, 200}, {1925, 200}, false, idle, o) && !wants(d, {1919, 200}, {1925, 200}, false, busy_, o) && !wants(d, {5, 5}, {800, 600}, false, idle, o) && !wants(d, {9999, 9999}, {1, 1}, false, idle, o);
