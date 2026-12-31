@@ -36,9 +36,9 @@ static bool ask_file(HWND h, const wchar_t* filter, wstring& out) {
     return GetOpenFileNameW(&o) && (out = f, true);
 }
 
-struct Settings : Window {
+struct Settings : Window, Rows {
     wstring page = L"look";
-    float scroll = 0, most = 0, x = 0, w = 0, y = 0;
+    float scroll = 0, most = 0;
     int sure = 0; // the page's dangerous button was pressed once
     Edit city, day_name, day_date, own, spot, mode_name, habit;
     wstring mode_at; // the mode that is being changed
@@ -161,10 +161,11 @@ struct Settings : Window {
     // ------------------------------------------------------------ pages
     void p_look() {
         title(T(L"Look", L"المظهر"), T(L"Colours and glass for everything. You see it at once.", L"الألوان والزجاج لكل القطع. التغيير بيبيّن فوراً."));
+        themes_rows(*this, *this);
         pick(T(L"Language", L"اللغة"), L"", "general.lang", L"auto", {{L"auto", T(L"Windows", L"ويندوز")}, {L"ar", L"العربية"}, {L"en", L"English"}});
         pick(T(L"Style", L"الستايل"), L"", "look.style", L"glass", {{L"glass", T(L"Glass", L"زجاج")}, {L"black", T(L"Black", L"أسود")}, {L"light", T(L"Light", L"فاتح")}, {L"neon", T(L"Neon", L"نيون")}});
         sw(T(L"Light by day, dark by night", L"فاتح بالنهار وغامق بالليل"), T(L"Turns at sunrise and sunset. The style above is the one for the night.", L"بيقلب مع الشروق والمغرب. والستايل اللي فوق هو ستايل الليل."), "look.auto", false);
-        if (cfg.b("look.auto", false)) sw(T(L"Windows as well", L"وويندوز كمان"), T(L"All programs that follow the Windows setting", L"وكل البرامج اللي بتتبع إعداد ويندوز"), "look.autowin", true);
+        if (cfg.b("look.auto", false)) sw(T(L"Windows as well", L"وويندوز كمان"), T(L"All programs that follow the Windows setting", L"وكل البرامج اللي بتتبع إعداد ويندوز"), "look.autowin", false);
         sw(T(L"Colours of the hour", L"ألوان حسب الوقت"), T(L"The glass slowly turns from dawn to noon, sunset and night", L"الزجاج بيتغيّر بهدوء من الفجر للظهر للمغرب لليل"), "look.time", false);
         // accent
         Rc r = row(T(L"Accent", L"لون التمييز"), T(L"The first one follows your wallpaper, or the hour", L"الأول بيتبع خلفيتك، أو الوقت"), 58, 340);
@@ -325,6 +326,7 @@ struct Settings : Window {
         sw(T(L"Remember what I copy", L"تذكّر اللي بنسخه"), T(L"In memory only. Passwords from password managers are left out.", L"بالذاكرة بس. وكلمات السر من برامج كلمات السر ما بتنحفظ."), "clip.on", true);
         sw(T(L"Paste with one click", L"لصق بكبسة وحدة"), T(L"Into the window you were in", L"بالنافذة اللي كنت فيها"), "clip.paste", true);
         num(T(L"How many", L"كم عنصر"), L"", "clip.max", 5, 100, 25, L"%.0f", 5);
+        plain_rows(*this, *this);
         head(T(L"Search and calendar", L"البحث والتقويم"));
         sw(T(L"Files in Start's search", L"ملفات ببحث قائمة ابدأ"), T(L"From the index Windows keeps anyway. Nothing leaves this PC.", L"من فهرس ويندوز الموجود أصلاً. وما بيطلع إشي من جهازك."), "start.files", true);
         pick(T(L"Search the web with", L"محرك البحث"), L"", "start.web", L"https://www.google.com/search?q=", {{L"https://www.google.com/search?q=", L"Google"}, {L"https://duckduckgo.com/?q=", L"DuckDuckGo"}, {L"https://www.bing.com/search?q=", L"Bing"}}, 320);
@@ -773,6 +775,7 @@ struct Settings : Window {
         head(T(L"Microphone", L"المايك"));
         sw(T(L"Mute it from anywhere", L"كتم المايك من أي مكان"), T(L"Ctrl+Alt+M, or the button in the quick settings. It holds for every program.", L"Ctrl+Alt+M، أو الزر بالإعدادات السريعة. وبينكتم عن كل البرامج."), "mic.on", true);
         if (cfg.b("mic.on", true)) sw(T(L"Red sign in the island", L"إشارة حمرا بالجزيرة"), T(L"As long as nobody can hear you", L"طول ما المايك مكتوم"), "mic.isl", true);
+        uses_rows(*this, *this), outs_rows(*this, *this);
         head(T(L"Task Manager", L"مدير المهام"));
         sw(T(L"The one of Barq", L"تبع برق"), T(L"From the processor and memory in the bar, and from every menu", L"من المعالج والرام اللي بالبار، ومن كل القوائم"), "tasks.own", true);
         if (cfg.b("tasks.own", true)) {
@@ -1004,6 +1007,7 @@ struct Settings : Window {
         sw(T(L"Key: Ctrl+Alt+H", L"اختصار: Ctrl+Alt+H"), T(L"All windows go away. Once more brings them back.", L"كل النوافذ بتختفي. وكمان مرة بترجع."), "hide.key", true);
         sw(T(L"Mute the sound as well", L"واكتم الصوت كمان"), L"", "hide.mute", true);
         sw(T(L"Pause what plays", L"ووقّف اللي شغّال"), L"", "hide.pause", true);
+        lock_rows(*this, *this);
     }
     void p_calm() {
         title(T(L"Calm screen", L"شاشة الهدوء"), T(L"While you are away: a blurred wallpaper, the time and what is playing.", L"لما تبعد: خلفية مبلورة، الساعة، واللي شغّال."));
@@ -1017,6 +1021,7 @@ struct Settings : Window {
         sw(T(L"Play mode", L"وضع اللعب"), T(L"While a game is in front, Barq updates only every ten seconds", L"طول ما اللعبة قدامك، برق بيحدّث حاله كل عشر ثواني بس"), "game.on", true);
         sw(T(L"Write down how long I play", L"سجّل كم بلعب"), T(L"In your settings folder only", L"بمجلد إعداداتك بس"), "game.log", true);
         if (cfg.b("game.log", true)) sw(T(L"Tell me afterwards", L"احكيلي بعد ما أخلص"), T(L"From five minutes on", L"إذا لعبت أكثر من خمس دقايق"), "game.say", true);
+        games_rows(*this, *this), help_rows(*this, *this), ping_rows(*this, *this);
         auto pl = played_list();
         if (!pl.empty()) {
             head(T(L"The last seven days", L"آخر سبع أيام"));
@@ -1041,9 +1046,9 @@ struct Settings : Window {
         num(T(L"Size", L"الحجم"), L"", "overlay.size", .8f, 1.8f, 1, L"%.0f%%", .1f, 100);
         num(T(L"Background", L"الخلفية"), L"", "overlay.back", 0, 1, .6f, L"%.0f%%", .1f, 100);
         head(T(L"What it shows", L"شو بيعرض"));
-        struct { const wchar_t *k, *n; } it[] = {{L"gpu", T(L"Graphics and temperature (NVIDIA)", L"كرت الشاشة وحرارته (NVIDIA)")}, {L"vram", T(L"Graphics memory (NVIDIA)", L"ذاكرة كرت الشاشة (NVIDIA)")}, {L"cpu", T(L"Processor", L"المعالج")}, {L"ram", T(L"Memory", L"الرام")}, {L"net", T(L"Internet", L"النت")}, {L"clock", T(L"Clock", L"الساعة")}};
+        struct { const wchar_t *k, *n; } it[] = {{L"gpu", T(L"Graphics and temperature (NVIDIA)", L"كرت الشاشة وحرارته (NVIDIA)")}, {L"vram", T(L"Graphics memory (NVIDIA)", L"ذاكرة كرت الشاشة (NVIDIA)")}, {L"cpu", T(L"Processor", L"المعالج")}, {L"ram", T(L"Memory", L"الرام")}, {L"net", T(L"Internet", L"النت")}, {L"clock", T(L"Clock", L"الساعة")}, {L"ping", T(L"Ping", L"البنج")}};
         auto v = cfg.list("overlay.items", L"gpu,vram,cpu,ram,net,clock");
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 7; ++i) {
             auto at = std::find(v.begin(), v.end(), it[i].k);
             bool on = at != v.end();
             Rc r = row(it[i].n, L"", 46, 80);
@@ -1218,7 +1223,7 @@ struct Settings : Window {
     void go(const wstring& p) { page = p.substr(0, p.find(L':')), scroll = 0, bad_date = bad_pic = false, sure = 0, set_to(id("scroll"), 0), starts.clear(), focus = nullptr, touch(); if (p.rfind(L"modes:", 0) == 0) { if (p == L"modes:usage") scroll = 1e6f; else mode_go(p.substr(6)); } }
 };
 static Settings* win = nullptr;
-void Settings::closed() { dead = true, win = nullptr, thumbs.clear(), wall_files.clear(), junk.clear(), junk_freed = 0; }
+void Settings::closed() { dead = true, win = nullptr, thumbs.clear(), wall_files.clear(), junk.clear(), junk_freed = 0, themes_drop(); }
 void settings_cities(vector<City> v) { if (win) win->cities = v, win->city.put(L""), win->touch(); }
 void settings_touch() { if (win) win->touch(); }
 void settings_walls() { wall_files.clear(); if (win) thumbs_make(), win->touch(); }

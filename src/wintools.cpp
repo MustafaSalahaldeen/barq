@@ -274,7 +274,7 @@ struct Tabs : Surface {
         for (size_t i = 0; i < z.size(); ++i) {
             Rc q{PAD + 10 + (wide - rc[i].w) / 2 + rc[i].x, PAD + 10 + rc[i].y, ws[i], rc[i].h}; // each line in the middle
             T_ t{z[i], q};
-            if (!IsIconic(z[i]) && SUCCEEDED(DwmRegisterThumbnail(h, z[i], &t.t))) {
+            if (!IsIconic(z[i]) && !lock_hides(z[i]) && SUCCEEDED(DwmRegisterThumbnail(h, z[i], &t.t))) {
                 SIZE k{1, 1};
                 DwmQueryThumbnailSourceSize(t.t, &k);
                 Rc b{q.x + 6, q.y + HEAD, q.w - 12, q.h - HEAD - 6};

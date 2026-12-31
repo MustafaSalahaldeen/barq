@@ -304,14 +304,15 @@ struct Tasks : Window {
         card(2, {x + 2 * (cw + 10), y, cw, 98}, T(L"Network", L"الشبكة"), size_text(stats.down) + L"/s", T(L"up ", L"رفع ") + size_text(stats.up) + L"/s", net, net_top * 1.1, -1);
         if (g3) card(3, {x + 3 * (cw + 10), y, cw, 98}, T(L"Graphics", L"كرت الشاشة"), fmt(L"%.0f%%", stats.gpu * 100), stats.gpu_temp > 0 ? fmt(L"%.0f°C", stats.gpu_temp) : L"", gpu, 1, -1);
         y += 110;
-        segs(id("tab"), {x, y, 310, 34}, {T(L"All", L"الكل"), T(L"Open", L"المفتوحة"), T(L"Background", L"بالخلفية")}, tab, [this](int i) { tab = i, scroll = 0; });
+        segs(id("tab"), {x, y, 400, 34}, {T(L"All", L"الكل"), T(L"Open", L"المفتوحة"), T(L"Background", L"بالخلفية"), T(L"Internet", L"النت")}, tab, [this](int i) { tab = i, scroll = 0, conns_tick(); });
+        if (tab == 3) { list = {x, y + 42, w, r.b() - 58 - y - 42}, conns_paint(*this, list, scroll, most, lower(trim(q.t))), foot(r, x); return; }
         const wchar_t* hn[] = {T(L"Name", L"الاسم"), T(L"Processor", L"المعالج"), T(L"Memory", L"الرام"), T(L"Disk", L"القرص")};
         float hx = x + w - END;
         for (int i = 3; i >= 0; --i) {
             float ww = i ? C[i] : 70;
             hx -= ww;
             uint64_t k = id("head", i);
-            Rc c{i ? hx : x + 322, y, ww, 34};
+            Rc c{i ? hx : x + 412, y, ww, 34};
             text(hn[i], c.in(8, 0), 12.5f, by == i ? th.accent : mix(th.dim, th.text, hov(k)), i ? RIGHT : LEFT, by == i ? 700 : 500);
             hit(k, c, [this, i](const Ev&) { by = i, scroll = 0, order(); });
         }
@@ -381,6 +382,9 @@ struct Tasks : Window {
             fill({r.r() - 12, list.y + (list.h - hh) * std::min(1.f, at / most), 4, hh}, 2, th.fill2);
         }
 
+        foot(r, x);
+    }
+    void foot(Rc r, float x) {
         float by_ = r.b() - 48;
         float bx = r.r() - 20 - 190;
         button(id("win"), {bx, by_, 190, 34}, 0, T(L"The one of Windows", L"مدير مهام ويندوز"), [] { run(L"taskmgr.exe"); });
@@ -401,10 +405,12 @@ struct Tasks : Window {
     }
 };
 static Tasks* win = nullptr;
-void Tasks::closed() { dead = true; if (win == this) win = nullptr; icons_trim(); }
+void Tasks::closed() { dead = true; if (win == this) win = nullptr; conns_tick(), icons_trim(); }
 
 static bool busy = false;
+bool tasks_net() { return win && win->shown && win->tab == 3; }
 void tasks_tick() {
+    conns_tick();
     if (!win || !win->shown || busy) return;
     busy = true;
     bg([self = lower(exe_path())] {

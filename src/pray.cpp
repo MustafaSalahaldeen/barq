@@ -391,7 +391,7 @@ void sky_tick(bool now) { // once a minute, and when one of the switches changes
         wstring is = day_light() ? L"day" : L"night";
         if (cfg.s("auto.was") != is) { // only when it turns, so that a choice by hand lasts until then
             cfg.keep("auto.was", is), turn = true;
-            if (cfg.b("look.autowin", true) && dark_mode() != (is == L"night")) set_dark_mode(is == L"night");
+            if (cfg.b("look.autowin", false) && dark_mode() != (is == L"night")) set_dark_mode(is == L"night");
         }
     } else if (cfg.v.count("auto.was")) cfg.v.erase("auto.was"), turn = true;
     if (turn || now || (cfg.b("look.time", false) && ++n % 5 == 0)) theme_update(), touch_all();

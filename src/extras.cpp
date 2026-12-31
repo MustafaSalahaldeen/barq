@@ -490,6 +490,7 @@ struct Overlay : Surface {
             if (k == L"vram" && stats.vram >= 0) v.push_back({L"VRAM", fmt(L"%.0f%%", stats.vram * 100)});
             if (k == L"ram") v.push_back({L"RAM", fmt(L"%.1f GB", stats.ram_used / 1073741824.)});
             if (k == L"net") v.push_back({L"NET", size_text(stats.down) + L"/s"});
+            if (wstring p = k == L"ping" ? ping_text() : L""; !p.empty()) v.push_back({L"PING", p});
             if (k == L"clock") v.push_back({L"", time_text()});
         }
         return v;

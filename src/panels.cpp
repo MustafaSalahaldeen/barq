@@ -113,6 +113,8 @@ static const Page pages[] = {
     {L"barq:draw", L"Draw on the screen", L"الرسم على الشاشة"}, {L"barq:gif", L"Record a GIF of the screen", L"تسجيل GIF من الشاشة"},
     {L"barq:pictures", L"Smaller pictures, JPG and PNG", L"تصغير الصور وتحويلها"}, {L"barq:rename", L"Rename many files", L"تغيير أسماء ملفات كثيرة"}, {L"barq:tidy", L"Tidy Downloads", L"ترتيب التنزيلات"},
     {L"barq:disk", L"What takes up the disk", L"شو ماخذ مساحة القرص"}, {L"barq:health", L"Disk health", L"صحة الأقراص"},
+    {L"barq:games", L"Game library", L"مكتبة الألعاب"}, {L"barq:ping", L"Connection check (ping)", L"فحص النت (بنج)"}, {L"barq:uses", L"Who uses the camera and microphone", L"مين بيستخدم الكاميرا والمايك"},
+    {L"barq:helper", L"Make room for a game", L"فضّي الجهاز للعبة"}, {L"barq:lock", L"Lock the programs with a PIN again", L"اقفل البرامج اللي عليها رقم سري"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -176,7 +178,7 @@ struct Start : Panel {
         q.changed = [this] { find(); };
         q.enter = [this] { if (res.empty()) return; if (res[sel].file) open_file(res[sel].a.target, GetKeyState(VK_CONTROL) < 0); else go(res[sel].a); };
         used_load();
-        apps_scan();
+        apps_scan(), games_look();
     }
     void group() {
         if (gen == apps_gen) return;
@@ -271,6 +273,8 @@ struct Start : Panel {
             if (int k = std::max(score(p.en, s_), score(p.arb, s_)); k > 12) res.push_back({{T(p.en, p.arb), p.uri, L"", p.uri, L""}, !wcsncmp(p.uri, L"barq:", 5) ? L"Barq" : T(L"Windows settings", L"إعدادات ويندوز"), 0xE713, k - 15});
         for (auto& m : modes_list())
             if (int k = score(m.name, s_); k > 12) res.push_back({{m.name, L"barq:mode:" + m.id, L"", L"mode", L""}, T(L"Mode", L"وضع"), m.icon, k + 1});
+        for (auto& g : games_find(s_, [&](const wstring& n) { return score(n, s_); })) // those without an entry of their own
+            if (std::none_of(res.begin(), res.end(), [&](auto& r) { return norm(r.a.name) == norm(g.name); })) res.push_back({g.app, T(L"Game", L"لعبة") + (L"  ·  " + g.from), 0xE7FC, score(g.name, s_)});
         std::stable_sort(res.begin(), res.end(), [](auto& a, auto& b) { return a.sc > b.sc; });
         if (res.size() > 8) res.resize(8);
         res.push_back({{q.t, L"search-ms:query=" + url_encode(q.t), L"", L"files", L""}, T(L"Search in files", L"ابحث بالملفات"), 0xE8B7});
@@ -723,8 +727,8 @@ struct ClipPanel : Panel {
             if (y > b.b() || y < b.y - 58) continue;
             auto& c = clips[i];
             Rc q{b.x, y, b.w, 54};
-            uint64_t k = id("clip", i), kp = id("cp", i), kd = id("cd", i);
-            float o = std::max({hov(k), hov(kp), hov(kd)});
+            uint64_t k = id("clip", i), kp = id("cp", i), kd = id("cd", i), ka = id("ca", i);
+            float o = std::max({hov(k), hov(kp), hov(kd), hov(ka)});
             fill(q, 13 * th.radius, mix(th.fill, th.fill2, o));
             wstring t = c.t.substr(0, 300);
             for (auto& ch : t) if (ch < 32) ch = L' ';
@@ -734,10 +738,15 @@ struct ClipPanel : Panel {
             bool code = is_link(t);
             uint64_t kq = id("cq", i);
             if (code) o = std::max(o, hov(kq));
-            text(t, {q.x + 42, q.y + 8, q.w - 54 - (code ? 96 : 66) * o, q.h - 16}, 13, th.text, LEFT, 400, TF_WRAP);
+            text(t, {q.x + 42, q.y + 8, q.w - 54 - (code ? 126 : 96) * o, q.h - 16}, 13, th.text, LEFT, 400, TF_WRAP);
             hit(k, q, [t2 = c.t, code](const Ev& e) { if (e.kind == RCLICK) { if (code) ui([t2] { qr_open(t2); }); return; } panels_close(), clip_use(t2, cfg.b("clip.paste", true)); }, code ? CLICK | RCLICK : CLICK);
+            if (o > .05f) {
+                Rc b_{q.r() - 96, q.y + 12, 30, 30};
+                fill(b_, 9 * th.radius, fade(th.fill2, hov(ka))), text(L"Aa", b_, 13, mix(th.dim, th.text, hov(ka)), CENTER, 650);
+                hit(ka, b_, [t2 = c.t](const Ev&) { panels_close(), plain_text(t2); }, CLICK, T(L"Paste as plain text; what you copied last stays", L"الصقه كنص عادي، وآخر إشي نسخته بضل زي ما هو"));
+            }
             if (o > .05f || c.pinned) {
-                if (code) iconbtn(kq, {q.r() - 96, q.y + 12, 30, 30}, 0xED14, [t2 = c.t] { ui([t2] { qr_open(t2); }); }, T(L"QR code, for a phone", L"رمز QR، ليقرأه الموبايل"), 13);
+                if (code) iconbtn(kq, {q.r() - 126, q.y + 12, 30, 30}, 0xED14, [t2 = c.t] { ui([t2] { qr_open(t2); }); }, T(L"QR code, for a phone", L"رمز QR، ليقرأه الموبايل"), 13);
                 iconbtn(kp, {q.r() - 66, q.y + 12, 30, 30}, c.pinned ? 0xE77A : 0xE718, [i] { if (i < clips.size()) clips[i].pinned = !clips[i].pinned; }, L"", 12);
                 iconbtn(kd, {q.r() - 36, q.y + 12, 30, 30}, 0xE711, [i] { if (i < clips.size()) clips.erase(clips.begin() + i); }, L"", 11);
             }
