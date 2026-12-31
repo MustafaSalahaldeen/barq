@@ -1,3 +1,30 @@
+## 0.5.0
+
+**If you update from an older version** and it says that Barq could not be copied, open Barq-Setup.exe once more. From this version on it waits by itself.
+
+**The island**
+- A shelf for files: drop files onto the island and drag them out again where you need them. The files themselves stay where they are.
+- Notifications of Windows, with a switch for each program. Off until you want it. Barq shows them and forgets them.
+
+**Your day**
+- Reminders in plain words, typed into Start: "remind me tomorrow at 5 meeting", "every friday", "10 minutes before maghrib". Put off, done, and a calendar for all of them.
+- Ramadan by itself with the Hijri date: how long until iftar and imsak, and tarawih. The adhkar of morning and evening on a card that counts along (off until you want it).
+- Focus and rest in turns, a break for the eyes, warmer colours in the evening, and switching the PC off after a while.
+- New cards: habits, the daily portion of the Quran, and the weather hour by hour. To-dos can be added on their card.
+
+**Windows**
+- Zones: hold Shift while you move a window and drop it into its place. Ready shapes for wide and for upright screens, or cut your own.
+- Always in front, see-through, everything away with one key, the other screens dimmed, corners of the screen that do something, and an Alt+Tab with live pictures.
+
+**Tools**
+- Screenshots to draw on: arrows, boxes, pen, text and blurring.
+- Start finds your files, and changes units: "5 kg", "30 inch to cm".
+- Modes: one click opens the programs for work, study or play at their places and sets wallpaper, sound and quiet. Another click brings it back.
+- Screen time for each program (off until you want it), and the microphone muted from anywhere.
+- Barq tells you about new releases. A click fetches it, and it is only taken when its checksum is right.
+
+رف بالجزيرة بترمي عليه ملفات وبتسحبها وين ما بدك، وإشعارات الويندوز بالجزيرة. تذكيرات بتكتبها بالحكي العادي بقائمة ابدأ، ووضع رمضان، وأذكار الصباح والمساء، وتركيز وراحة، وضو ليلي، وكروت عادات ووِرد قرآن وطقس بالساعة. تقسيم الشاشة للنوافذ بأشكال للشاشات العريضة والطولية، ونافذة فوق الكل، وزوايا الشاشة، وAlt+Tab بصور حيّة. لقطة شاشة بترسم عليها، وبحث ملفات وتحويل وحدات بقائمة ابدأ، وأوضاع بكبسة، ووقت الشاشة، وكتم المايك من أي مكان. وبرق صار يخبرك لما ينزل إصدار جديد. وإذا المثبّت حكالك إنه ما قدر ينسخ، افتحه كمان مرة.
+
 ## 0.4.0
 
 **Characters**

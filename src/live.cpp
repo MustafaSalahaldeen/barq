@@ -77,6 +77,7 @@ string live_key(HMONITOR m) {
     wstring n = mon_name(m);
     return "live.at." + utf8(n.substr(n.find_last_of(L'\\') + 1));
 }
+wstring live_file(const wstring& k) { return k.rfind(L"gif:", 0) == 0 || k.rfind(L"vid:", 0) == 0 ? k.substr(4) : L""; }
 wstring live_of(HMONITOR m) { return cfg.b("live.on", true) ? cfg.s(live_key(m).c_str()) : L""; }
 
 struct Sheet { // a picture GDI and Direct2D can both use
@@ -123,6 +124,7 @@ struct Desk {
     wstring kind;
     std::unique_ptr<Scene> scene;
     Gif gif;
+    std::unique_ptr<Film> film;
     Sheet back;
     ULONGLONG due = 0, last = 0;
     bool covered = false;
@@ -131,15 +133,29 @@ struct Desk {
 
     bool load() {
         if (kind.rfind(L"gif:", 0) == 0) { if (!gif.open(kind.substr(4))) return false; gif.next(); return true; }
+        if (kind.rfind(L"vid:", 0) == 0) {
+            film = std::make_unique<Film>();
+            if (film->open(kind.substr(4)) && film->next(w(), hh(), 1)) return true;
+            live_say(L"-film:" + kind.substr(4));
+            return false;
+        }
         scene = scene_make(kind, w(), hh());
         if (!scene) return false;
-        back.size(w(), hh());
-        pic_on(back.dc, w(), hh(), [&](Pic& p) { scene->back(p); });
+        scene->live = true, back.size(w(), hh()), behind();
         return true;
+    }
+    void behind() {
+        memset(back.bits, 0, (size_t)back.w * back.h * 4);
+        pic_on(back.dc, w(), hh(), [&](Pic& p) { scene->back(p); });
     }
     void patch(HDC to, RECT c) { // paints this part of the screen
         RECT all{0, 0, w(), hh()};
         if (!IntersectRect(&c, &c, &all)) return;
+        if (film) {
+            BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), w(), -hh(), 1, 32, BI_RGB}};
+            if (film->px.size() == (size_t)w() * hh()) SetDIBitsToDevice(to, 0, 0, w(), hh(), 0, 0, 0, hh(), film->px.data(), &bi, DIB_RGB_COLORS);
+            return;
+        }
         if (!scene) {
             float k = std::max(w() / (float)gif.w, hh() / (float)gif.h), sw = w() / k, sh = hh() / k;
             BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), (LONG)gif.w, -(LONG)gif.h, 1, 32, BI_RGB}};
@@ -215,7 +231,9 @@ struct Desk {
         PROF("step");
         HDC dc = GetDC(h);
         int wait = 0;
-        if (!scene) {
+        if (film) {
+            if ((wait = film->next(w(), hh(), (int)(1000 / std::clamp(cfg.f("live.fps", 15), 4.f, 60.f)) - 8)) > 0) patch(dc, {0, 0, w(), hh()});
+        } else if (!scene) {
             if (gif.n > 1) wait = std::max((int)(1000 / cfg.f("live.fps", 15)), gif.next()), patch(dc, {0, 0, w(), hh()});
         } else {
             wait = (int)(1000 / std::clamp(cfg.f("live.fps", 15), 4.f, 60.f));
@@ -226,6 +244,7 @@ struct Desk {
             last = now;
             vector<RECT> v;
             RECT all{0, 0, w(), hh()};
+            if (scene->stale) scene->stale = false, behind(), v.push_back(all);
             auto add = [&](RECT q) { if (IntersectRect(&q, &q, &all)) v.push_back(q); };
             for (auto& b : scene->bits) {
                 if (!b.dirty) continue;
@@ -237,6 +256,17 @@ struct Desk {
                 b.dirty = false, b.was = b.box;
                 if (area(u) > 1.5 * (area(now_) + area(was))) add(was), add(now_); // it jumped
                 else add(u);
+            }
+            if (scene->cuts()) for (bool more = true; more;) { // what overlaps is painted once, not twice
+                more = false;
+                auto area = [](RECT q) { return (double)(q.right - q.left) * (q.bottom - q.top); };
+                for (size_t i = 0; i < v.size() && !more; ++i) for (size_t j = i + 1; j < v.size(); ++j) {
+                    RECT u;
+                    UnionRect(&u, &v[i], &v[j]);
+                    if (area(u) > area(v[i]) + area(v[j])) continue;
+                    v[i] = u, v.erase(v.begin() + j), more = true;
+                    break;
+                }
             }
             many(dc, v);
         }
@@ -262,7 +292,10 @@ static LRESULT CALLBACK desk_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_NCHITTEST) return HTTRANSPARENT;
 #ifdef BARQ_PROF
     if (m == WM_APP + 77 && d) { // for tests: the whole picture as a file
-        auto px = pic_pixels(d->w(), d->hh(), [&](Pic& p) { if (d->scene) { d->scene->back(p); for (auto& b : d->scene->bits) d->scene->draw(p, b); } });
+        bool cut = d->scene && d->scene->cuts();
+        auto px = pic_pixels(d->w(), d->hh(), [&](Pic& p) { if (d->scene) { d->scene->back(p); if (!cut) for (auto& b : d->scene->bits) d->scene->draw(p, b); } });
+        if (d->film) px = d->film->px;
+        if (cut) for (auto& b : d->scene->bits) d->scene->put(px.data(), {0, 0, d->w(), d->hh()}, b);
         BITMAPFILEHEADER f{0x4d42, (DWORD)(54 + px.size() * 4), 0, 0, 54};
         BITMAPINFOHEADER i{40, d->w(), -d->hh(), 1, 32};
         write_file(data_dir() + L"\\live.bmp", string((char*)&f, 14) + string((char*)&i, 40) + string((char*)px.data(), px.size() * 4));
@@ -521,7 +554,7 @@ void live_sync() { // the file with the settings has just been written
     if (demo) return;
     if (!wanted_live()) return live_end();
     wstring now;
-    for (auto& [k, v] : cfg.v) if (k.rfind("live.", 0) == 0 || k.rfind("pet.", 0) == 0 || k.rfind("snow.", 0) == 0 || k == "general.lang") now += wide(k) + v + L"\n";
+    for (auto& [k, v] : cfg.v) if (k.rfind("live.", 0) == 0 || k.rfind("pet.", 0) == 0 || k.rfind("snow.", 0) == 0 || k == "general.lang" || k == "weather.lat" || k == "weather.lon") now += wide(k) + v + L"\n";
     bool runs = child.hProcess && WaitForSingleObject(child.hProcess, 0) == WAIT_TIMEOUT;
     if (!runs) live_start();
     else if (now != told) if (HWND h = live_window()) PostMessageW(h, WM_APP + 61, 0, 0);
@@ -560,6 +593,9 @@ wstring wall_now(HMONITOR m) {
     return o;
 }
 void wall_set(HMONITOR m, const wstring& file) { // Windows takes a moment for this, so not on the UI thread
+#ifdef BARQ_PROF
+    return; // a test never touches the real wallpaper
+#endif
     wstring fit = cfg.s("wall.fit", L"fill");
     bg([m, file, fit] {
         each_wall(m, [&](IDesktopWallpaper* d, PCWSTR who, HMONITOR q) {

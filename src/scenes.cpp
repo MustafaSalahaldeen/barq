@@ -1,10 +1,11 @@
 // The moving wallpapers. Each one is a still picture with a few things on it that move, so that
 // only small parts of the screen are painted again. All of it is drawn here, no picture is loaded.
 #include "core.h"
+#include <emmintrin.h>
 
 const vector<SceneKind> scene_kinds = {
     {L"zombies", L"Zombies behind the glass", L"زومبيز ورا الشاشة"}, {L"eyes", L"Eyes in the dark", L"عيون بالعتمة"}, {L"sea", L"Under the sea", L"تحت البحر"},
-    {L"space", L"Space", L"الفضاء"}, {L"rain", L"Rain at night", L"مطر بالليل"},
+    {L"space", L"Space", L"الفضاء"}, {L"rain", L"Rain at night", L"مطر بالليل"}, {L"day", L"A valley in the light of the hour", L"وادي بضو الساعة"}, {L"music", L"Moves with the sound", L"بتتحرك مع الصوت"},
 };
 
 static unsigned seed = 7;
@@ -17,12 +18,27 @@ struct Cut { // drawn once, then only copied, dot onto dot: much quicker than le
     int x = 0, y = 0, w = 0, h = 0;        // where it lies, from the middle of the whole figure
     vector<uint32_t> px;
     void make(uint64_t k, Rc box, const std::function<void(Pic&)>& f);
-    void put(uint32_t* to, RECT c, int X, int Y) const { // c: the part of the screen that is kept in "to"
-        int l = std::max<int>(c.left, X + x), r = std::min<int>(c.right, X + x + w), n = c.right - c.left;
+    void put(uint32_t* to, RECT c, int X, int Y, float lean = 0) const { // c: the part of the screen that is kept in "to"; lean: each row a little further than the one below
+        const int X0 = X, n = c.right - c.left;
         for (int v = std::max<int>(c.top, Y + y); v < std::min<int>(c.bottom, Y + y + h); ++v) {
+            X = X0 + (int)lroundf((Y - v) * lean);
+            int l = std::max<int>(c.left, X + x), r = std::min<int>(c.right, X + x + w);
             const uint32_t* s = px.data() + (size_t)(v - Y - y) * w - X - x;
             uint32_t* d = to + (size_t)(v - c.top) * n - c.left;
-            for (int u = l; u < r; ++u) {
+            int u = l;
+            const __m128i zero = _mm_setzero_si128(), full = _mm_set1_epi16(256), high = _mm_set1_epi32((int)0xff000000);
+            for (; u + 4 <= r; u += 4) { // four at a time
+                __m128i p = _mm_loadu_si128((const __m128i*)(s + u)), al = _mm_and_si128(p, high);
+                if (_mm_movemask_epi8(_mm_cmpeq_epi32(p, zero)) == 0xffff) continue;
+                if (_mm_movemask_epi8(_mm_cmpeq_epi32(al, high)) != 0xffff) {
+                    __m128i q = _mm_loadu_si128((const __m128i*)(d + u)), lo = _mm_unpacklo_epi8(p, zero), hi = _mm_unpackhi_epi8(p, zero);
+                    auto rest = [&](__m128i v) { return _mm_sub_epi16(full, _mm_shufflehi_epi16(_mm_shufflelo_epi16(v, 0xff), 0xff)); };
+                    __m128i ql = _mm_srli_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(q, zero), rest(lo)), 8), qh = _mm_srli_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(q, zero), rest(hi)), 8);
+                    p = _mm_adds_epu8(p, _mm_packus_epi16(ql, qh));
+                }
+                _mm_storeu_si128((__m128i*)(d + u), p);
+            }
+            for (; u < r; ++u) {
                 uint32_t p = s[u], a = p >> 24;
                 if (a == 255) d[u] = p;
                 else if (a) {
@@ -65,7 +81,7 @@ struct Zombies : Scene {
         float to_x = 0;
         P2 rest[2], eye;
         bool blink = false;
-        Cut body, head, arm[2], palm[2];
+        Cut body, head, eyes, arm[2], palm[2];
     };
     struct Crack { float x = 0, y = 0, r = 0, a = 0; vector<vector<P2>> l; Cut c; int n = 0; };
     vector<Z> z;
@@ -116,7 +132,7 @@ struct Zombies : Scene {
         Z& a = z[b.n];
         float s = a.size * (1 + .2f * a.close), y = a.y + (1 - a.up) * 640 * a.size;
         b.box = {a.x - 270 * s, y - 330 * s, 540 * s, H - y + 330 * s};
-        b.keep = a.st == SWAY && a.close == 0 ? std::max(0.f, H - y - 205 * s) : 0; // who only sways moves the arms and the head
+        b.keep = (a.st == SWAY || a.st == POUND) && a.close == 0 ? std::max(0.f, H - y - 205 * s) : 0; // who only sways moves the arms and the head
     }
 
     // ------------------------------------------------------------ what moves
@@ -143,7 +159,7 @@ struct Zombies : Scene {
                     else a.st = DUCK, a.dur = 2.6f, a.to_x = std::clamp(a.x + rnd(-150, 150) * k, W * .06f, W * .94f);
                 }
             } else if (a.st == POUND) {
-                a.jaw += (.75f - a.jaw) * std::min(1.f, dt * 8), a.close += (.35f - a.close) * std::min(1.f, dt * 6);
+                a.jaw += (.75f - a.jaw) * std::min(1.f, dt * 8);
                 if (a.t >= a.dur) { // the hand is on the glass
                     P2 h = hand_at(a, a.hand, 1);
                     float s = a.size * (1 + .2f * a.close);
@@ -160,7 +176,7 @@ struct Zombies : Scene {
                 if (a.t > 1.2f && a.to_x) a.x = a.to_x, a.to_x = 0, a.look = (a.look + 3) % 7, hands(a);
                 if (a.t > a.dur) a.up = 1, a.st = SWAY, a.t = 0, a.dur = rnd(2, 6);
             }
-            if (busy || a.st != SWAY || blink != a.blink || (n + i) % 3 == 0) b.dirty = true; // who only sways needs few pictures
+            if (busy || a.st != SWAY || blink != a.blink || n % 3 == 0) b.dirty = true; // who only sways needs few pictures
             a.blink = blink;
             if (b.dirty) box(b);
         }
@@ -239,7 +255,18 @@ struct Zombies : Scene {
         p.line(el.x, el.y, wr.x, wr.y, 43, q.dark), p.line(el.x, el.y, wr.x, wr.y, 35, q.skin);
     }
     static float grown(const Z& a, int side, float on) { return a.st == POUND && side == a.hand ? .82f + .36f * on : 1.f; }
-    static void head(Pic& p, const Z& a, float jaw, P2 eye) {
+    static void pupils(Pic& p, const Z& a, P2 eye) { // and the lids over them
+        const Tint& q = tint(a);
+        if (a.blink) return;
+        float big = a.look % 3 == 0 ? 29.f : 23.f;
+        for (int e : {0, 1}) {
+            float ex = e ? 34.f : -34.f, r = e ? 46 - big + 3 : big;
+            p.ell(ex + eye.x * r * .5f, -84 + eye.y * r * .5f, r * .42f, r * .42f, rgb(0xa8322a)), p.ell(ex + eye.x * r * .55f, -84 + eye.y * r * .55f, r * .22f, r * .24f, rgb(0x120a0a));
+            p.shape({{ex - r - 4, -84 - r * .2f}, {ex - r, -84 - r - 5}, {ex + r, -84 - r - 5}, {ex + r + 4, -84 - r * .2f}, {ex, -84 - r * (e ? .55f : .35f)}}, q.skin); // heavy lids
+        }
+        p.line(-62, -122, -16, -110, 8, q.dark), p.line(62, -124, 18, -108, 8, q.dark);
+    }
+    static void head(Pic& p, const Z& a, float jaw) {
         const Tint& q = tint(a);
         const Col &night = q.night, &skin = q.skin, &dark = q.dark, &shirt = q.shirt, &shirt2 = q.shirt2;
         (void)shirt, (void)shirt2;
@@ -268,8 +295,7 @@ struct Zombies : Scene {
             p.ell(ex, -84, r + 7, r + 6, mix(dark, rgb(0x1a0f16), .4f));
             if (a.blink) { p.line(ex - r + 3, -82, ex + r - 3, -80, 4, rgb(0x141014)); continue; }
             p.ell(ex, -84, r, r, mix(rgb(0xf6f0bd), night, a.back * .7f));
-            p.ell(ex + eye.x * r * .5f, -84 + eye.y * r * .5f, r * .42f, r * .42f, rgb(0xa8322a)), p.ell(ex + eye.x * r * .55f, -84 + eye.y * r * .55f, r * .22f, r * .24f, rgb(0x120a0a));
-            p.shape({{ex - r - 4, -84 - r * .2f}, {ex - r, -84 - r - 5}, {ex + r, -84 - r - 5}, {ex + r + 4, -84 - r * .2f}, {ex, -84 - r * (e ? .55f : .35f)}}, skin); // heavy lids
+            p.shape({{ex - r - 4, -84 - r * .2f}, {ex - r, -84 - r - 5}, {ex + r, -84 - r - 5}, {ex + r + 4, -84 - r * .2f}, {ex, -84 - r * (e ? .55f : .35f)}}, skin);
         }
         p.line(-62, -122, -16, -110, 8, dark), p.line(62, -124, 18, -108, 8, dark);
         p.ell(-7, -42, 5, 9, rgb(0x1f1416), 14), p.ell(7, -42, 5, 9, rgb(0x1f1416), -14);
@@ -288,36 +314,41 @@ struct Zombies : Scene {
         body(p, a);
         Arm m[2] = {arm_at(a, 0), arm_at(a, 1)};
         for (int side : {0, 1}) arm(p, a, side, m[side]);
-        p.push(sinf(a.phase * 1.1f) * 3, 0, 1, 1, sinf(a.phase * .9f + a.look) * 5), head(p, a, a.jaw, a.eye), p.pop();
+        p.push(sinf(a.phase * 1.1f) * 3, 0, 1, 1, sinf(a.phase * .9f + a.look) * 5), head(p, a, a.jaw), pupils(p, a, a.eye), p.pop();
         for (int side : {0, 1}) hand(p, m[side].h.x, m[side].h.y, grown(a, side, m[side].on), side, tint(a).skin, m[side].on > .9f);
         p.pop();
     }
     // The same from ready parts. All of them lie on whole dots and turn in small steps, so that most of them can be used again.
     void zombie_cut(uint32_t* to, RECT c, Z& a) {
-        int big = std::lround(a.close * 25), X = std::lround(a.x), Y = std::lround(a.y + (1 - a.up) * 640 * a.size), dim = std::lround(a.back * 100);
-        float s = a.size * (1 + .2f * big / 25);
+        int big = std::lround(a.close * 12) * 2, X = std::lround(a.x), Y = std::lround(a.y + (1 - a.up) * 640 * a.size), dim = std::lround(a.back * 100);
+        float s = a.size * (1 + .2f * big / 24);
         auto at = [&](Rc r) { return Rc{r.x * s, r.y * s, r.w * s, r.h * s}; };
         a.body.make(hash({a.look, big, dim}), {-192 * s, 30 * s, 384 * s, std::max(8.f, std::min(590 * s, H - a.y - 30 * s + 8))}, [&](Pic& p) { p.push(0, 0, s, s), body(p, a), p.pop(); });
         a.body.put(to, c, X, Y);
         Arm m[2];
+        P2 way[2];
         for (int side : {0, 1}) {
             Arm& q = m[side];
             q = arm_at(a, side);
+            if (a.st != POUND || side != a.hand) way[side] = {(float)std::lround((q.h.x - a.rest[side].x) * s), (float)std::lround((q.h.y - a.rest[side].y) * s)}, q.h = a.rest[side]; // the same arm, a little further
             int hx = std::lround(q.h.x * s), hy = std::lround(q.h.y * s), on = std::lround(q.on * 16);
             q.h = {hx / s, hy / s}, q.on = on / 16.f;
             float sx = side ? 1.f : -1.f, ex = sx * (198 - 24 * q.on), ey = q.h.y * .35f + 132, x0 = std::min({sx * 132, ex, q.h.x + sx * 4}) - 48, x1 = std::max({sx * 132, ex, q.h.x + sx * 4}) + 48, y0 = std::min({118.f, ey, q.h.y + 40}) - 48, y1 = std::max({118.f, ey, q.h.y + 40}) + 48;
             a.arm[side].make(hash({a.look, big, dim, hx, hy, on}), at({x0, y0, x1 - x0, y1 - y0}), [&](Pic& p) { p.push(0, 0, s, s), arm(p, a, side, q), p.pop(); });
-            a.arm[side].put(to, c, X, Y);
+            a.arm[side].put(to, c, X + (int)way[side].x, Y + (int)way[side].y);
         }
-        int turn = std::lround(sinf(a.phase * .9f + a.look) * 10), jaw = std::lround(a.jaw * 16), ex = std::lround(a.eye.x * 12), ey = std::lround(a.eye.y * 12);
-        a.head.make(hash({a.look, big, dim, turn, jaw, ex, ey, a.blink}), at({-150, -264, 300, 350}), [&](Pic& p) { p.push(0, 0, s, s, turn / 2.f), head(p, a, jaw / 16.f, {ex / 12.f, ey / 12.f}), p.pop(); });
-        a.head.put(to, c, X + (int)std::lround(sinf(a.phase * 1.1f) * 3 * s), Y);
+        int jaw = std::lround(a.jaw * 10), ex = std::lround(a.eye.x * 10), ey = std::lround(a.eye.y * 10), hx = X + (int)std::lround(sinf(a.phase * 1.1f) * 3 * s);
+        float lean = tanf(sinf(a.phase * .9f + a.look) * 5 * PI / 180);
+        a.head.make(hash({a.look, big, dim, jaw, a.blink}), at({-150, -264, 300, 350}), [&](Pic& p) { p.push(0, 0, s, s), head(p, a, jaw / 10.f), p.pop(); });
+        a.head.put(to, c, hx, Y, lean);
+        a.eyes.make(hash({a.look, big, dim, ex, ey, a.blink}), at({-76, -132, 152, 86}), [&](Pic& p) { p.push(0, 0, s, s), pupils(p, a, {ex / 10.f, ey / 10.f}), p.pop(); });
+        a.eyes.put(to, c, hx, Y, lean);
         for (int side : {0, 1}) {
             bool flat = m[side].on > .9f;
             int g = std::lround(grown(a, side, m[side].on) * 20);
             float k_ = s * g / 20;
             a.palm[side].make(hash({a.look, big, dim, g, flat}), {-92 * k_, -110 * k_, 184 * k_, 176 * k_}, [&](Pic& p) { hand(p, 0, 0, k_, side, tint(a).skin, flat); });
-            a.palm[side].put(to, c, X + (int)std::lround(m[side].h.x * s), Y + (int)std::lround(m[side].h.y * s));
+            a.palm[side].put(to, c, X + (int)(std::lround(m[side].h.x * s) + way[side].x), Y + (int)(std::lround(m[side].h.y * s) + way[side].y));
         }
     }
     bool cuts() const override { return true; }
@@ -646,12 +677,208 @@ struct Rain : Scene {
     }
 };
 
+// ================================================================ a valley whose light is that of the hour
+struct Valley : Scene {
+    struct Key { float at; unsigned top, low, tint; float light; }; // at: the part of the day this light belongs to
+    struct Bird { float x, y, v, t; };
+    vector<Bird> birds;
+    P2 mill;
+    float turn = 0, wait = 0;
+    int now = 0, fixed = 0; // fixed: always this minute of the day
+    Valley(float w, float h, int fixed_ = 0) : Scene(w, h), fixed(fixed_) {
+        mill = {W * .235f, H * .6f};
+        bits.push_back({{mill.x - 118 * k, mill.y - 118 * k, 236 * k, 236 * k}, {}, true, 0});
+        for (int i = 0; i < 5; ++i) birds.push_back({W * (.5f + .05f * (i % 3)), H * (.2f + .035f * i), rnd(30, 38) * k, rnd(0, 6)}), bits.push_back({{}, {}, true, i + 1});
+        now = minute();
+        for (auto& b : bits) box(b), b.was = b.box;
+    }
+    int minute() const {
+        if (fixed) return fixed;
+        SYSTEMTIME t = today();
+#ifdef BARQ_PROF
+        if (int n = (int)cfg.f("test.min", 0)) return n;
+#endif
+        return t.wHour * 60 + t.wMinute;
+    }
+    void box(Bit& b) { if (b.n) { Bird& a = birds[b.n - 1]; b.box = {a.x - 22 * k, a.y - 18 * k, 44 * k, 36 * k}; } }
+    struct Light { Col top, low, tint; float light, sun; int m[6]; }; // sun: 0 at sunrise, 1 at sunset
+    static Light light_at(int min) {
+        Light l{};
+        sun_times(l.m);
+        float up = (float)l.m[1], down = (float)std::max(l.m[4], l.m[1] + 200), t = (float)min;
+        const Key keys[] = {{up - 80, 0x070b22, 0x1c2450, 0x0d1330, 0}, {up - 20, 0x2c2c66, 0xd9788a, 0x38305e, .25f}, {up + 25, 0x5a7fc4, 0xffc58f, 0x8a6a70, .6f}, {up + 110, 0x2f86dc, 0xbfe4ff, 0xffffff, 1},
+            {down - 110, 0x3a86d4, 0xffe3b0, 0xffe9c8, .95f}, {down - 25, 0x4a4a9c, 0xff9a58, 0xc97a5e, .6f}, {down + 20, 0x2a2560, 0xe0607a, 0x4a3260, .25f}, {down + 80, 0x070b22, 0x1c2450, 0x0d1330, 0}};
+        const int n = (int)std::size(keys);
+        int i = 0;
+        while (i < n && t >= keys[i].at) ++i;
+        const Key &a = keys[i ? i - 1 : 0], &b = keys[i < n ? i : n - 1];
+        float q = b.at > a.at ? std::clamp((t - a.at) / (b.at - a.at), 0.f, 1.f) : 0;
+        l.top = mix(rgb(a.top), rgb(b.top), q), l.low = mix(rgb(a.low), rgb(b.low), q), l.tint = mix(rgb(a.tint), rgb(b.tint), q), l.light = a.light + (b.light - a.light) * q;
+        l.sun = (t - up) / (down - up);
+        return l;
+    }
+    static Col lit(unsigned c, const Light& l, float far_ = 0) { // a colour of the day in this light
+        Col d = rgb(c), n{d.r * l.tint.r, d.g * l.tint.g, d.b * l.tint.b, 1};
+        return mix(mix(n, fade(l.tint, 1), .12f), l.low, far_);
+    }
+    void step(float dt, P2) override {
+        int m = minute();
+        if (std::abs(m - now) >= 4) now = m, stale = true; // every few minutes is enough
+        turn += dt * 26, bits[0].dirty = true;
+        bool day = light_at(now).light > .3f;
+        if (wait > 0) { wait -= dt; return; }
+        bool any = false;
+        for (size_t i = 0; i < birds.size(); ++i) {
+            Bird& b = birds[i];
+            if (!day && b.x < 0) continue;
+            b.x += b.v * dt, b.t += dt, b.y += sinf(b.t * .7f) * 5 * k * dt, any |= b.x < W + 60 * k;
+            bits[i + 1].dirty = true, box(bits[i + 1]);
+        }
+        if (!any && day) { float y = rnd(.12f, .34f) * H; wait = rnd(12, 40); for (size_t i = 0; i < birds.size(); ++i) birds[i].x = -60 * k - i * 46.f * k, birds[i].y = y + std::abs((int)i - 2) * 24 * k, birds[i].v = 36 * k; }
+    }
+    void draw(Pic& p, Bit& b) override {
+        Light l = light_at(now);
+        if (!b.n) {
+            p.push(mill.x, mill.y, k, k, fmodf(turn, 360));
+            Col wood = lit(0x6a4a35, l), sail = lit(0xf4ead6, l);
+            for (int i = 0; i < 4; ++i) p.push(0, 0, 1, 1, i * 90.f), p.line(0, 0, 0, -108, 5, wood), p.shape({{3, -30}, {26, -34}, {26, -106}, {3, -106}}, sail, false), p.line(3, -54, 26, -56, 1.6f, wood), p.line(3, -80, 26, -81, 1.6f, wood), p.pop();
+            p.ell(0, 0, 9, 9, wood), p.pop();
+            return;
+        }
+        Bird& a = birds[b.n - 1];
+        float f = sinf(a.t * 7) * 8;
+        p.push(a.x, a.y, k, k), p.curve({{-17, -f}, {-8, -5 - f * .3f}, {0, 0}, {8, -5 - f * .3f}, {17, -f}}, 3, lit(0x26303c, l, .15f)), p.pop();
+    }
+    void ridge(Pic& p, float base, float amp, int n, Col c) {
+        vector<P2> v{{-30, H + 30}, {-30, base * H}};
+        for (int i = 0; i <= n; ++i) v.push_back({W * i / n, base * H + rnd(-amp, amp) * H});
+        v.push_back({W + 30, base * H}), v.push_back({W + 30, H + 30}), p.shape(v, c);
+    }
+    void tree(Pic& p, float x, float y, float s, const Light& l, float far_) {
+        p.rect({x - 3 * s, y - 14 * s, 6 * s, 20 * s}, lit(0x5a4030, l, far_));
+        for (int i = 0; i < 3; ++i) p.shape({{x - (30 - i * 6) * s, y - (10 + i * 22) * s}, {x, y - (52 + i * 22) * s}, {x + (30 - i * 6) * s, y - (10 + i * 22) * s}}, lit(i % 2 ? 0x3f8a55 : 0x37794b, l, far_));
+    }
+    void back(Pic& p) override {
+        unsigned keep = seed;
+        seed = 77;
+        Light l = light_at(now);
+        p.sky({0, 0, W, H * .72f}, l.top, l.low), p.rect({0, H * .72f, W, H * .3f}, l.low);
+        float night = 1 - std::min(1.f, l.light * 2.4f);
+        for (int i = 0; i < 170; ++i) { float x = rnd(0, W), y = rnd(0, H * .55f), r = rnd(.7f, 2.1f) * k, a = rnd(.3f, .95f); if (night > .02f) p.ell(x, y, r, r, rgb(0xffffff, a * night)); }
+        auto arc = [&](float q) { return P2{W * (.1f + .8f * q), H * (.6f - .47f * sinf(std::clamp(q, 0.f, 1.f) * PI))}; };
+        if (l.sun > -.06f && l.sun < 1.06f) {
+            P2 s = arc(l.sun);
+            float low = 1 - sinf(std::clamp(l.sun, 0.f, 1.f) * PI);
+            Col c = mix(rgb(0xfff6d8), rgb(0xffb066), low * low);
+            p.glow(s.x, s.y, 420 * k, fade(c, .5f)), p.glow(s.x, s.y, 150 * k, fade(c, .75f)), p.ell(s.x, s.y, 46 * k, 46 * k, c);
+        }
+        if (night > .15f) {
+            float len = (float)(1440 - l.m[4] + l.m[1]), q = fmodf((float)(now - l.m[4] + 1440), 1440) / std::max(60.f, len);
+            P2 s = arc(std::clamp(q, 0.f, 1.f));
+            p.glow(s.x, s.y, 260 * k, rgb(0xcfd8ff, .28f * night)), p.ell(s.x, s.y, 36 * k, 36 * k, rgb(0xf2f0dc, night)), p.ell(s.x - 11 * k, s.y - 8 * k, 8 * k, 7 * k, rgb(0xd6d3bd, night)), p.ell(s.x + 13 * k, s.y + 10 * k, 10 * k, 9 * k, rgb(0xd6d3bd, night));
+        }
+        for (int i = 0; i < 6; ++i) { // clouds
+            float x = rnd(0, W), y = rnd(.08f, .4f) * H, s = rnd(.7f, 1.5f) * k;
+            Col c = mix(mix(rgb(0xffffff), l.low, .35f), l.top, night * .8f);
+            for (int j = 0; j < 5; ++j) p.ell(x + (j - 2) * 44 * s, y - (2 - std::abs(j - 2)) * 13 * s, (46 - std::abs(j - 2) * 7) * s, (25 - std::abs(j - 2) * 4) * s, fade(c, .30f));
+        }
+        ridge(p, .55f, .05f, 9, lit(0x7f97b8, l, .55f)), ridge(p, .61f, .035f, 8, lit(0x6f9a98, l, .35f)), ridge(p, .68f, .022f, 7, lit(0x6cae72, l, .16f));
+        for (int i = 0; i < 26; ++i) { float x = rnd(0, W), s = rnd(.45f, .75f) * k; tree(p, x, H * rnd(.70f, .73f), s, l, .16f); }
+        // the lake keeps the colours of the sky
+        p.ell(W * .66f, H * .8f, W * .25f, H * .052f, lit(0x4a8a5c, l)), p.ell(W * .66f, H * .797f, W * .24f, H * .046f, mix(l.low, l.top, .45f));
+        for (int i = 0; i < 9; ++i) { float x = W * rnd(.5f, .8f), y = H * rnd(.775f, .825f), w = rnd(30, 120) * k; p.line(x, y, x + w, y, 2 * k, fade(mix(l.low, rgb(0xffffff), .4f), .35f)); }
+        // the mill
+        p.shape({{mill.x - 40 * k, H * .8f}, {mill.x - 25 * k, mill.y - 6 * k}, {mill.x + 25 * k, mill.y - 6 * k}, {mill.x + 40 * k, H * .8f}}, lit(0xe9dcc4, l), false), p.shape({{mill.x - 33 * k, mill.y}, {mill.x, mill.y - 42 * k}, {mill.x + 33 * k, mill.y}}, lit(0xb5533f, l));
+        Col glow = mix(lit(0x4a5a70, l), rgb(0xffd27a), night);
+        p.rect({mill.x - 8 * k, mill.y + 62 * k, 16 * k, 22 * k}, glow, 7 * k);
+        for (int i = 0; i < 3; ++i) { // a few houses
+            float x = W * (.36f + i * .052f), y = H * (.79f + (i % 2) * .012f), s = k * (i == 1 ? 1.15f : .95f);
+            p.rect({x - 34 * s, y - 44 * s, 68 * s, 50 * s}, lit(i == 1 ? 0xf2e2c8 : 0xe6cdb4, l)), p.shape({{x - 44 * s, y - 42 * s}, {x, y - 82 * s}, {x + 44 * s, y - 42 * s}}, lit(i == 1 ? 0xa84c3c : 0x8a5a4a, l));
+            for (float q : {-17.f, 17.f}) p.rect({x + (q - 8) * s, y - 32 * s, 16 * s, 17 * s}, glow, 2 * s);
+            if (night > .3f) p.glow(x, y - 22 * s, 90 * s, rgb(0xffc36a, .22f * night));
+        }
+        ridge(p, .86f, .016f, 6, lit(0x5da862, l));
+        for (int i = 0; i < 12; ++i) { float x = (i < 6 ? rnd(0, .3f) : rnd(.7f, 1)) * W, s = rnd(1.1f, 1.7f) * k; tree(p, x, H * rnd(.9f, .95f), s, l, 0); }
+        ridge(p, .945f, .012f, 6, lit(0x4b9455, l));
+        const unsigned fl[] = {0xffd34d, 0xff7a8a, 0xffffff, 0xc79bff};
+        for (int i = 0; i < 130; ++i) { float x = rnd(0, W), y = H * rnd(.955f, 1), r = rnd(1.6f, 3.6f) * k; p.ell(x, y, r, r, lit(fl[i % 4], l)); }
+        seed = keep;
+    }
+};
+
+// ================================================================ the sound
+struct Music : Scene {
+    vector<float> now, to, shown;
+    float level = 0, top = 0, t = 0, base;
+    unsigned n = 0;
+    Music(float w, float h) : Scene(w, h), base(floorf(h * .74f)) {
+        int c = std::clamp((int)(w / (34 * k)), 16, 64);
+        now.assign(c, 0), to.assign(c, 0), shown.assign(c, -1);
+        for (int i = 0; i < c; ++i) bits.push_back({{}, {}, true, i});
+        for (auto& b : bits) box(b), b.was = b.box;
+    }
+    float tall(int i) const { return std::round((8 + 300 * now[i]) * k); }
+    void box(Bit& b) { float cw = W / now.size(), h_ = tall(b.n); b.box = {floorf(b.n * cw + cw * .2f), base - h_, floorf(cw * .6f), h_ + std::ceil(h_ * .36f) + 4}; }
+    Col ink(int i) const { float q = (float)i / now.size(); return q < .5f ? mix(rgb(0x38d6ff), rgb(0x9a6bff), q * 2) : mix(rgb(0x9a6bff), rgb(0xff6aa8), q * 2 - 1); }
+    void step(float dt, P2) override {
+        ++n, t += dt;
+        float v = live ? loud_now() : .7f;
+        top = std::max(v, top - dt * .05f), level = v / std::max(.08f, top); // soft music moves it as well as loud music
+        bool hit = v > .004f;
+        for (int i = 0; i < (int)now.size(); ++i) {
+            float mid = 1 - std::abs((i + .5f) / now.size() * 2 - 1), wave = .5f + .28f * sinf(t * (2.1f + i % 5 * .5f) + i * 1.7f) + .22f * sinf(t * (4.3f + i % 3) - i * .9f);
+            to[i] = hit ? level * level * (.25f + .75f * mid) * wave : 0;
+            now[i] += (to[i] - now[i]) * std::min(1.f, dt * (to[i] > now[i] ? 16 : 5));
+            if (now[i] < .004f) now[i] = 0;
+            if (tall(i) == shown[i]) continue; // silence costs nothing
+            shown[i] = tall(i), bits[i].dirty = true, box(bits[i]);
+        }
+    }
+    bool cuts() const override { return true; }
+    void put(uint32_t* o, RECT c, Bit& b) override {
+        int l = std::max<int>(c.left, (int)b.box.x), r = std::min<int>(c.right, (int)b.box.r()), h_ = (int)tall(b.n), y0 = (int)base, cw = c.right - c.left;
+        Col k_ = ink(b.n);
+        uint32_t full = 0xff000000 | (uint32_t)(k_.r * 255) << 16 | (uint32_t)(k_.g * 255) << 8 | (uint32_t)(k_.b * 255);
+        for (int y = std::max<int>(c.top, y0 - h_); y < std::min<int>(c.bottom, y0); ++y) std::fill_n(o + (size_t)(y - c.top) * cw + l - c.left, std::max(0, r - l), full);
+        int low = (int)std::ceil(h_ * .36f);
+        for (int y = std::max<int>(c.top, y0 + 4); y < std::min<int>(c.bottom, y0 + 4 + low); ++y) { // and in the water
+            uint32_t a = (uint32_t)(70 * (1 - (float)(y - y0 - 4) / low)), q = 256 - a;
+            uint32_t rb = (full & 0xff00ff) * a, g = (full & 0xff00) * a;
+            for (int x = l; x < r; ++x) { uint32_t& d = o[(size_t)(y - c.top) * cw + x - c.left]; d = 0xff000000 | (((d & 0xff00ff) * q + rb) >> 8 & 0xff00ff) | (((d & 0xff00) * q + g) >> 8 & 0xff00); }
+        }
+    }
+    void draw(Pic& p, Bit& b) override {
+        float h_ = tall(b.n);
+        p.rect({b.box.x, base - h_, b.box.w, h_}, ink(b.n)), p.sky({b.box.x, base + 4, b.box.w, std::ceil(h_ * .36f)}, fade(ink(b.n), .27f), fade(ink(b.n), 0));
+    }
+    void back(Pic& p) override {
+        unsigned keep = seed;
+        seed = 13;
+        p.sky({0, 0, W, base}, rgb(0x0b0a24), rgb(0x3b1a5e));
+        for (int i = 0; i < 150; ++i) { float r = rnd(.6f, 1.9f) * k, a = rnd(.2f, .8f); p.ell(rnd(0, W), rnd(0, base * .75f), r, r, rgb(0xffffff, a)); }
+        float r = 210 * k, x = W / 2, y = base - 150 * k;
+        p.glow(x, y, 520 * k, rgb(0xff5f9e, .34f)), p.ell(x, y, r, r, rgb(0xff7f7a)), p.ell(x, y - 24 * k, r * .93f, r * .87f, rgb(0xffa66a, .5f));
+        for (int i = 0; i < 5; ++i) p.rect({x - r - 4, y + (8 + i * 34) * k, 2 * r + 8, (5 + i * 2.6f) * k}, mix(rgb(0x2c1652), rgb(0x3b1a5e), i / 5.f)); // stripes
+        for (int n_ = 0; n_ < 2; ++n_) {
+            vector<P2> v{{-20, base}};
+            for (int i = 0; i <= 14; ++i) { float q = std::abs(i / 7.f - 1); v.push_back({W * i / 14, base - (20 + q * (n_ ? 110 : 190)) * k * rnd(.6f, 1.15f)}); }
+            v.push_back({W + 20, base}), p.shape(v, rgb(n_ ? 0x160d36 : 0x221247), false);
+        }
+        p.sky({0, base, W, H - base}, rgb(0x1a1040), rgb(0x07061a)), p.glow(x, base, 330 * k, rgb(0xff5f9e, .12f));
+        for (int i = 0; i < 9; ++i) { float w = (190 - i * 17) * k * rnd(.7f, 1.1f); p.line(x - w, base + (16 + i * 21) * k, x + w, base + (16 + i * 21) * k, 3 * k, rgb(0xff8f86, .30f - i * .028f)); } // the sun in the water
+        p.rect({0, base, W, 2 * k}, rgb(0xff8ac0, .5f));
+        seed = keep;
+    }
+};
+
 std::unique_ptr<Scene> scene_make(const wstring& k, int w, int h) {
     seed = 7;
     if (k == L"zombies") return std::make_unique<Zombies>((float)w, (float)h);
     if (k == L"eyes") return std::make_unique<Eyes>((float)w, (float)h);
     if (k == L"sea") return std::make_unique<Sea>((float)w, (float)h);
     if (k == L"space") return std::make_unique<Space>((float)w, (float)h);
+    if (k == L"day" || k == L"day:sample") return std::make_unique<Valley>((float)w, (float)h, k == L"day" && !demo ? 0 : 1000);
+    if (k == L"music") return std::make_unique<Music>((float)w, (float)h);
     if (k == L"rain") return std::make_unique<Rain>((float)w, (float)h);
     return nullptr;
 }
@@ -663,7 +890,7 @@ void scene_still(Pic& p, const wstring& kind, int w, int h) {
     for (auto& b : s->bits) s->draw(p, b);
 }
 bool selftest_scenes() { // what a step moves stays inside the box that is painted again
-    bool ok = scene_kinds.size() == 5;
+    bool ok = scene_kinds.size() == 7;
     for (auto& k : scene_kinds) {
         auto s = scene_make(k.id, 480, 270);
         if (!s) return false;

@@ -93,7 +93,7 @@ static void tick() {
     ++n;
     PROF("tick");
     pray_tick();
-    day_tick(locked);
+    day_tick(locked), hours_tick();
     live_tick(locked || calm_on || play.on), news_tick();
     usage_tick(locked);
     if (locked) return; // nobody is looking
@@ -251,7 +251,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return TRUE;
     case WM_COPYDATA: {
         auto* c = (COPYDATASTRUCT*)l;
-        if (c->dwData != 0xBA59 || c->cbData < 2 || c->cbData > 200) return 0;
+        if (c->dwData != 0xBA59 || c->cbData < 2 || c->cbData > 1200) return 0;
         wstring s((PCWSTR)c->lpData, c->cbData / 2);
         ui([s] {
             if (s == L"+text" || s == L"+color") lens_open(s == L"+color");
@@ -263,6 +263,10 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             else if (s.rfind(L"-pet:", 0) == 0) { // somebody was put away with the menu
                 auto v = cfg.list("pet.list", L"cat");
                 std::erase(v, s.substr(5)), cfg.setlist("pet.list", v);
+            }
+            else if (s.rfind(L"-film:", 0) == 0) { // it can not be read
+                for (HMONITOR q : screens_all()) if (cfg.s(live_key(q).c_str()) == L"vid:" + s.substr(6)) cfg.set(live_key(q).c_str(), wstring());
+                note_say({L"", 0xE8B2, T(L"This film can not be played", L"هالفيديو ما بيشتغل"), T(L"Try an MP4 with H.264", L"جرّب MP4 عادي (H.264)"), {0, 0, 0, 0}, true}, 6000);
             }
             else if (s[0] == L'+' && barq_go(s.substr(1))) return;
             else if (s[0] == L'+') panel_toggle_key(s.c_str() + 1);
@@ -373,6 +377,7 @@ bool selftest_remind();
 bool selftest_day();
 bool selftest_night();
 bool selftest_units();
+bool selftest_film();
 bool selftest_files();
 bool selftest_shot();
 bool selftest_talk();
@@ -415,6 +420,7 @@ static int selftest() {
     check(selftest_pets(), "characters in every pose, pictures without their background");
     check(selftest_live(), "GIF pictures move");
     check(selftest_units(), "units");
+    check(selftest_film(), "colours of a film, a picture for each part of the day");
     check(selftest_files(), "questions to the file index");
     check(selftest_shot(), "drawing on a screenshot, nothing shines through what was blurred");
     check(selftest_talk(), "characters speak rarely, and at the right moment");
