@@ -114,7 +114,10 @@ struct SoundEvents : IAudioEndpointVolumeCallback, IMMNotificationClient {
         if (f == eRender && r == eMultimedia) ui([] { sound_open(), shell_update(), panels_touch(); });
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR, DWORD) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR d, DWORD st) override {
+        if (d) ui([d = wstring(d), st] { sound_open(), outs_event(d, st == DEVICE_STATE_ACTIVE), panels_touch(); });
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override { return S_OK; }
     HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }

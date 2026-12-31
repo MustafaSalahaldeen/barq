@@ -142,6 +142,7 @@ struct Edit {
     void put(const wstring& s) { t = s; c = a = s.size(); }
     bool multi = false; // several lines, see Surface::area
     bool right = false; // one line that begins on the right
+    bool mask = false;  // a PIN: only dots are seen, and it can not be copied
     bool word = false;  // picked by a double click: until the button is up the mouse changes nothing
     float size = 14, shift = 0;
     Rc at;
@@ -794,3 +795,89 @@ void files_stop();
 bool file_fits(const wstring& name, const wstring& q);
 struct UnitHit { wstring out, in; };
 vector<UnitHit> units_find(const wstring& q);
+
+// ---------------------------------------------------------------- themes, locks, who listens, connections, ping, games, headphones, plain text
+// (more.cpp calls them all; themes, lock, uses, conns, ping, games, helper, outs, plain .cpp)
+struct Rows { // what a settings page lends to parts of it that live in other files
+    float x = 0, w = 0, y = 0;
+    virtual void head(const wchar_t* t) = 0;
+    virtual Rc row(const wstring& t, const wstring& sub, float h = 58, float right = 210, wchar_t ic = 0) = 0;
+    virtual void sw(const wchar_t* t, const wchar_t* sub, const char* k, bool def) = 0;
+    virtual void num(const wchar_t* t, const wchar_t* sub, const char* k, float lo, float hi, float def, const wchar_t* f, float step = 1, float show = 1) = 0;
+    virtual void pick(const wchar_t* t, const wchar_t* sub, const char* k, const wchar_t* def, vector<std::pair<const wchar_t*, const wchar_t*>> o, float wide = 0) = 0;
+    virtual void drop_row(uint64_t k, const wstring& t, const wstring& sub, wchar_t ic, std::function<void()> f) = 0;
+    virtual void chips(vector<std::pair<wstring, std::function<void()>>> v, uint64_t seed) = 0;
+};
+void more_init();
+void more_tick(bool locked);               // once a second
+void more_changed(const string& key);      // a setting
+void more_windows();                       // windows came, went or changed places
+void more_key(int n);
+void more_end();
+wstring who_name(const wstring& who);      // of a file, or of a package ("Name_hash")
+wstring who_icon(const wstring& who);
+bool more_go(const wstring& what);         // "barq:games" and so on
+bool more_test(WPARAM w, LPARAM l);        // for tests
+
+void themes_rows(Surface& u, Rows& s);
+void themes_drop();                        // the settings are closed
+struct WinFrame : Window {                 // a window with a name and a sign at its top
+    wchar_t sign = 0;
+    wstring name;
+    float scroll = 0, most = 0;
+    WinFrame(wchar_t g, const wchar_t* n) : sign(g), name(n) { focusable = true, rtl = ar; }
+    void wheel(int d) override { scroll = std::clamp(scroll - d * 70.f, 0.f, most); }
+    bool key(WPARAM k) override { return k == VK_ESCAPE ? hide(true), true : false; }
+    Rc frame_();                           // paints it; what is left for the content
+    void bar_(Rc list, float at);          // where we are
+};
+
+void lock_rows(Surface& u, Rows& s);
+void lock_init();
+void lock_windows();
+void lock_tick(bool locked);
+void lock_all();                           // everything that was opened with the PIN is locked again
+void lock_end();
+bool lock_hides(HWND h);                   // no picture of this one
+
+void uses_sync();
+void uses_tick();
+void uses_open();
+void uses_rows(Surface& u, Rows& s);
+extern int uses_now;                       // 1 the camera, 2 the microphone, 3 both
+wstring uses_words();                      // who
+float uses_mark(Surface* s, float right, float cy, float a); // the sign in the island, returns how wide it is
+
+void conns_tick();                         // only while its page in the task manager is seen
+void conns_paint(Surface& u, Rc r, float& scroll, float& most, const wstring& find);
+
+void ping_open();
+void ping_tick();
+void ping_end();
+void ping_rows(Surface& u, Rows& s);
+wstring ping_text();                       // "23 ms", or nothing
+wstring ping_tip();
+bool ping_bad();
+
+struct GameHit { wstring name, id, from; App app; };
+vector<GameHit> games_find(const wstring& q, const std::function<int(const wstring&)>& score); // for Start
+bool game_go(const wstring& what);         // "game:steam-730"
+void games_look();
+void games_open();
+void games_rows(Surface& u, Rows& s);
+
+void help_tick();
+void help_open();
+void help_end();
+void help_rows(Surface& u, Rows& s);
+
+void outs_event(const wstring& dev, bool here); // a sound output came or went
+void outs_rows(Surface& u, Rows& s);
+void outs_go();
+
+void plain_key();                          // the clipboard without colours and sizes
+void plain_text(const wstring& t);         // this text into the window in front; the clipboard stays as it is
+void plain_sync();
+void plain_rows(Surface& u, Rows& s);
+void plain_end();
+extern bool plain_key_free;

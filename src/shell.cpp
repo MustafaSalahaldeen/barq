@@ -11,7 +11,8 @@ const vector<Kind> bar_kinds = {
     {L"quick", L"Quick settings", L"إعدادات سريعة", 0xE767},   {L"notif", L"Notifications", L"الإشعارات", 0xEA8F},
     {L"clock", L"Clock and date", L"الساعة والتاريخ", 0xE823}, {L"desk", L"Show desktop", L"إظهار سطح المكتب", 0xE8FC},
     {L"power", L"Power", L"الطاقة", 0xE7E8},                  {L"pray", L"Next prayer", L"الصلاة الجاية", 0xE823},
-    {L"bat", L"Batteries", L"البطاريات", 0xE83F},
+    {L"bat", L"Batteries", L"البطاريات", 0xE83F},          {L"uses", L"Camera and microphone in use", L"الكاميرا والمايك لما يشتغلوا", 0xE722},
+    {L"ping", L"Connection check", L"فحص النت", 0xEC05},
 };
 const wchar_t* bar_left = L"start,title,media";
 const wchar_t* bar_right = pray_home() ? L"net,cpu,ram,disk,pray,weather,clip,tray,bat,lang,quick,notif" : L"net,cpu,ram,disk,weather,clip,tray,bat,lang,quick,notif";
@@ -99,6 +100,13 @@ struct Bar : Surface {
             i.icon = low->icon, i.text = fmt(L"%d%%", low->pct), i.hold = 32;
             for (auto& b : bats) i.tip += (i.tip.empty() ? L"" : L"  ·  ") + b.name + fmt(L" %d%%", b.pct);
         }
+        else if (k == L"uses") {
+            if (!uses_now) return false;
+            i.icon = uses_now & 1 ? 0xE722 : 0xE720, i.icon2 = uses_now == 3 ? 0xE720 : 0, i.tip = uses_words();
+        } else if (k == L"ping") {
+            i.icon = 0xEC05, i.text = ping_text(), i.hold = 46, i.tip = ping_tip();
+            if (i.text.empty()) i.text = L"...";
+        }
         else return false;
         float w = 20;
         if (i.icon && !i.text.empty()) w += 20;
@@ -127,6 +135,8 @@ struct Bar : Surface {
         else if (k == L"bat") run(L"ms-settings:bluetooth");
         else if (k == L"cpu" || k == L"ram" || k == L"gpu" || k == L"net") tasks_open();
         else if (k == L"disk") settings_open(L"clean");
+        else if (k == L"uses") uses_open();
+        else if (k == L"ping") ping_open();
         else if (k == L"clip") panel_open(L"clip", e.rect, m);
         else if (k == L"tray") panel_open(L"tray", e.rect, m);
         else if (k == L"lang") send_keys({VK_LWIN, VK_SPACE});
@@ -158,7 +168,7 @@ struct Bar : Surface {
         fill(own ? r : r.in(2, 3), r.h / 2 * th.radius, fade(th.fill2, o * .8f));
         float x = r.x + 10;
         Col c = mix(fade(th.text, .92f), th.text, o);
-        auto g = [&](wchar_t ch, float size) { glyph(ch, {x, r.y, 16, r.h}, size, i.id == L"start" ? th.accent : c); x += 20; };
+        auto g = [&](wchar_t ch, float size) { glyph(ch, {x, r.y, 16, r.h}, size, i.id == L"start" ? th.accent : i.id == L"uses" || (i.id == L"ping" && ping_bad()) ? rgb(0xf5a524) : c); x += 20; };
         if (i.icon) {
             if (i.id == L"net") glyph(i.icon, {x, r.y, 14, r.h}, 11, th.accent), x += 20;
             else g(i.icon, i.id == L"start" ? 16.f : 14.f);
@@ -309,7 +319,7 @@ struct Island : Surface {
         case MUSIC: case APP: w = 390, h = 124; break;
         case DAY: w = 340, h = 84; break;
         case FILES: w = 390, h = 104; break;
-        default: w = tw_ + dw + 36 + (art ? 28 : 0) + lw + fw + (mic ? 34 : 0);
+        default: w = tw_ + dw + 36 + uses_mark(nullptr, 0, 0, 0) + (art ? 28 : 0) + lw + fw + (mic ? 34 : 0);
         }
         float z = cfg.b("island.bounce", true) ? .72f : 1;
         w = to(id("w"), w, 17, z), h = to(id("h"), h, 17, z);
@@ -460,6 +470,7 @@ struct Island : Surface {
             if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600), x += lw;
             if (fw) glyph(0xE838, {x + 2, r.y, 16, r.h}, 12, c), text(held_, {x + 22, r.y, fw, r.h - 1}, 12.5f, t, LEFT, 600);
             if (mic) mic_mark(this, {r.r() - 40, r.cy() - 11, 32, 22}, a);
+            uses_mark(this, r.r() - (mic ? 46 : 8), r.cy(), a);
         }
         if (pg.size() > 1 && st != TRACK) {
             Rc q{r.r() - 13, r.y, 13, r.h};
@@ -712,7 +723,7 @@ struct Peek : Surface {
         SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         for (int k = 0; k < n; ++k) {
             HTHUMBNAIL t;
-            if (FAILED(DwmRegisterThumbnail(h, i.win[k], &t))) continue;
+            if (lock_hides(i.win[k]) || FAILED(DwmRegisterThumbnail(h, i.win[k], &t))) continue;
             thumbs.push_back(t);
             SIZE z{1, 1};
             DwmQueryThumbnailSourceSize(t, &z);

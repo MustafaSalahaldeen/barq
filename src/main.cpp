@@ -55,6 +55,7 @@ void config_changed(const string& k) {
     if (is("mic.")) mic_init();
     if (is("mic.") || is("keys.modes") || is("mode.list")) own_keys();
     if (is("shot.key")) shot_keys();
+    more_changed(k);
     if (is("look.")) {
         if (is("look.blur")) SetTimer(host, T_WALL, 120, nullptr);
         theme_update();
@@ -84,7 +85,7 @@ static void windows_changed() {
     PROF("windows");
     if (wins_refresh()) shell_update(true), glass_refresh(), panels_touch();
     usage_front();
-    shell_full_screen(), wintools_windows();
+    shell_full_screen(), wintools_windows(), more_windows();
 }
 static void tick() {
     static unsigned n = 0;
@@ -94,7 +95,7 @@ static void tick() {
     pray_tick();
     day_tick(locked);
     live_tick(locked || calm_on || play.on), news_tick();
-    usage_tick(locked);
+    usage_tick(locked), more_tick(locked);
     if (locked) return; // nobody is looking
     update_tick(), daily_tick();
     bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
@@ -149,7 +150,7 @@ static void quit() {
     ready = false;
     play_quit(), notes_save(), usage_quit();
     if (cfg.dirty) cfg.save();
-    night_end(), live_end(), wintools_end(), glass_end(), keys_stop(), tray_stop();
+    more_end(), night_end(), live_end(), wintools_end(), glass_end(), keys_stop(), tray_stop();
     for (auto* s : surfaces) if (s->h) unreserve(s->h), ShowWindow(s->h, SW_HIDE);
     taskbar_hide(false), icons_desktop(true);
 #ifdef BARQ_PROF
@@ -196,10 +197,12 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w >= 140 && w < 150) wintools_key((int)w);
         if (w >= 120 && w < 130) own_key((int)w - 120);
         if (w == 100) shot_open();
+        if (w >= 220 && w < 230) more_key((int)w);
         if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
 #ifdef BARQ_PROF
     case WM_APP + 78: // for tests: says things that otherwise need the right moment
+        if (more_test(w, l)) return 0;
         if (w == 0) pray_say((int)l & 255, (int)l >> 8 & 255, (int)l >> 16, false);
         if (w == 14) { extern int test_sec; test_sec = (int)l, touch_all(); }
         if (w == 15) again_sample();
@@ -373,6 +376,15 @@ bool selftest_night();
 bool selftest_units();
 bool selftest_files();
 bool selftest_shot();
+bool selftest_themes();
+bool selftest_lock();
+bool selftest_uses();
+bool selftest_conns();
+bool selftest_ping();
+bool selftest_games();
+bool selftest_helper();
+bool selftest_outs();
+bool selftest_plain();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -402,6 +414,15 @@ static int selftest() {
     check(selftest_remind(), "reminders in plain words");
     check(selftest_day(), "iftar, suhoor and the adhkar");
     check(selftest_night(), "the night light, without touching a screen");
+    check(selftest_themes(), "a theme from a stranger can only change the look");
+    check(selftest_lock(), "the PIN is kept as a slow hash, wrong tries wait");
+    check(selftest_uses(), "who uses the camera and the microphone");
+    check(selftest_conns(), "open connections of each program");
+    check(selftest_ping(), "what a ping says");
+    check(selftest_games(), "installed games from the files of the launchers");
+    check(selftest_helper(), "what may be closed for a game");
+    check(selftest_outs(), "which headphones take the sound");
+    check(selftest_plain(), "plain text, and the clipboard as it was");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");
@@ -538,7 +559,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (!try_mode) keys_start();
     mic_init(), own_keys();
     media_init(), radios_get(), weather_load(), again_init();
-    glass_refresh(), live_sync(), news_sync(), wintools_sync();
+    glass_refresh(), live_sync(), news_sync(), wintools_sync(), more_init();
     SetCoalescableTimer(host, T_TICK, 1000, nullptr, 150);
     SetTimer(host, T_TRIM, 6000, nullptr);
     if (has(L"--settings")) settings_open(arg(L"--settings").c_str());

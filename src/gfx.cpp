@@ -379,7 +379,10 @@ static bool rtl_text(const wstring& t) { // the first letter decides
     }
     return ar;
 }
-static ComPtr<IDWriteTextLayout> layout_of(const Edit& e) {
+static ComPtr<IDWriteTextLayout> layout_of(const Edit& e0) {
+    Edit dots;
+    if (e0.mask) dots = e0, dots.t.assign(e0.t.size(), L'\u25CF');
+    const Edit& e = e0.mask ? dots : e0;
     ComPtr<IDWriteTextLayout> l;
     bool r = rtl_text(e.t);
     if (e.multi) {
@@ -444,7 +447,7 @@ void Surface::field(uint64_t i, Rc r, Edit& e, const wstring& hint, wchar_t icon
         if (ev.kind != RCLICK) return edit_mouse(*p, ev);
         focus = p;
         vector<std::pair<int, wstring>> v;
-        if (p->a != p->c) v.push_back({1, T(L"Cut", L"قص")}), v.push_back({2, T(L"Copy", L"نسخ")});
+        if (p->a != p->c && !p->mask) v.push_back({1, T(L"Cut", L"قص")}), v.push_back({2, T(L"Copy", L"نسخ")});
         if (IsClipboardFormatAvailable(CF_UNICODETEXT)) v.push_back({3, T(L"Paste", L"لصق")});
         if (!p->t.empty()) v.push_back({4, T(L"Select all", L"تحديد الكل")});
         if (v.empty()) return;
@@ -509,6 +512,7 @@ void Surface::edit_put(Edit& e, const wstring& all) {
     touch();
 }
 void Surface::edit_copy(Edit& e, bool cut) {
+    if (e.mask) return;
     if (e.a == e.c) return;
     wstring o;
     for (wchar_t x : e.t.substr(std::min(e.a, e.c), std::max(e.a, e.c) - std::min(e.a, e.c))) { if (x == L'\n') o += L'\r'; o += x; }
