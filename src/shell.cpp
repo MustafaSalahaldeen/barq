@@ -223,6 +223,8 @@ struct Bar : Surface {
 static Note note_now;
 static ULONGLONG note_until = 0;
 static HMONITOR note_on = nullptr;
+static vector<NoteAct> note_acts; // the buttons under it
+static std::function<void()> note_body;
 static int say_what = -1;
 static ULONGLONG say_until = 0;
 static HMONITOR say_on = nullptr;
@@ -293,6 +295,9 @@ struct Island : Surface {
         PrayNow pr;
         bool watch = pray_watch(pr); // close to a prayer the date makes room for it
         if (watch) small_ = (pr.stage == 2 ? L"" : wstring(pray_name(pr.stage ? pr.cur : pr.next, true)) + L" ") + pray_words(pr, true);
+        Fast fa;
+        bool fast = !pr.stage && fast_watch(fa); // in Ramadan it counts to iftar, and to the end of suhoor
+        if (fast) small_ = fast_words(fa), watch = true;
         float dw = small_.empty() ? 0 : tw(small_, 13, watch ? 600 : 400) + (watch ? 34 : 8);
         switch (st) {
         case VOL: w = 270; break;
@@ -300,7 +305,7 @@ struct Island : Surface {
         case TIMER: w = 250, h = 52; break;
         case LANG: w = 90 + tw(lang_long(), 14, 600); break;
         case COPY: w = 140; break;
-        case NOTE: w = std::clamp(std::max(tw(note_now.title, 15, 650), tw(note_now.sub, 12.5f)) + 86, 200.f, 440.f), h = 62; break;
+        case NOTE: w = std::clamp(std::max(tw(note_now.title, 15, 650), tw(note_now.sub, 12.5f)) + 86, note_acts.empty() ? 200.f : 330.f, 440.f), h = note_acts.empty() ? 62.f : 106.f; break;
         case MUSIC: case APP: w = 390, h = 124; break;
         case DAY: w = 340, h = 84; break;
         case FILES: w = 390, h = 104; break;
@@ -319,7 +324,7 @@ struct Island : Surface {
             else if (e.kind == WHEEL && (state == TRACK || state >= MUSIC) && GetKeyState(VK_CONTROL) >= 0 && pages().size() > 1) page_turn(-e.wheel);
             else if (e.kind == WHEEL) set_volume(std::clamp(sound.vol + e.wheel * .02f, 0.f, 1.f)), island_say(0), shell_update();
             else if (e.kind == MCLICK) media_cmd(0);
-            else if (state == NOTE) { auto f = note_now.act; note_until = 0, note_now.act = nullptr; if (f) f(); }
+            else if (state == NOTE) { auto f = note_body ? note_body : note_now.act; note_until = 0, note_now.act = nullptr; if (f) f(); }
             else panel_open(L"home", e.rect, mon);
         };
         hit(id("island"), r, over_, CLICK | RCLICK | WHEEL | MCLICK);
@@ -354,13 +359,17 @@ struct Island : Surface {
             glyph(0xE8C8, {r.x + 14, r.y, 18, r.h}, 14, c);
             text(T(L"Copied", L"انتسخ"), {r.x + 40, r.y, r.w - 50, r.h - 1}, 13.5f, t, LEFT, 600);
         } else if (st == NOTE) {
-            Rc b{r.x + 11, r.cy() - 20, 40, 40};
+            Rc b{r.x + 11, note_acts.empty() ? r.cy() - 20 : r.y + 11, 40, 40};
             fill(b, 20, note_now.col.a > 0 ? fade(note_now.col, a) : fade(th.fill2, a));
             if (auto* p = note_now.pic.empty() ? nullptr : icon(note_now.pic)) img(p, b.in(7), 0, a);
             else if (!note_now.emo.empty()) emoji(note_now.emo.c_str(), b, 21);
             else if (note_now.icon) glyph(note_now.icon, b, 17, c);
             if (note_now.col.a > 0) stroke(b, 20, fade(th.line, a));
             text(note_now.title, {r.x + 62, r.y + 9, r.w - 80, 24}, 15, t, LEFT, 650), text(note_now.sub, {r.x + 62, r.y + 32, r.w - 80, 20}, 12.5f, d);
+            for (size_t i = 0, n = note_acts.size(); i < n && a > .3f; ++i) {
+                float bw_ = (r.w - 24 - (n - 1) * 8) / n;
+                button(id("nact", i), {r.x + 12 + i * (bw_ + 8), r.y + 62, bw_, 32}, 0, note_acts[i].t, [f = note_acts[i].f] { f(); }, note_acts[i].main);
+            }
         } else if (st == MUSIC) {
             img(media.art.Get(), {r.x + 14, r.y + 14, 64, 64}, 15 * th.radius, a);
             if (!media.art) fill({r.x + 14, r.y + 14, 64, 64}, 15 * th.radius, th.fill), glyph(0xE8D6, {r.x + 14, r.y + 14, 64, 64}, 24, d);
@@ -445,7 +454,7 @@ struct Island : Surface {
             text(now, {x, r.y, tw_ + 2, r.h - 1}, 14, t, LEFT, 700), x += tw_ + 8;
             if (watch) {
                 if (pr.stage == 2) ring(x + 11, r.cy(), 7, 2.6f, 1 - pr.done, c, fade(th.fill2, a));
-                else emoji(L"\U0001F54C", {x, r.y, 22, r.h}, 14);
+                else emoji(fast ? L"\U0001F319" : L"\U0001F54C", {x, r.y, 22, r.h}, 14);
                 text(small_, {x + 26, r.y, dw - 22, r.h - 1}, 13, pr.stage ? t : d, LEFT, 600), x += dw;
             } else if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
             if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600), x += lw;
@@ -868,7 +877,8 @@ void shell_tick() {
     pages_tick();
     wstring now = time_text();
     PrayNow p;
-    bool live = (media.any && media.playing) || (pray_watch(p) && p.stage == 2);
+    Fast fa;
+    bool live = (media.any && media.playing) || (pray_watch(p) && p.stage == 2) || (fast_watch(fa) && fa.left < 602);
     for (auto& s : screens) {
         if (s.full) continue;
         if (s.bar) if (auto g = s.bar->signature(); g != s.bar->sig) s.bar->sig = g, s.bar->touch();
@@ -880,6 +890,7 @@ void note_say(const Note& n, int ms, bool all) {
     if (demo || (hushed() && !n.now)) return;
     POINT p;
     GetCursorPos(&p);
+    note_acts.clear(), note_body = nullptr;
     note_now = n, note_until = GetTickCount64() + ms, note_on = all ? nullptr : MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
     say_until = 0;
     for (auto& s : screens) if (s.isl) s.isl->touch();
@@ -888,6 +899,9 @@ void note_say(const Note& n, int ms, bool all) {
         for (auto& s : screens) if (s.isl) s.isl->touch();
     });
 }
+void note_ask(const Note& n, int ms, vector<NoteAct> acts, std::function<void()> body) { Note m = n; m.now = true, note_say(m, ms, true), note_acts = std::move(acts), note_body = std::move(body); }
+void note_drop() { note_until = 0, note_acts.clear(), note_body = nullptr; for (auto& s : screens) if (s.isl) s.isl->touch(); }
+bool note_busy() { return GetTickCount64() < note_until; }
 static const ULONGLONG born = GetTickCount64(); // when Barq started
 void island_say(int what) {
     if (what == 4 && GetTickCount64() < note_until) return; // the note says more than "copied"

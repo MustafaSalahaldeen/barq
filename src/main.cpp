@@ -91,6 +91,7 @@ static void tick() {
     ++n;
     PROF("tick");
     pray_tick();
+    day_tick(locked);
     live_tick(locked || calm_on || play.on), news_tick();
     usage_tick(locked);
     if (locked) return; // nobody is looking
@@ -147,7 +148,7 @@ static void quit() {
     ready = false;
     play_quit(), notes_save(), usage_quit();
     if (cfg.dirty) cfg.save();
-    live_end(), wintools_end(), glass_end(), keys_stop(), tray_stop();
+    night_end(), live_end(), wintools_end(), glass_end(), keys_stop(), tray_stop();
     for (auto* s : surfaces) if (s->h) unreserve(s->h), ShowWindow(s->h, SW_HIDE);
     taskbar_hide(false), icons_desktop(true);
 #ifdef BARQ_PROF
@@ -202,6 +203,9 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 15) again_sample();
         if (w == 18) { extern void test_wintools(int); test_wintools((int)l); }
         if (w == 17) { extern void test_news(); test_news(); }
+        if (w == 110) { extern int test_day; test_day = (int)l, touch_all(); }
+        if (w == 112) { extern ULONGLONG test_touch; test_touch = GetTickCount64(); }
+        if (w == 111) { extern void remind_test(const wstring&); remind_test(wide(read_file(data_dir() + L"\\type.txt"))); }
         if (w == 16) { extern int test_strip; test_strip = (int)l, SetTimer(h, T_BUILD, 50, nullptr); }
         if (w == 1) bats = {{L"Headphones", (int)l, 0xE7F6, false}, {L"Mouse", 71, 0xE962, false}}, shell_update();
         if (w == 2) media_pause();
@@ -249,6 +253,8 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
             if (s == L"+text" || s == L"+color") lens_open(s == L"+color");
             else if (s == L"+windows") layout_apply(0);
             else if (s == L"+tasks") tasks_open();
+            else if (s == L"+remind") remind_open(L"");
+            else if (s == L"+adhkar") adhkar_open();
             else if (s.rfind(L"-pet:", 0) == 0) { // somebody was put away with the menu
                 auto v = cfg.list("pet.list", L"cat");
                 std::erase(v, s.substr(5)), cfg.setlist("pet.list", v);
@@ -322,6 +328,7 @@ static int shots(const wstring& dir) {
     { auto v = base(L"10"); v.push_back(demo_settings(L"tools", 460, 130)), done(L"tools.png", v); }
     { auto v = base(L"10"); open(L"start", 960, true), open(L"quick", 1760, false), open(L"home", 260, false), done(L"panels.png", v); }
     { auto v = base(L"10"); v.push_back(demo_tasks(470, 130)), done(L"tasks.png", v); }
+    { auto v = base(L"10"); v.push_back(demo_remind(300, 200)), v.push_back(demo_adhkar(1250, 340)), done(L"day.png", v); }
     { auto v = base(L"10"); open(L"clip", 1500, false), v.push_back(demo_settings(L"bar", 460, 130)), done(L"settings.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"look", 460, 130)), done(L"look.png", v); }
     { auto v = base(L"10"); v.push_back(demo_settings(L"light", 460, 130)), done(L"quieter.png", v); }
@@ -357,6 +364,9 @@ bool selftest_modes();
 bool selftest_usage();
 bool selftest_mic();
 bool selftest_update();
+bool selftest_remind();
+bool selftest_day();
+bool selftest_night();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -383,6 +393,9 @@ static int selftest() {
     check(selftest_usage(), "screen time counts only while somebody is there");
     check(selftest_mic(), "the microphone stays muted until it is asked to speak");
     check(selftest_update(), "a new release is taken only with the right checksum");
+    check(selftest_remind(), "reminders in plain words");
+    check(selftest_day(), "iftar, suhoor and the adhkar");
+    check(selftest_night(), "the night light, without touching a screen");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");

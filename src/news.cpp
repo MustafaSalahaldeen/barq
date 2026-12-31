@@ -38,8 +38,9 @@ bool news_wants(const wstring& id) {
     auto m = cfg.list("news.mute", L"", L'|');
     return std::find(m.begin(), m.end(), id) == m.end();
 }
-static void told(const wstring& id, const wstring& app, vector<wstring> lines) { // on the UI thread
-    if (news_state != 1) return;
+static void told(const wstring& id, const wstring& app, vector<wstring> lines, int waits = 0) { // on the UI thread
+    if (news_state != 1 || hushed()) return;
+    if (note_busy() && waits < 8) { bg([=] { Sleep(2500), ui([=] { told(id, app, lines, waits + 1); }); }); return; } // one after the other
     auto a = cfg.list("news.apps", L"", L'|');
     if (!id.empty() && std::none_of(a.begin(), a.end(), [&](auto& e) { return e.rfind(id + L">", 0) == 0; }) && a.size() < 80) {
         wstring n = app;

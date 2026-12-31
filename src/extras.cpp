@@ -148,7 +148,7 @@ struct Card : Surface {
             PrayNow p = pray_now();
             int one = p.stage ? p.cur : p.next, iq = iqama_at(p, one); // from the call until the iqamah it stays with this prayer
             bool soon = p.stage || p.left < 900;
-            text(p.stage == 1 ? T(L"Time for the call", L"حان وقت الأذان") : p.stage == 3 ? T(L"The prayer begins", L"حان وقت الإقامة") : hijri_on() ? hijri_text(true) : T(L"Next prayer", L"الصلاة الجاية"), {r.x + 20, r.y + 13, 170, 20}, 12.5f, p.stage == 1 || p.stage == 3 ? th.accent : th.dim, LEFT, 500);
+            text(p.stage == 1 ? T(L"Time for the call", L"حان وقت الأذان") : p.stage == 3 ? T(L"The prayer begins", L"حان وقت الإقامة") : fast_now().what ? fast_words(fast_now()) : hijri_on() ? hijri_text(true) : T(L"Next prayer", L"الصلاة الجاية"), {r.x + 20, r.y + 13, 170, 20}, 12.5f, p.stage == 1 || p.stage == 3 ? th.accent : th.dim, LEFT, 500);
             text(pray_name(one, p.stage || one), {r.x + 20, r.y + 31, 170, 40}, 29, th.text, LEFT, 650);
             text(clock_text(p.m[one]), {r.r() - 160, r.y + 9, 140, 40}, 29, soon ? th.accent : th.text, RIGHT, 600);
             text(p.stage == 1 && iq >= 0 ? T(L"iqamah in ", L"باقي للإقامة ") + span_text(p.togo) : p.stage == 1 ? L"" : pray_words(p), {r.r() - 170, r.y + 48, 150, 20}, 13, th.accent, RIGHT, 600);

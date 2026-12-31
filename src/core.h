@@ -748,3 +748,34 @@ bool daily_size(const wstring& kind, SIZE& z);
 bool daily_click(const wstring& kind);
 bool daily_card(Surface& u, const wstring& kind, Rc r);
 void daily_tick();
+
+// ---------------------------------------------------------------- reminders, Ramadan, adhkar, night light (remind.cpp, day.cpp, night.cpp)
+struct NoteAct { wstring t; std::function<void()> f; bool main = false; };
+void note_ask(const Note& n, int ms, vector<NoteAct> acts, std::function<void()> body); // the island tells it, with buttons
+void note_drop();                          // away with what it says
+bool note_busy();                          // it says something now
+bool remind_typed(const wstring& q, wstring& name, wstring& sub); // "remind me ...": what Start shows for it
+void remind_start(const wstring& q);
+void remind_open(const wstring& typed);
+void remind_open_day(int y, int m, int d);
+int remind_day(int y, int m, int d);       // how many there are on that day
+void remind_tick(bool busy);
+enum { FAST_IFTAR = 1, FAST_SUHOOR, FAST_IMSAK };
+struct Fast { int what = 0, at = 0, left = 0; float part = 0; }; // until when: minutes after midnight, seconds that are left
+Fast fast_now();
+bool fast_watch(Fast& f);                  // the island counts down
+wstring fast_words(const Fast& f);
+void fast_row(Surface& u, Rc c);
+bool iftar_now();
+void adhkar_open();
+void adhkar_close();
+void adhkar_later();
+bool day_go(const wstring& what);          // "barq:reminders" and so on, from Start
+void day_tick(bool locked);                // once a second, all of them
+void night_tick();
+void night_try();                          // for five seconds
+void night_end();
+bool night_changed();                      // the colours of a screen are not its own now
+void night_restore();
+Surface* demo_remind(int x, int y);
+Surface* demo_adhkar(int x, int y);
