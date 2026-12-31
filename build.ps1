@@ -24,9 +24,11 @@ $cmd = @(
     "call `"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul 2>nul || exit /b 1"
     "cd /d `"$Out`" || exit /b 1"
     "rc /nologo /fo barq.res `"$root\res\barq.rc`" || exit /b 1"
-    $(if ($src) { "cl /nologo /c /std:c++20 /utf-8 /EHsc /O1 /Gy /Gw $($ltcg[0]) /MT /MP /W3 /DUNICODE /D_UNICODE /DNDEBUG /Fo`"$objs\\`" $($src -join ' ') || exit /b 1" } else { 'rem nothing changed' })
+    $(if ($src) { "cl /nologo /c /std:c++20 /utf-8 /EHsc /O1 /Gy /Gw $($ltcg[0]) /MT /MP /W3 /DUNICODE /D_UNICODE /DNDEBUG /Fo`"$objs\\`" @sources.rsp || exit /b 1" } else { 'rem nothing changed' })
     "link /nologo /OUT:Barq.exe `"$objs\*.obj`" barq.res $($ltcg[1]) /OPT:REF /OPT:ICF /SUBSYSTEM:WINDOWS /MANIFEST:NO /DYNAMICBASE /NXCOMPAT /GUARD:CF delayimp.lib $($libs -join ' ') $($late -join ' ') || exit /b 1"
 ) -join "`r`n"
+# cmd cuts lines that are longer than 8191 characters, so the list of files has a file of its own
+[IO.File]::WriteAllText((Join-Path $Out 'sources.rsp'), ($src -join "`r`n"), [Text.UTF8Encoding]::new($true))
 $bat = Join-Path $Out 'build.cmd'
 [IO.File]::WriteAllText($bat, $cmd, [Text.UTF8Encoding]::new($false))
 & cmd.exe /d /c $bat

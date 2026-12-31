@@ -126,6 +126,7 @@ static const Page pages[] = {
     {L"barq:sounds", L"Sounds to focus by", L"أصوات للتركيز: مطر وموج ونار"},
     {L"barq:board", L"Whiteboard", L"لوح الرسم"}, {L"barq:mycards", L"Make a desktop card", L"صمّم كرت لسطح المكتب"}, {L"barq:find", L"Text inside screenshots", L"نص جوّا اللقطات"}, {L"barq:listen", L"Say a command (voice)", L"احكي أمر بالصوت"},
     {L"barq:float", L"Floating picture above all windows", L"صورة طافية فوق النوافذ"}, {L"barq:readqr", L"Read a QR code from the screen", L"اقرأ رمز QR من الشاشة"}, {L"barq:sessions", L"Game sessions", L"جلسات اللعب"}, {L"barq:backup", L"Backup of all settings", L"نسخة احتياط للإعدادات"},
+    {L"barq:workshop", L"Workshop for moving wallpapers", L"ورشة الخلفيات المتحركة"}, {L"barq:groups", L"Groups of windows (tabs)", L"مجموعات النوافذ (تبويبات)"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},

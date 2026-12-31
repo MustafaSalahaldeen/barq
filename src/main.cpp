@@ -200,7 +200,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w >= 120 && w < 130) own_key((int)w - 120);
         if (w == 100) shot_open();
         if (w == 210 || w == 211) fun_key((int)w - 210);
-        if ((w >= 220 && w < 230) || (w >= 240 && w < 270) || (w >= 340 && w < 360)) more_key((int)w);
+        if ((w >= 220 && w < 230) || (w >= 240 && w < 270) || (w >= 340 && w < 360) || (w >= 400 && w < 420)) more_key((int)w);
         if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
 #ifdef BARQ_PROF
@@ -524,6 +524,10 @@ static int selftest() {
     check(selftest_gif(), "a GIF holds what was seen, and only what has changed");
     check(selftest_photo(), "photos fill the card, the right way up");
     check(selftest_qr(), "QR codes read back, and are the same as those of others");
+    extern bool selftest_made(), selftest_dance(), selftest_groups();
+    check(selftest_made(), "wallpapers of layers: files strictly read, everything inside its box");
+    check(selftest_dance(), "the beat of made-up songs, and that dancers stay in their window");
+    check(selftest_groups(), "groups of windows: tabs, places, the way out");
     extern bool selftest_often();
     check(selftest_often(), "Start by the hour: habits, fading, broken files");
     extern bool selftest_mine();

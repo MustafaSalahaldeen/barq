@@ -17,6 +17,12 @@ static void thumbs_make() {
         for (auto& p : px) p |= 0xff000000;
         thumbs[k.id] = make_bitmap(px.data(), 384, 216);
     }
+    static std::map<wstring, long long> made; // those of layers, as they were painted the last time
+    for (auto& [k, name] : made_list()) if (long long t = made_stamp(k); made[k] != t) {
+        auto px = pic_pixels(384, 216, [&](Pic& p) { p.push(0, 0, .5f, .5f), scene_still(p, k, 768, 432), p.pop(); });
+        for (auto& p : px) p |= 0xff000000;
+        made[k] = t, thumbs[k] = make_bitmap(px.data(), 384, 216);
+    }
     auto file = [&](const wstring& f) {
         vector<uint32_t> px;
         if (!f.empty() && !thumbs.count(f)) thumbs[f] = picture_read(f, 384, 216, px) || film_still(f, 384, 216, px) ? make_bitmap(px.data(), 384, 216) : nullptr;
@@ -389,6 +395,8 @@ struct Settings : Window, Rows {
         struct Tile { wstring k, n; ID2D1Bitmap* b; };
         vector<Tile> v{{L"", T(L"The one of Windows", L"خلفية الويندوز"), thumb(demo ? L"demo" : wall_files[first])}};
         for (auto& k : scene_kinds) v.push_back({k.id, T(k.en, k.arb), thumb(k.id)});
+        const size_t moves = v.size() + made_list().size();
+        for (auto& [k, name] : made_list()) v.push_back({k, name, thumb(k)});
         if (!live_file(cur).empty()) v.push_back({cur, T(L"Your own", L"خلفيتك المتحركة"), thumb(live_file(cur))});
         float tw_ = (w - 24) / 3, th_ = tw_ * 9 / 16;
         for (size_t i = 0; i < v.size(); ++i) {
@@ -398,11 +406,13 @@ struct Settings : Window, Rows {
             float g = hov(k);
             fill(r, 14 * th.radius, th.fill2), img(v[i].b, r.in(-g), 14 * th.radius);
             stroke(r.in(on ? -3.f : 0), (on ? 17 : 14) * th.radius, on ? th.accent : fade(th.text, .10f + .25f * g), on ? 3.f : 1.f);
-            if (i && i <= scene_kinds.size()) { Rc q{r.r() - 34, r.b() - 30, 24, 20}; fill(q, 10, rgb(0x101018, .66f)), glyph(0xE768, q, 9, rgb(0xffffff)); }
+            if (i && i < moves) { Rc q{r.r() - 34, r.b() - 30, 24, 20}; fill(q, 10, rgb(0x101018, .66f)), glyph(0xE768, q, 9, rgb(0xffffff)); }
             text(v[i].n, {r.x + 4, r.b() + 5, tw_ - 8, 22}, 12.5f, on ? th.text : th.dim, LEFT, on ? 700 : 500);
             hit(k, r, [use, kk = v[i].k](const Ev&) { use(kk); });
         }
         y += ((v.size() + 2) / 3) * (th_ + 34) + 6;
+        button(id("wmake"), {x, y, 300, 38}, 0xE790, T(L"Make one from layers", L"اعمل وحدة من طبقات"), [this] { barq_go(L"workshop"); });
+        text(T(L"The workshop: sky, mountains, a city, rain, who walks by", L"الورشة: سما وجبال ومدينة ومطر ومين بيمشي"), {x + 312, y, w - 316, 38}, 12.5f, th.dim), y += 46;
         button(id("wpic"), {x, y, 146, 38}, 0xEB9F, T(L"My picture", L"صورة من عندي"), [this, use] {
             wstring f;
             if (ask_file(h, L"JPG, PNG, BMP, WEBP, HEIC\0*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.heic;*.jxl;*.tif\0", f)) use(L""), wall_set(at_mon, f);
@@ -537,6 +547,7 @@ struct Settings : Window, Rows {
         sw(T(L"Run after the mouse", L"بيلحقوا الماوس"), L"", "pet.follow", false);
         sw(T(L"Play together", L"بيلعبوا مع بعض"), T(L"When two of them meet: they greet, chase each other, play ball or sit side by side", L"لما يلتقوا اثنين: بيسلّموا، بيركضوا ورا بعض، بيلعبوا طابة أو بيقعدوا جنب بعض"), "pet.play", false);
         sw(T(L"Say something now and then", L"بيحكوا كلمة من وقت لوقت"), T(L"A small bubble that suits the moment. Never in games or full screen, or while focusing.", L"فقاعة صغيرة بتناسب اللحظة. أبداً مش بالألعاب ولا بملء الشاشة ولا وقت التركيز."), "pet.talk", false);
+        dance_rows(*this);
         if (cfg.b("pet.talk", false)) pick(T(L"How often", L"كل قديش"), L"", "pet.often", L"some", {{L"rare", T(L"Rarely", L"نادراً")}, {L"some", T(L"Now and then", L"أحياناً")}, {L"often", T(L"More often", L"أكثر شوي")}}, 330);
         grow_rows(*this, *this);
         head(T(L"Snow and rain", L"ثلج ومطر"));
@@ -878,6 +889,7 @@ struct Settings : Window, Rows {
             wstring wl = cfg.s(mode_key(m, "wall")), out = cfg.s(mode_key(m, "out"));
             vector<std::pair<wstring, wstring>> o{{L"", T(L"Leave it", L"خليها")}, {L"-", T(L"The one of Windows", L"خلفية الويندوز")}};
             for (auto& k : scene_kinds) o.push_back({k.id, T(k.en, k.arb)});
+            for (auto& k : made_list()) o.push_back(k);
             vector<wstring> gifs{wl};
             if (!demo) for (HMONITOR s_ : screens_all()) gifs.push_back(cfg.s(live_key(s_).c_str()));
             for (auto& g : gifs) if (!live_file(g).empty() && std::none_of(o.begin(), o.end(), [&](auto& e) { return e.first == g; })) o.push_back({g, g.substr(g.find_last_of(L'\\') + 1)});
@@ -1004,6 +1016,7 @@ struct Settings : Window, Rows {
                 y += 46;
             }
         }
+        groups_rows(*this, *this);
         head(L"Alt+Tab");
         sw(T(L"In the look of Barq", L"بشكل برق"), T(L"With live pictures. While playing, the one of Windows stays.", L"مع صور حيّة. ووقت اللعب بيضل تبع الويندوز."), "keys.tabs", false);
         head(T(L"Always in front", L"فوق الكل"));

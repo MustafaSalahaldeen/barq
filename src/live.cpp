@@ -134,6 +134,7 @@ struct Desk {
     RECT r{};
     HWND h = nullptr;
     wstring kind;
+    long long stamp = 0;                   // when the file of a wallpaper of layers was written
     std::unique_ptr<Scene> scene;
     Gif gif;
     std::unique_ptr<Film> film;
@@ -427,10 +428,10 @@ static void desks_build() {
     if (ok) for (auto& [m, k] : want) {
         MONITORINFO mi{sizeof mi};
         GetMonitorInfoW(m, &mi);
-        auto i = std::find_if(desks.begin(), desks.end(), [&](auto& d) { return d && d->mon == m && d->kind == k && (d->margin > 0) == Desk::deep_of(k) && EqualRect(&d->r, &mi.rcMonitor) && IsWindow(d->h) && GetAncestor(d->h, GA_PARENT) == (parent ? parent : GetDesktopWindow()); });
+        auto i = std::find_if(desks.begin(), desks.end(), [&](auto& d) { return d && d->mon == m && d->kind == k && d->stamp == made_stamp(k) && (d->margin > 0) == Desk::deep_of(k) && EqualRect(&d->r, &mi.rcMonitor) && IsWindow(d->h) && GetAncestor(d->h, GA_PARENT) == (parent ? parent : GetDesktopWindow()); });
         if (i != desks.end()) { now.push_back(std::move(*i)); continue; } // nothing new for this one
         auto d = std::make_unique<Desk>();
-        d->mon = m, d->r = mi.rcMonitor, d->kind = k;
+        d->mon = m, d->r = mi.rcMonitor, d->kind = k, d->stamp = made_stamp(k);
         if (!d->load()) continue;
         static ATOM cls = 0;
         if (!cls) {
@@ -533,6 +534,7 @@ static LRESULT CALLBACK live_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_APP + 61: live_load(), again = true, SetTimer(h, 3, 3000, nullptr); return 0;
     case WM_APP + 62: rest = w != 0, again = true; if (rest) SetTimer(h, 3, 500, nullptr); return 0;
     case WM_APP + 63: pets_say((int)w, (int)l); return 0;
+    case WM_APP + 65: dance_hear(w != 0), again = true; return 0;
 #ifdef BARQ_PROF
     case WM_APP + 64: pets_test((int)w); return 0; // for tests
 #endif

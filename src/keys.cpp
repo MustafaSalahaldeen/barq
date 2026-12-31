@@ -154,7 +154,7 @@ static const Kind own_acts[] = {
 };
 static wchar_t page_icon(const wstring& u) {
     static const std::pair<const wchar_t*, wchar_t> l[] = {{L"barq:tasks", 0xE9D9}, {L"barq:usage", 0xE9D2}, {L"barq:mic", 0xE720}, {L"barq:back", 0xE7A7}, {L"barq:reminders", 0xEA8F}, {L"barq:adhkar", 0xE734}, {L"barq:draw", 0xEDC6}, {L"barq:gif", 0xE8B2},
-        {L"barq:pictures", 0xEB9F}, {L"barq:rename", 0xE8AC}, {L"barq:tidy", 0xE896}, {L"barq:disk", 0xEDA2}, {L"barq:health", 0xE95E}, {L"barq:games", 0xE7FC}, {L"barq:ping", 0xEC05}, {L"barq:uses", 0xE722}, {L"barq:helper", 0xE945}, {L"barq:lock", 0xE72E}, {L"barq:listen", 0xE720}, {L"barq:board", 0xE70F}, {L"barq:find", 0xE721}, {L"barq:mycards", 0xF246}, {L"barq:float", 0xE840}, {L"barq:readqr", 0xED14}, {L"barq:sessions", 0xE916}, {L"barq:backup", 0xE777}};
+        {L"barq:pictures", 0xEB9F}, {L"barq:rename", 0xE8AC}, {L"barq:tidy", 0xE896}, {L"barq:disk", 0xEDA2}, {L"barq:health", 0xE95E}, {L"barq:games", 0xE7FC}, {L"barq:ping", 0xEC05}, {L"barq:uses", 0xE722}, {L"barq:helper", 0xE945}, {L"barq:lock", 0xE72E}, {L"barq:listen", 0xE720}, {L"barq:board", 0xE70F}, {L"barq:find", 0xE721}, {L"barq:mycards", 0xF246}, {L"barq:float", 0xE840}, {L"barq:readqr", 0xED14}, {L"barq:sessions", 0xE916}, {L"barq:backup", 0xE777}, {L"barq:workshop", 0xE790}, {L"barq:groups", 0xE737}};
     for (auto& [k, i] : l) if (u == k) return i;
     return 0xE945;
 }

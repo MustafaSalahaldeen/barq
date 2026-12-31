@@ -2,7 +2,7 @@
 // One question to Windows every half a minute, the same that the task manager asks. Each program is told about once.
 #include "filewin.h"
 
-namespace { struct Load { DWORD pid; ULONGLONG born, time; double mem; wstring image; }; } // tasks.cpp
+struct Load { DWORD pid; ULONGLONG born, time; double mem; wstring image; }; // tasks.cpp
 bool loads_now(vector<Load>& v);
 wstring load_path(DWORD pid);
 bool load_of_windows(const wstring& image, const wstring& path);

@@ -137,7 +137,7 @@ static bool of_windows(const wstring& image, const wstring& path) {
     return false;
 }
 // the short version, for heavy.cpp
-namespace { struct Load { DWORD pid; ULONGLONG born, time; double mem; wstring image; }; }
+struct Load { DWORD pid; ULONGLONG born, time; double mem; wstring image; };
 bool loads_now(vector<Load>& v) {
     vector<BYTE> b;
     if (!all_procs(b)) return false;

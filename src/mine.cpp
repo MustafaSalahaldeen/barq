@@ -738,3 +738,7 @@ void test_mine(int n) { // 0 the window, 1 a new one, 2 takes card.barqcard of t
     if (n >= 100) w->add(n - 100);
 }
 #endif
+// the same strictness for other files that come from others
+bool file_plain(const wstring& s, size_t most) { return plain(s, most); }
+bool file_colour(const wstring& s, unsigned& c) { return colour(s, c); }
+bool file_number(const wstring& s, float lo, float hi, float& f) { return number(s, lo, hi, f); }
