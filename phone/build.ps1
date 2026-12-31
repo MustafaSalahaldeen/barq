@@ -30,7 +30,7 @@ try {
         Run "$java\keytool.exe" -genkeypair -keystore $Key -storepass barq-phone -alias barq -keyalg RSA -keysize 3072 -validity 10950 -dname 'CN=Barq'
     }
     $apk = Join-Path $Out $(if ($Mine) { 'Barq-Phone-mine.apk' } else { 'Barq-Phone.apk' })
-    Run "$java\java.exe" -jar "$tools\lib\apksigner.jar" sign --ks $Key --ks-pass pass:barq-phone --out $apk "$t\b.apk"
+    Run "$java\java.exe" -jar "$tools\lib\apksigner.jar" sign --v4-signing-enabled false --ks $Key --ks-pass pass:barq-phone --out $apk "$t\b.apk"
     Run "$java\java.exe" -jar "$tools\lib\apksigner.jar" verify $apk
     '{0:n0} KB  {1}' -f ((Get-Item $apk).Length / 1KB), $apk
 } finally { Remove-Item -Recurse -Force $t }
