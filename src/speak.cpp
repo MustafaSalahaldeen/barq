@@ -157,9 +157,10 @@ static void listen(const std::shared_ptr<Talk>& t, const string& words) { // fro
     CloseHandle(r);
     if (HANDLE h = t->in.exchange(nullptr)) CloseHandle(h);
     WaitForSingleObject(pi.hProcess, 3000);
-    wchar_t tmp[MAX_PATH]; // what it kept for itself while it ran
-    GetTempPathW(MAX_PATH, tmp);
-    wstring d = wstring(tmp) + fmt(L"barq-hear-%u", pi.dwProcessId) + L'\0';
+    PWSTR tmp = nullptr; // what it kept for itself while it ran
+    SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &tmp);
+    wstring d = wstring(tmp ? tmp : L"") + fmt(L"\\Temp\\barq-hear-%u", pi.dwProcessId) + L'\0';
+    CoTaskMemFree(tmp);
     SHFILEOPSTRUCTW o{nullptr, FO_DELETE, d.c_str(), nullptr, FOF_NO_UI};
     if (PathFileExistsW(d.c_str())) SHFileOperationW(&o);
     CloseHandle(pi.hThread), CloseHandle(pi.hProcess);

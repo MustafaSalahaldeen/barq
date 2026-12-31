@@ -1,13 +1,15 @@
 // The ears of the voice commands: a process of its own (Barq.exe --hear) that lives only while somebody speaks. It opens the
 // microphone, listens for at most eight seconds against a fixed list of commands, says which one it was and is gone, with all
 // the memory it took. The recogniser is the one Windows brings along (SAPI 5); it works without internet and without any setting.
-// SAPI would like to keep a profile of the speaker in the registry and in a file. Here it only sees a registry of its own that
-// is thrown away again, and it is not allowed to learn from what it hears.
+// SAPI would like to keep a profile of the speaker in the registry and in files. Here it only sees a registry of its own, a file in the
+// temporary folder that is thrown away again; it may not learn from what it hears; and once the microphone is open the process gives
+// up its right to write into the files and the registry of the user, so nothing can get there by mistake either.
 #include "core.h"
 #include <atomic>
 #include <mutex>
 #include <condition_variable>
 #include <sapi.h>
+#include <sddl.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
 #include <endpointvolume.h>
@@ -79,18 +81,27 @@ struct Heard : ISpStreamFormat { // what is heard, as SAPI reads it: it waits fo
     STDMETHODIMP UnlockRegion(ULARGE_INTEGER, ULARGE_INTEGER, DWORD) override { return E_NOTIMPL; }
     STDMETHODIMP Clone(IStream**) override { return E_NOTIMPL; }
 };
+bool sink() { // from here on this process may not write into the files or the registry of the user at all: Windows refuses it (low integrity)
+    HANDLE t = nullptr;
+    BYTE sid[SECURITY_MAX_SID_SIZE];
+    DWORD n = sizeof sid;
+    TOKEN_MANDATORY_LABEL l{{sid, SE_GROUP_INTEGRITY}};
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_DEFAULT | TOKEN_QUERY, &t)) return false;
+    bool ok = CreateWellKnownSid(WinLowLabelSid, nullptr, sid, &n) && SetTokenInformation(t, TokenIntegrityLevel, &l, sizeof l + n);
+    return CloseHandle(t), ok;
+}
 struct Own { // a registry of its own for as long as this lives
     HKEY k = nullptr;
-    wstring dir, file, local[3]; // the folders the engine makes, empty: only those that were not there before
+    bool low = false, down;
+    wstring dir, file;
     static constexpr const wchar_t* LEX = L"SOFTWARE\\Microsoft\\Speech\\CurrentUserLexicon\\{C9E37C15-DF92-4727-85D6-72E5EEB6995A}\\Files";
     static wstring folder(const KNOWNFOLDERID& f) { PWSTR p = nullptr; SHGetKnownFolderPath(f, 0, nullptr, &p); wstring s = p ? p : L""; CoTaskMemFree(p); return s; }
-    Own() {
-        wchar_t t[MAX_PATH];
-        GetTempPathW(MAX_PATH, t);
-        int i_ = 3;
-        for (auto* n : {L"", L"\\Files", L"\\Files\\MSASR"}) if (auto p = folder(FOLDERID_LocalAppData) + L"\\Microsoft\\Speech" + n; --i_, !PathFileExistsW(p.c_str())) local[i_] = p;
-        dir = wstring(t) + fmt(L"barq-hear-%u", GetCurrentProcessId()), file = dir + L"\\k";
-        CreateDirectoryW(dir.c_str(), nullptr);
+    Own(bool below) : down(below) {
+        dir = folder(FOLDERID_LocalAppData) + fmt(L"\\Temp\\barq-hear-%u", GetCurrentProcessId()), file = dir + L"\\k";
+        SECURITY_ATTRIBUTES sa{sizeof sa};
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)S:(ML;OICI;NW;;;LW)", SDDL_REVISION_1, &sa.lpSecurityDescriptor, nullptr); // this folder may be written into, also after sink()
+        CreateDirectoryW(dir.c_str(), &sa), LocalFree(sa.lpSecurityDescriptor);
+        low = below && sink(); // before the registry is made: it belongs to this lower level then
         if (RegLoadAppKeyW(file.c_str(), &k, KEY_ALL_ACCESS, REG_PROCESS_APPKEY, 0)) { k = nullptr; return; }
         // Such a registry refuses keys with rights of their own, and SAPI makes all of its keys that way: they are here already when it looks.
         static const wchar_t* PROFILE = L"RecoProfiles\\Tokens\\{6A2F3C51-0B7E-4C5E-9D0A-3C1B7A52E340}";
@@ -103,15 +114,22 @@ struct Own { // a registry of its own for as long as this lives
             if (HKEY q; !RegCreateKeyExW(k, (sp + PROFILE + n).c_str(), 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &q, nullptr)) RegCloseKey(q);
         for (DWORD i = 0, z = 256; !RegOpenKeyExW(HKEY_LOCAL_MACHINE, (sp + L"Recognizers\\Tokens").c_str(), 0, KEY_READ, &all) && !RegEnumKeyExW(all, i, n_, &z, nullptr, nullptr, nullptr, nullptr); ++i, z = 256, RegCloseKey(all)) // what a recogniser keeps about the speaker
             if (HKEY q; !RegCreateKeyExW(k, (sp + PROFILE + L"\\" + n_).c_str(), 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &q, nullptr)) RegCloseKey(q);
+        // The list of words of the user: SAPI would make a new one among their real ones, so it is told where. It only takes places that begin with a known folder.
+        if (wstring loc = folder(FOLDERID_LocalAppData) + L"\\", lex = dir + L"\\user.dat"; lower(lex).rfind(lower(loc), 0) == 0) {
+            static const DWORD top[] = {0xf893034c, 0x11d329c1, 0xc000269c, 0x7cf88e4f, 0x4ed5879a, 0x459487ab, 0xa8c454b6, 0xe471b8be, 0x00000000, 0xabd6a2fb, 0x4a7ba749, 0x5204af91, 0x05f0c8ae, 0x5f571dbf, 0x44370b14, 0x42226087, 0x2467ddc4, 0xdc8407ab, 0x447bd51f, 0x399a1689, 0x65abf5e7, 0xfe36e6c0, 0x4713bf4c, 0x064352b0, 0x57db6ba8, 0x07a0c896, 0x40951897, 0x781890a5, 0x5db67254}; // an empty list, as SAPI made it for a registry of its own. It carries a check of itself, and without a good one SAPI would make a new one among the real ones
+            string none(940, 0);
+            memcpy(none.data(), top, sizeof top), *(DWORD*)(none.data() + 120) = 940;
+            write_file(lex, none);
+            lex = L"%1c%\\" + lex.substr(loc.size());
+            RegSetKeyValueW(k, LEX, L"Datafile", REG_SZ, lex.c_str(), (DWORD)(lex.size() + 1) * 2);
+        }
         RegSetKeyValueW(k, L"SOFTWARE\\Barq", L"own", REG_SZ, dir.c_str(), (DWORD)(dir.size() + 1) * 2);
         wstring me = L"HKEY_CURRENT_USER\\" + sp + PROFILE;
         RegSetKeyValueW(k, (sp + PROFILE).c_str(), nullptr, REG_SZ, L"Barq", 10), RegSetKeyValueW(k, (sp + L"RecoProfiles").c_str(), L"DefaultTokenId", REG_SZ, me.c_str(), (DWORD)(me.size() + 1) * 2);
         if (RegOverridePredefKey(HKEY_CURRENT_USER, k)) RegCloseKey(k), k = nullptr;
     }
-    bool holds() const { return k && reg_str(HKEY_CURRENT_USER, L"SOFTWARE\\Barq", L"own") == dir; } // whoever asks for the settings of the user now gets these
+    bool holds() const { return k && low == down && reg_str(HKEY_CURRENT_USER, L"SOFTWARE\\Barq", L"own") == dir; } // whoever asks for the settings of the user now gets these
     ~Own() {
-        if (k) if (wstring f = reg_str(k, LEX, L"Datafile"); f.starts_with(L"%1a%\\") && f.find(L"\\SP_") != wstring::npos) DeleteFileW((folder(FOLDERID_RoamingAppData) + f.substr(4)).c_str()); // an empty list of words SAPI has just made for this registry
-        for (auto& p : local) if (!p.empty()) RemoveDirectoryW(p.c_str());
         RegOverridePredefKey(HKEY_CURRENT_USER, nullptr);
         if (k) RegCloseKey(k);
         wstring two = dir + L'\0';
@@ -208,6 +226,7 @@ int hear_main(int ms) {
         auto lines = split(wide(all.substr(0, all.find("\n\n"))), L'\n');
         static Heard s;
         static std::atomic<bool> stop{false};
+        static HANDLE opened = CreateEventW(nullptr, TRUE, FALSE, nullptr); // the microphone is, or it can not be
         std::thread([in] { char c; DWORD k; while (ReadFile(in, &c, 1, &k, nullptr) && k) {} stop = true; }).detach(); // the other side lets go: that was all
         std::thread ears([ms] {
             CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -227,6 +246,7 @@ int hear_main(int ms) {
             unsigned z = 7;
             for (auto& x : w) z = z * 1103515245 + 12345, x = (short)std::clamp(x + (int)(z >> 16 & 127) - 64, -32768, 32767); // no room is perfectly quiet
             out("S " + std::to_string(said_ * 1000 / HZ));
+            SetEvent(opened);
             out("L");
             const ULONGLONG b0 = GetTickCount64();
             for (size_t i = 0; i < w.size() && had < most && !stop && GetTickCount64() - b0 < (ULONGLONG)ms; i += HZ / 50) Sleep(20), take(w.data() + i, std::min<size_t>(HZ / 50, w.size() - i));
@@ -241,6 +261,7 @@ int hear_main(int ms) {
             if (SUCCEEDED(hr)) hr = c->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 5000000, 0, &sound_as, nullptr);
             if (SUCCEEDED(hr)) hr = c->GetService(IID_PPV_ARGS(&cap));
             if (SUCCEEDED(hr)) hr = c->Start();
+            SetEvent(opened);
             if (FAILED(hr)) return out(hr == E_ACCESSDENIED ? "E 2" : "E 1"), s.end();
             out("L");
             ULONGLONG t0 = GetTickCount64();
@@ -263,7 +284,8 @@ int hear_main(int ms) {
             s.add(rest.data(), rest.size()), s.end();
         });
         {
-            Own own;
+            WaitForSingleObject(opened, 5000); // Windows lets it be opened only by an ordinary program: first this, then down
+            Own own(true);
             Ear e;
             wstring text;
             float sure = 0;
@@ -310,8 +332,23 @@ static string as_wav(const vector<short>& v) {
 int hear_test(const wstring& what, const wstring& file, int who, int rate) { // words: they are written into the file as speech. "-": the file is heard
     std::thread([&] {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        Own own;
+        Own own(what == L"-");
         if (!own.holds()) return;
+        if (what == L"=") { // does an open sound device go on working after sink()? Asked with one that plays silence, not with the microphone
+            ComPtr<IMMDeviceEnumerator> e;
+            ComPtr<IMMDevice> d;
+            ComPtr<IAudioClient> c;
+            ComPtr<IAudioRenderClient> r;
+            CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&e)), e->GetDefaultAudioEndpoint(eRender, eConsole, &d), d->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)c.GetAddressOf());
+            HRESULT h = c->Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 5000000, 0, &sound_as, nullptr);
+            c->GetService(IID_PPV_ARGS(&r));
+            UINT32 pad = 0, all = 0;
+            auto put = [&] { BYTE* p; c->GetCurrentPadding(&pad); UINT32 k = HZ / 2 - pad; HRESULT x = r->GetBuffer(k, &p); if (SUCCEEDED(x)) x = r->ReleaseBuffer(k, AUDCLNT_BUFFERFLAGS_SILENT), all += k; return x; };
+            HRESULT a = put(), st = c->Start();
+            bool lower = sink();
+            for (int i = 0; i < 10; ++i) Sleep(100), a = put();
+            return out(utf8(fmt(L"open %08x start %08x low %d after %08x samples %u stop %08x", (unsigned)h, (unsigned)st, lower, (unsigned)a, all, (unsigned)c->Stop())));
+        }
         string o;
         if (what != L"-") write_file(file, as_wav(made_up(what, who, rate))); // never in the process that hears: with a voice loaded the registry of its own is lost
         else {
@@ -324,15 +361,17 @@ int hear_test(const wstring& what, const wstring& file, int who, int rate) { // 
             s.add(rest.data(), rest.size()), s.add(v.data(), v.size()), s.add(rest.data(), rest.size()), s.end();
             wstring text;
             float sure = 0;
+            o = own.low ? "low " : "NOT LOW ";
             Ear e;
             ULONGLONG t0 = GetTickCount64();
-            if (!e.open(split(wide(read_file(data_dir() + L"\\grammar.txt")), L'\n'))) o = utf8(fmt(L"failed %08x", (unsigned)e.hr));
-            else e.hear(s, text, sure, 10000), o = utf8(fmt(L"%.3f %s (%d ms)", sure, text.c_str(), (int)(GetTickCount64() - t0)));
+            if (!e.open(split(wide(read_file(data_dir() + L"\\grammar.txt")), L'\n'))) o += utf8(fmt(L"failed %08x", (unsigned)e.hr));
+            else e.hear(s, text, sure, 10000), o += utf8(fmt(L"%.3f %s (%d ms)", sure, text.c_str(), (int)(GetTickCount64() - t0)));
         }
         o += own.holds() ? "\n" : " NOT OWN\n";
+        out(o);
         HANDLE h = CreateFileW((data_dir() + L"\\heard.txt").c_str(), FILE_APPEND_DATA, 0, nullptr, OPEN_ALWAYS, 0, nullptr);
         DWORD n;
-        WriteFile(h, o.data(), (DWORD)o.size(), &n, nullptr), CloseHandle(h);
+        if (h != INVALID_HANDLE_VALUE) WriteFile(h, o.data(), (DWORD)o.size(), &n, nullptr), CloseHandle(h);
     }).join();
     TerminateProcess(GetCurrentProcess(), 0);
     return 0;
