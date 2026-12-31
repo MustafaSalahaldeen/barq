@@ -629,7 +629,7 @@ struct Settings : Window {
         button(id("za"), {x + w - 118, y, 118, 42}, 0, T(L"Add", L"أضف"), [this] { own.enter(); }, true), y += 50;
     }
     void p_day() {
-        title(T(L"Your day", L"يومك"), T(L"Reminders, adhkar, Ramadan and the light in the evening.", L"التذكيرات والأذكار ورمضان وضو المسا."));
+        title(T(L"Your day", L"يومك"), T(L"Reminders, adhkar, Ramadan, the light in the evening, focus and rest.", L"التذكيرات والأذكار ورمضان وضو المسا والتركيز والراحة."));
         head(T(L"Reminders", L"التذكيرات"));
         sw(T(L"Reminders", L"التذكيرات"), T(L"Type in Start: remind me tomorrow at 5 meeting", L"اكتب بقائمة ابدأ: ذكرني بكرا الساعة 5 اجتماع"), "remind.on", true);
         if (cfg.b("remind.on", true)) {
@@ -663,6 +663,27 @@ struct Settings : Window {
             sw(T(L"Off while a game runs", L"مطفي وقت اللعب"), L"", "night.game", true);
         }
         button(id("ntry"), {x, y + 4, 230, 38}, 0xE706, T(L"See it for five seconds", L"شوفه خمس ثواني"), [] { night_try(); }), y += 50;
+        head(T(L"Work and rest in turns", L"تركيز وراحة"));
+        sw(T(L"One after the other", L"ورا بعض لحالهم"), T(L"Focus, then a short rest, and every fourth time a long one", L"تركيز، بعده راحة قصيرة، وكل رابع مرة راحة طويلة"), "focus.cycle", true);
+        num(T(L"Focus", L"التركيز"), T(L"Minutes", L"دقايق"), "focus.work", 5, 90, 25, L"%.0f", 5);
+        num(T(L"Rest", L"الراحة"), T(L"Minutes", L"دقايق"), "focus.rest", 1, 30, 5, L"%.0f", 1);
+        num(T(L"Long rest", L"الراحة الطويلة"), T(L"Minutes", L"دقايق"), "focus.long", 5, 60, 15, L"%.0f", 5);
+        sw(T(L"Barq keeps quiet while you focus", L"برق ما يزعجك وإنت مركّز"), L"", "focus.quiet", true);
+        button(id("fgo"), {x, y + 4, 200, 38}, timer_.on && timer_.focus ? 0xE71A : 0xE7C8, timer_.on && timer_.focus ? T(L"Stop", L"وقّف") : T(L"Start now", L"ابدأ هسا"), [] { timer_.on && timer_.focus ? timer_start(0, false) : focus_start(); }, true), y += 54;
+        head(T(L"Rest for the eyes", L"راحة العيون"));
+        sw(T(L"Remind me to look away", L"ذكّرني أريّح عيوني"), T(L"Not during games or full screen", L"مش وقت اللعب ولا ملء الشاشة"), "eyes.on", false);
+        if (cfg.b("eyes.on", false)) num(T(L"Every", L"كل"), T(L"Minutes in front of the screen", L"دقايق قدام الشاشة"), "eyes.every", 10, 90, 20, L"%.0f", 5), num(T(L"For", L"لمدة"), T(L"Seconds", L"ثواني"), "eyes.secs", 10, 60, 20, L"%.0f", 5);
+        head(T(L"Off after a while", L"إطفاء بعد وقت"));
+        pick(T(L"What", L"شو يعمل"), L"", "off.what", L"3", {{L"3", T(L"Switch off", L"إطفاء")}, {L"1", T(L"Sleep", L"سكون")}, {L"2", T(L"Restart", L"إعادة تشغيل")}}, 300);
+        if (off_left()) {
+            Rc r = row(off_words(), T(L"It tells you 5 minutes and 1 minute before", L"بيخبرك قبل بـ 5 دقايق وبدقيقة"), 58, 150, 0xE7E8);
+            button(id("offx"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Call it off", L"إلغاء"), off_cancel, true);
+        } else {
+            static const int ms[] = {15, 30, 60, 90, 120, 180};
+            float bw = (w - 5 * 8) / 6;
+            for (int i = 0; i < 6; ++i) button(id("offm", i), {x + i * (bw + 8), y, bw, 40}, 0, ms[i] < 60 ? fmt(T(L"%d min", L"%d دقيقة"), ms[i]) : ms[i] == 60 ? T(L"1 hour", L"ساعة") : ms[i] == 90 ? T(L"1½ hours", L"ساعة ونص") : ms[i] == 120 ? T(L"2 hours", L"ساعتين") : T(L"3 hours", L"3 ساعات"), [m = ms[i]] { off_in(m); });
+            y += 50;
+        }
     }
     void p_tools() {
         title(T(L"Quick tools", L"الأدوات السريعة"), T(L"All of them are in the quick settings as well.", L"كلها موجودة كمان بالإعدادات السريعة."));
@@ -688,27 +709,6 @@ struct Settings : Window {
         head(T(L"Microphone", L"المايك"));
         sw(T(L"Mute it from anywhere", L"كتم المايك من أي مكان"), T(L"Ctrl+Alt+M, or the button in the quick settings. It holds for every program.", L"Ctrl+Alt+M، أو الزر بالإعدادات السريعة. وبينكتم عن كل البرامج."), "mic.on", true);
         if (cfg.b("mic.on", true)) sw(T(L"Red sign in the island", L"إشارة حمرا بالجزيرة"), T(L"As long as nobody can hear you", L"طول ما المايك مكتوم"), "mic.isl", true);
-        head(T(L"Work and rest in turns", L"تركيز وراحة"));
-        sw(T(L"One after the other", L"ورا بعض لحالهم"), T(L"Focus, then a short rest, and every fourth time a long one", L"تركيز، بعده راحة قصيرة، وكل رابع مرة راحة طويلة"), "focus.cycle", true);
-        num(T(L"Focus", L"التركيز"), T(L"Minutes", L"دقايق"), "focus.work", 5, 90, 25, L"%.0f", 5);
-        num(T(L"Rest", L"الراحة"), T(L"Minutes", L"دقايق"), "focus.rest", 1, 30, 5, L"%.0f", 1);
-        num(T(L"Long rest", L"الراحة الطويلة"), T(L"Minutes", L"دقايق"), "focus.long", 5, 60, 15, L"%.0f", 5);
-        sw(T(L"Barq keeps quiet while you focus", L"برق ما يزعجك وإنت مركّز"), L"", "focus.quiet", true);
-        button(id("fgo"), {x, y + 4, 200, 38}, timer_.on && timer_.focus ? 0xE71A : 0xE7C8, timer_.on && timer_.focus ? T(L"Stop", L"وقّف") : T(L"Start now", L"ابدأ هسا"), [] { timer_.on && timer_.focus ? timer_start(0, false) : focus_start(); }, true), y += 54;
-        head(T(L"Rest for the eyes", L"راحة العيون"));
-        sw(T(L"Remind me to look away", L"ذكّرني أريّح عيوني"), T(L"Not during games or full screen", L"مش وقت اللعب ولا ملء الشاشة"), "eyes.on", false);
-        if (cfg.b("eyes.on", false)) num(T(L"Every", L"كل"), T(L"Minutes in front of the screen", L"دقايق قدام الشاشة"), "eyes.every", 10, 90, 20, L"%.0f", 5), num(T(L"For", L"لمدة"), T(L"Seconds", L"ثواني"), "eyes.secs", 10, 60, 20, L"%.0f", 5);
-        head(T(L"Off after a while", L"إطفاء بعد وقت"));
-        pick(T(L"What", L"شو يعمل"), L"", "off.what", L"3", {{L"3", T(L"Switch off", L"إطفاء")}, {L"1", T(L"Sleep", L"سكون")}, {L"2", T(L"Restart", L"إعادة تشغيل")}}, 300);
-        if (off_left()) {
-            Rc r = row(off_words(), T(L"It tells you 5 minutes and 1 minute before", L"بيخبرك قبل بـ 5 دقايق وبدقيقة"), 58, 150, 0xE7E8);
-            button(id("offx"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Call it off", L"إلغاء"), off_cancel, true);
-        } else {
-            static const int ms[] = {15, 30, 60, 90, 120, 180};
-            float bw = (w - 5 * 8) / 6;
-            for (int i = 0; i < 6; ++i) button(id("offm", i), {x + i * (bw + 8), y, bw, 40}, 0, ms[i] < 60 ? fmt(T(L"%d min", L"%d دقيقة"), ms[i]) : ms[i] == 60 ? T(L"1 hour", L"ساعة") : ms[i] == 90 ? T(L"1½ hours", L"ساعة ونص") : ms[i] == 120 ? T(L"2 hours", L"ساعتين") : T(L"3 hours", L"3 ساعات"), [m = ms[i]] { off_in(m); });
-            y += 50;
-        }
         head(T(L"Task Manager", L"مدير المهام"));
         sw(T(L"The one of Barq", L"تبع برق"), T(L"From the processor and memory in the bar, and from every menu", L"من المعالج والرام اللي بالبار، ومن كل القوائم"), "tasks.own", true);
         if (cfg.b("tasks.own", true)) {

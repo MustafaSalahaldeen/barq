@@ -58,7 +58,7 @@ static void off_tick() {
         off_told = s <= 60 ? 2 : 1;
         wstring w = T(L"Click here to call it off", L"اكبس هون لتلغيه");
         note_say({L"", 0xE7E8, off_words(), w, rgb(0xff8a5c), true, off_cancel}, s <= 60 ? 60000 : 15000, true);
-        banner_show(L"⏻", off_words(), T(L"Settings, Quick tools, to call it off", L"الإعدادات، الأدوات السريعة، لتلغيه"), 9000, false);
+        banner_show(L"⏻", off_words(), T(L"Settings, Your day, to call it off", L"الإعدادات، يومك، لتلغيه"), 9000, false);
     }
     if (s <= 0) {
         off_at = 0;
