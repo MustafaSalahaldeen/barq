@@ -181,6 +181,8 @@ struct Settings : Window, Rows {
             hit(k, c, [v = wstring(cs[i])](const Ev&) { cfg.set("look.accent", v); });
         }
         song_rows(*this, *this);
+        season_rows(*this, *this);
+        head(T(L"Glass and shape", L"الزجاج والشكل"));
         num(T(L"See-through", L"الشفافية"), T(L"How much of the wallpaper shines through", L"قديش بتبين الخلفية"), "look.glass", 0, 1, .5f, L"%.0f%%", .05f, 100);
         num(T(L"Blur", L"قوة البلور"), L"", "look.blur", .1f, 1, .5f, L"%.0f%%", .1f, 100);
         num(T(L"Round corners", L"تدوير الزوايا"), L"", "look.radius", 0, 1, 1, L"%.0f%%", .1f, 100);
@@ -414,8 +416,13 @@ struct Settings : Window, Rows {
             wstring f;
             if (ask_file(h, L"MP4, MOV, WMV, MKV\0*.mp4;*.m4v;*.mov;*.wmv;*.mkv;*.avi;*.webm\0", f)) use(L"vid:" + f), thumbs_asked = false;
         });
+        y += 46, button(id("wdeep"), {x, y, 300, 38}, 0xE81E, T(L"My picture, with depth", L"صورتي، مع عمق"), [this, use] {
+            wstring f;
+            if (ask_file(h, L"JPG, PNG, BMP, WEBP, HEIC\0*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.heic;*.jxl;*.tif\0", f)) use(L"pic:" + f), thumbs_asked = false;
+        });
+        text(T(L"It moves a little with the mouse", L"بتتحرك شوي مع الماوس"), {x + 312, y, w - 316, 38}, 12.5f, th.dim), y -= 46;
         if (!demo && wall_had(at_mon)) button(id("wold"), {x + 462, y, std::min(200.f, w - 462), 38}, 0xE7A7, T(L"The one from before", L"رجّع القديمة"), [this, use] { use(L""), wall_back(at_mon); });
-        y += 48;
+        y += 94;
         if (bad_pic) text(T(L"This file can not be read as a picture.", L"هاد الملف ما قدرت أقرأه كصورة."), {x + 4, y, w, 24}, 13, rgb(0xff6b6b)), y += 28;
         pick(T(L"My picture on the screen", L"الصورة على الشاشة"), L"", "wall.fit", L"fill", {{L"fill", T(L"Fill", L"تعبّي")}, {L"fit", T(L"Whole", L"كاملة")}, {L"stretch", T(L"Stretch", L"تنمط")}, {L"center", T(L"Middle", L"بالنص")}});
         head(T(L"Through the day", L"على مدار اليوم"));
@@ -444,6 +451,7 @@ struct Settings : Window, Rows {
         sw(T(L"Moving wallpapers", L"تشغيل الخلفيات المتحركة"), T(L"Off: the picture of Windows is back at once, and no memory is used", L"إذا طفيتها بترجع خلفية الويندوز فوراً وما بتاخذ رام"), "live.on", true);
         pick(T(L"Smoothness", L"نعومة الحركة"), T(L"Smoother needs more of the processor", L"كل ما زادت أخذت من المعالج أكثر"), "live.fps", L"15", {{L"8", T(L"Light", L"خفيفة")}, {L"15", T(L"Normal", L"عادية")}, {L"24", T(L"Smooth", L"ناعمة")}});
         sw(T(L"They notice the mouse", L"بينتبهوا للماوس"), T(L"Eyes follow it, fish swim away", L"العيون بتلحقه، والسمك بيهرب منه"), "live.mouse", true);
+        sw(T(L"Depth", L"عمق"), T(L"The drawn ones move in layers with the mouse, and a soft light goes with it", L"الخلفيات المرسومة بتتحرك طبقات مع الماوس، وضو خفيف بيلحقه"), "live.depth", false);
         sw(T(L"Rest on battery", L"توقف على البطارية"), L"", "live.bat", true);
         if (static wstring fit; !demo) { wstring f = cfg.s("wall.fit", L"fill"); if (!fit.empty() && f != fit) wall_set(nullptr, L""); fit = f; }
         text(T(L"A film needs the most, about as much as watching it. Its sound stays off.\nThey stand still by themselves while windows cover the screen, in a game, and when the PC is locked.", L"الفيديو أكثر واحد بياخذ من الجهاز، تقريباً زي ما تحضره. وصوته مطفي.\nبتوقف لحالها لما النوافذ تغطي الشاشة، ووقت اللعب، ولما الجهاز يكون مقفول."), {x + 4, y, w - 8, 40}, 12.5f, th.dim, LEFT, 400, TF_WRAP), y += 44;
@@ -528,6 +536,7 @@ struct Settings : Window, Rows {
         sw(T(L"Play together", L"بيلعبوا مع بعض"), T(L"When two of them meet: they greet, chase each other, play ball or sit side by side", L"لما يلتقوا اثنين: بيسلّموا، بيركضوا ورا بعض، بيلعبوا طابة أو بيقعدوا جنب بعض"), "pet.play", false);
         sw(T(L"Say something now and then", L"بيحكوا كلمة من وقت لوقت"), T(L"A small bubble that suits the moment. Never in games or full screen, or while focusing.", L"فقاعة صغيرة بتناسب اللحظة. أبداً مش بالألعاب ولا بملء الشاشة ولا وقت التركيز."), "pet.talk", false);
         if (cfg.b("pet.talk", false)) pick(T(L"How often", L"كل قديش"), L"", "pet.often", L"some", {{L"rare", T(L"Rarely", L"نادراً")}, {L"some", T(L"Now and then", L"أحياناً")}, {L"often", T(L"More often", L"أكثر شوي")}}, 330);
+        grow_rows(*this, *this);
         head(T(L"Snow and rain", L"ثلج ومطر"));
         sw(T(L"Let it fall over the screen", L"خليه ينزل على الشاشة"), T(L"Clicks pass through. It rests in games and full screen.", L"الكبسات بتمر من خلاله. وبيوقف بالألعاب وبملء الشاشة."), "snow.on", false);
         if (cfg.b("snow.on", false)) {
@@ -675,6 +684,8 @@ struct Settings : Window, Rows {
     }
     void p_day() {
         title(T(L"Your day", L"يومك"), T(L"Reminders, adhkar, Ramadan, the light in the evening, focus and rest.", L"التذكيرات والأذكار ورمضان وضو المسا والتركيز والراحة."));
+        morning_rows(*this, *this);
+        badges_rows(*this, *this);
         head(T(L"Reminders", L"التذكيرات"));
         sw(T(L"Reminders", L"التذكيرات"), T(L"Type in Start: remind me tomorrow at 5 meeting", L"اكتب بقائمة ابدأ: ذكرني بكرا الساعة 5 اجتماع"), "remind.on", true);
         if (cfg.b("remind.on", true)) {

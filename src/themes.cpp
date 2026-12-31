@@ -156,6 +156,7 @@ static void apply(const Look& t) {
     if (cfg.s("theme.was").empty() || cfg.s("theme.is") != now_text()) cfg.keep("theme.was", was_text());
     for (auto& k : keys) if (auto i = t.v.find(k.k); i != t.v.end()) put(k.k, &i->second);
     cfg.keep("theme.is", now_text());
+    if (!deeds_today((L"theme:" + t.name).c_str())) deed(L"theme:" + t.name);
 }
 static void back() {
     wstring was = cfg.s("theme.was");

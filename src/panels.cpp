@@ -116,6 +116,7 @@ static const Page pages[] = {
     {L"barq:pictures", L"Smaller pictures, JPG and PNG", L"تصغير الصور وتحويلها"}, {L"barq:rename", L"Rename many files", L"تغيير أسماء ملفات كثيرة"}, {L"barq:tidy", L"Tidy Downloads", L"ترتيب التنزيلات"},
     {L"barq:disk", L"What takes up the disk", L"شو ماخذ مساحة القرص"}, {L"barq:health", L"Disk health", L"صحة الأقراص"},
     {L"barq:games", L"Game library", L"مكتبة الألعاب"}, {L"barq:ping", L"Connection check (ping)", L"فحص النت (بنج)"}, {L"barq:uses", L"Who uses the camera and microphone", L"مين بيستخدم الكاميرا والمايك"},
+    {L"barq:morning", L"Good morning card", L"بطاقة صباح الخير"}, {L"barq:fun", L"Small games: 2048, snake, mines, pairs", L"ألعاب صغيرة: 2048 والأفعى والألغام وأزواج"}, {L"barq:badges", L"Badges", L"الشارات"}, {L"barq:grow", L"The character that grows with you", L"الشخصية اللي بتكبر معك"},
     {L"barq:helper", L"Make room for a game", L"فضّي الجهاز للعبة"}, {L"barq:lock", L"Lock the programs with a PIN again", L"اقفل البرامج اللي عليها رقم سري"},
     {L"barq:screens", L"Mouse between screens", L"الماوس بين الشاشات"}, {L"barq:check", L"Check a file before opening it", L"افحص ملف قبل ما تفتحه"},
     {L"barq:clock", L"Clock: timers, stopwatch, cities", L"الساعة: مؤقتات وساعة توقيف ومدن"}, {L"barq:voice", L"Voice notes", L"ملاحظات صوتية"}, {L"barq:week", L"Report of the week", L"تقرير الأسبوع"},

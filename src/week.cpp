@@ -33,6 +33,14 @@ static void put(const wchar_t* what, double v, bool add) {
 static double focused = 0; // seconds, not written yet
 static void flush() { if (focused >= 1) put(L"focus", focused, true); focused = 0; }
 
+double focus_of(int back) { // seconds of focus on that day; without the report the finished turns say it
+    wstring d = stamp(day_plus(today(), -back));
+    double s = 0;
+    for (auto& l : split(wide(read_file(days_file())), L'\n')) if (l.rfind(d + L"|focus|", 0) == 0) s += _wtof(l.c_str() + 17);
+    if (auto i = deeds().find(d); !s && i != deeds().end()) if (auto j = i->second.find(L"focus"); j != i->second.end()) s = j->second * cfg.f("focus.work", 25) * 60.;
+    return s;
+}
+
 // ================================================================ the numbers
 namespace {
 struct Part { double day[7]{}, before = 0; bool any = false; double sum() const { double s = 0; for (double d : day) s += d; return s; } };

@@ -510,6 +510,15 @@ int remind_day(int y, int m, int d) { // how many there are on that day
     return n;
 }
 
+vector<std::pair<int, wstring>> remind_list(int y, int m, int d) { // the same with their minutes and texts, in order
+    load();
+    Sec a = sec_of({(WORD)y, (WORD)m, 0, (WORD)d});
+    vector<std::pair<int, wstring>> v;
+    for (auto& r : rems) if (Sec b = r.due - r.due % DAY; !r.done && (b == a || (r.rep && a > b && (r.rep == L'd' || weekday(a) == weekday(b))))) v.push_back({(int)(r.due % DAY / 60), r.t});
+    std::stable_sort(v.begin(), v.end(), [](auto& p, auto& q) { return p.first < q.first; });
+    return v;
+}
+
 // ================================================================ Start
 bool remind_typed(const wstring& q, wstring& name, wstring& sub) {
     if (!cfg.b("remind.on", true)) return false;

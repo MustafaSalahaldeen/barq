@@ -678,6 +678,7 @@ struct Dock : Surface {
         if (h) { // for the characters, which walk on it
             const std::pair<const wchar_t*, float> at[] = {{L"BarqL", px + back.x * s}, {L"BarqT", py + back.y * s}, {L"BarqR", px + back.r() * s}};
             for (auto& [n, v] : at) SetPropW(h, n, (HANDLE)(INT_PTR)((int)std::lround(v) + 100000));
+            season_dock();
         }
         float bx = to(id("bx"), back.x, 26), bw_ = to(id("bw"), back.w, 26);
         room = back, spots.clear();

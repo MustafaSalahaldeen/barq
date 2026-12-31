@@ -533,6 +533,9 @@ struct Scene { // a still picture, and the bits on it that move
     virtual void step(float dt, P2 mouse) = 0; // marks what has to be painted again
     bool live = false;                     // on a screen, not a little picture of it
     bool stale = false;                    // the still picture has to be painted anew as well
+    bool deep = false;                     // the mouse moves the view: it is painted a little larger than the screen
+    virtual P2 near_(const Bit&) const { return {}; } // how much more than the back this one moves then
+    virtual Col lamp() const { return {0, 0, 0, 0}; } // a light that goes with the mouse
 };
 struct SceneKind { const wchar_t *id, *en, *arb; };
 extern const vector<SceneKind> scene_kinds;
@@ -1211,3 +1214,56 @@ void past_open();
 void past_tick(bool locked);
 void past_changed(const string& key);
 void past_rows(Surface& u, Rows& s);
+
+// ---------------------------------------------------------------- a character that grows, wallpaper that sees the mouse, good morning, seasons, small games, badges
+// (joy.cpp calls them; deeds, grow, morning, season, minis, badges .cpp)
+void joy_init();
+void joy_tick(bool locked);                // once a second
+void joy_changed(const string& key);
+void joy_end();
+bool joy_go(const wstring& what);          // "barq:grow" and so on
+bool joy_test(int n, int l);               // for tests
+
+void deed(const wstring& what, int n = 1); // something was really done, or taken back; only kept while growing or badges are on
+void joy_deed();                           // the counters have changed
+const std::map<wstring, std::map<wstring, int>>& deeds();
+int day_stamp(const SYSTEMTIME& t);        // 20261231
+int deed_points(const std::map<wstring, int>& day);
+int deeds_points(int from);                // since that day
+int deeds_today(const wchar_t* what);
+int deeds_sum(const wchar_t* what, int from, int* days = nullptr, int* most = nullptr); // days: on how many; most: on one of them
+int deeds_kinds(const wchar_t* begin, int from);
+
+int grow_level(int points);
+float grow_scale(int level);
+int grow_of(const wstring& kind);          // the level of this character, -1: it does not grow
+void grow_draw(Pic& p, const wstring& kind, const Pose& o, int level, bool wear, float cheer = -1);
+void face_eye(Pic& p, float x, float y);   // who paints an eye says where
+void grow_look(bool say);
+void grow_changed(const string& key);
+void grow_touch();
+void grow_tick();
+void grow_open();
+void grow_rows(Surface& u, Rows& s);
+
+vector<std::pair<int, wstring>> remind_list(int y, int m, int d); // remind.cpp: minutes and texts of that day
+double focus_of(int back);                 // week.cpp: seconds of focus so many days ago
+void morning_init();
+void morning_tick(bool locked);
+void morning_open(bool by_hand);
+void morning_rows(Surface& u, Rows& s);
+void season_sync();
+void season_tick(bool locked);
+void season_theme();                       // in theme_update: the warm colour of Ramadan
+void season_dock();                        // the dock has been painted
+void season_try(int kind);
+void season_end();
+void season_rows(Surface& u, Rows& s);
+void minis_open(const wstring& which);     // "", "snake"...
+void minis_end();
+int habit_run();                           // daily.cpp: the longest one that goes on now, in days
+bool habit_all();                          // all of today, and three or more
+void badges_look();
+void badges_open();
+void badges_changed(const string& key);
+void badges_rows(Surface& u, Rows& s);

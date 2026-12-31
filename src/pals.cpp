@@ -140,7 +140,7 @@ void pet_ghost(Pic& p, const Pose& o) {
         p.line(x, -46, e.x, e.y, 14, edge), p.line(x, -46, e.x, e.y, 11, c);
     }
     if (o.st == PET_SLEEP || o.blink || o.happy) pet_eye(p, -3, -60, 4, o, ink), pet_eye(p, 15, -60, 4, o, ink);
-    else for (float x : {-3.f, 15.f}) { float z = held ? 1.3f : 1; p.ell(x, -60, 4.3f * z, 6.4f * z, ink), p.ell(x + 1.4f, -62.6f, 1.5f, 1.9f, rgb(0xffffff)); }
+    else for (float x : {-3.f, 15.f}) { float z = held ? 1.3f : 1; face_eye(p, x, -60); p.ell(x, -60, 4.3f * z, 6.4f * z, ink), p.ell(x + 1.4f, -62.6f, 1.5f, 1.9f, rgb(0xffffff)); }
     p.ell(-11, -49, 4.8f, 3, rgb(0xff9fb8, .6f)), p.ell(22, -49, 3.8f, 2.8f, rgb(0xff9fb8, .6f));
     if (o.happy) p.shape({{0, -50}, {6, -48.5f}, {12, -50}, {6, -41}}, rgb(0x7a2747));
     else if (held) p.ell(6, -45, 4, 5.4f, rgb(0x7a2747));

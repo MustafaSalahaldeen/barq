@@ -77,7 +77,7 @@ string live_key(HMONITOR m) {
     wstring n = mon_name(m);
     return "live.at." + utf8(n.substr(n.find_last_of(L'\\') + 1));
 }
-wstring live_file(const wstring& k) { return k.rfind(L"gif:", 0) == 0 || k.rfind(L"vid:", 0) == 0 ? k.substr(4) : L""; }
+wstring live_file(const wstring& k) { return k.rfind(L"gif:", 0) == 0 || k.rfind(L"vid:", 0) == 0 || k.rfind(L"pic:", 0) == 0 ? k.substr(4) : L""; }
 wstring live_of(HMONITOR m) { return cfg.b("live.on", true) ? cfg.s(live_key(m).c_str()) : L""; }
 
 struct Sheet { // a picture GDI and Direct2D can both use
@@ -117,6 +117,18 @@ struct Bench {
     void drop() { t.Reset(), b.Reset(), w = h = 0; }
 };
 static Bench bench;
+static bool pointer(POINT& p) {
+#ifdef BARQ_PROF // for tests: 1 a mouse that goes round on the main screen, 2 and 3 one that stays in a corner
+    if (int n = (int)cfg.f("live.test", 0)) {
+        MONITORINFO mi{sizeof mi};
+        GetMonitorInfoW(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), &mi);
+        auto& r = mi.rcMonitor;
+        float t = GetTickCount64() % 1000000 / 1000.f, x = n == 1 ? .5f + .45f * sinf(t * 1.3f) : n == 2 ? .97f : .03f, y = n == 1 ? .5f + .4f * sinf(t * .9f) : n == 2 ? .8f : .2f;
+        return p = {(LONG)(r.left + (r.right - r.left) * x), (LONG)(r.top + (r.bottom - r.top) * y)}, true;
+    }
+#endif
+    return GetCursorPos(&p);
+}
 struct Desk {
     HMONITOR mon = nullptr;
     RECT r{};
@@ -131,6 +143,35 @@ struct Desk {
     int w() const { return r.right - r.left; }
     int hh() const { return r.bottom - r.top; }
 
+    // Depth: what is painted is a little larger than the screen, and the screen looks at a part of it that the
+    // mouse moves softly. Only the screen with the mouse on it moves; the others stay as they were left.
+    int margin = 0;
+    P2 look, want; // where it looks, from the middle, and where it wants to
+    int ox = 0, oy = 0; // the same in whole dots
+    P2 lamp{-1e5f, -1e5f}, lamp_was = lamp;
+    bool pic = false;
+    int vx() const { return margin + ox; }
+    int vy() const { return margin + oy; }
+    static bool deep_of(const wstring& k) { return k.rfind(L"pic:", 0) == 0 || (cfg.b("live.depth", false) && k.rfind(L"gif:", 0) && k.rfind(L"vid:", 0)); }
+    POINT at(const Scene::Bit& b) const { // from the scene to the screen
+        if (!margin) return {0, 0};
+        P2 n = scene->near_(b);
+        return {-vx() - lroundf(ox * n.x), -vy() - lroundf(oy * n.y)};
+    }
+    static bool in(const Scene::Bit& b, POINT a, RECT c) { return b.box.x + a.x < c.right && b.box.r() + a.x > c.left && b.box.y + a.y < c.bottom && b.box.b() + a.y > c.top; }
+    bool gaze(POINT p, float dt) { // true: it looks somewhere else now
+        if (!margin) return false;
+        if (PtInRect(&r, p)) want = {(p.x - r.left - w() / 2.f) / (w() / 2.f) * margin, (p.y - r.top - hh() / 2.f) / (hh() / 2.f) * margin * .7f};
+        float f = std::min(1.f, dt * 4.5f);
+        look.x += (want.x - look.x) * f, look.y += (want.y - look.y) * f;
+        auto whole = [](float now, float to, int was) { return std::abs(now - was) < .75f && std::abs(to - was) < 1 ? was : (int)lroundf(now); }; // the last bit is not worth a picture
+        int x = std::clamp(whole(look.x, want.x, ox), -margin, margin), y = std::clamp(whole(look.y, want.y, oy), -margin, margin);
+        bool other = x != ox || y != oy;
+        ox = x, oy = y;
+        return other;
+    }
+    RECT lamp_box(P2 q) const { int n = (int)(230 * scene->k); return {(int)q.x - n - 1, (int)q.y - n - 1, (int)q.x + n + 2, (int)q.y + n + 2}; }
+
     bool load() {
         if (kind.rfind(L"gif:", 0) == 0) { if (!gif.open(kind.substr(4))) return false; gif.next(); return true; }
         if (kind.rfind(L"vid:", 0) == 0) {
@@ -139,14 +180,21 @@ struct Desk {
             live_say(L"-film:" + kind.substr(4));
             return false;
         }
-        scene = scene_make(kind, w(), hh());
+        if (deep_of(kind)) margin = std::max(10, (int)(std::min(hh() / 1080.f, w() / 900.f) * 26));
+        if (kind.rfind(L"pic:", 0) == 0) {
+            vector<uint32_t> px;
+            if (!picture_read(kind.substr(4), w() + 2 * margin, hh() + 2 * margin, px)) return false;
+            pic = true, back.size(w() + 2 * margin, hh() + 2 * margin), memcpy(back.bits, px.data(), px.size() * 4);
+            return true;
+        }
+        scene = scene_make(kind, w() + 2 * margin, hh() + 2 * margin);
         if (!scene) return false;
-        scene->live = true, back.size(w(), hh()), behind();
+        scene->live = true, scene->deep = margin > 0, back.size(w() + 2 * margin, hh() + 2 * margin), behind();
         return true;
     }
     void behind() {
         memset(back.bits, 0, (size_t)back.w * back.h * 4);
-        pic_on(back.dc, w(), hh(), [&](Pic& p) { scene->back(p); });
+        pic_on(back.dc, w() + 2 * margin, hh() + 2 * margin, [&](Pic& p) { scene->back(p); });
     }
     void patch(HDC to, RECT c) { // paints this part of the screen
         RECT all{0, 0, w(), hh()};
@@ -156,6 +204,7 @@ struct Desk {
             if (film->px.size() == (size_t)w() * hh()) SetDIBitsToDevice(to, 0, 0, w(), hh(), 0, 0, 0, hh(), film->px.data(), &bi, DIB_RGB_COLORS);
             return;
         }
+        if (pic) { BitBlt(to, c.left, c.top, c.right - c.left, c.bottom - c.top, back.dc, c.left + vx(), c.top + vy(), SRCCOPY); return; }
         if (!scene) {
             float k = std::max(w() / (float)gif.w, hh() / (float)gif.h), sw = w() / k, sh = hh() / k;
             BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), (LONG)gif.w, -(LONG)gif.h, 1, 32, BI_RGB}};
@@ -172,8 +221,8 @@ struct Desk {
             for (auto& c : v) {
                 int cw = c.right - c.left, ch = c.bottom - c.top;
                 if (px.size() < (size_t)cw * ch) px.resize((size_t)cw * ch);
-                for (int y = 0; y < ch; ++y) memcpy(px.data() + (size_t)y * cw, (uint32_t*)back.bits + (size_t)(c.top + y) * back.w + c.left, cw * 4);
-                for (auto& b : scene->bits) if (b.box.x < c.right && b.box.r() > c.left && b.box.y < c.bottom && b.box.b() > c.top) scene->put(px.data(), c, b);
+                for (int y = 0; y < ch; ++y) memcpy(px.data() + (size_t)y * cw, (uint32_t*)back.bits + (size_t)(c.top + y + (margin ? vy() : 0)) * back.w + c.left + (margin ? vx() : 0), cw * 4);
+                for (auto& b : scene->bits) if (POINT a = at(b); in(b, a, c)) scene->put(px.data(), {c.left - a.x, c.top - a.y, c.right - a.x, c.bottom - a.y}, b);
                 BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), cw, -ch, 1, 32, BI_RGB}};
                 SetDIBitsToDevice(to, c.left, c.top, cw, ch, 0, 0, 0, ch, px.data(), &bi, DIB_RGB_COLORS);
             }
@@ -202,7 +251,7 @@ struct Desk {
             ComPtr<IWICBitmapLock> l;
             uint32_t* p = bench.lock(l, WICBitmapLockWrite, n);
             if (!p) return;
-            for (auto& q : s) for (LONG y = q.c.top; y < q.c.bottom; ++y) memcpy(p + (size_t)(q.y + y - q.c.top) * n + q.x, (uint32_t*)back.bits + (size_t)y * back.w + q.c.left, (q.c.right - q.c.left) * 4);
+            for (auto& q : s) for (LONG y = q.c.top; y < q.c.bottom; ++y) memcpy(p + (size_t)(q.y + y - q.c.top) * n + q.x, (uint32_t*)back.bits + (size_t)(y + (margin ? vy() : 0)) * back.w + q.c.left + (margin ? vx() : 0), (q.c.right - q.c.left) * 4);
         }
         bench.t->BeginDraw(), bench.t->SetTransform(D2D1::Matrix3x2F::Identity());
         {
@@ -212,7 +261,12 @@ struct Desk {
                 RECT c = q.c;
                 bench.t->PushAxisAlignedClip({(float)q.x, (float)q.y, (float)(q.x + c.right - c.left), (float)(q.y + c.bottom - c.top)}, D2D1_ANTIALIAS_MODE_ALIASED);
                 p.push((float)(q.x - c.left), (float)(q.y - c.top));
-                for (auto& b : scene->bits) if (b.box.x < c.right && b.box.r() > c.left && b.box.y < c.bottom && b.box.b() > c.top) scene->draw(p, b);
+                if (Col l = scene->lamp(); margin && l.a > 0) if (RECT z = lamp_box(lamp), cut; IntersectRect(&cut, &z, &c)) p.glow(lamp.x, lamp.y, 230 * scene->k, l);
+                for (auto& b : scene->bits) if (POINT a = at(b); in(b, a, c)) {
+                    if (margin) p.push((float)a.x, (float)a.y);
+                    scene->draw(p, b);
+                    if (margin) p.pop();
+                }
                 p.pop(), bench.t->PopAxisAlignedClip();
             }
         }
@@ -233,23 +287,43 @@ struct Desk {
         int wait = 0;
         if (film) {
             if ((wait = film->next(w(), hh(), (int)(1000 / std::clamp(cfg.f("live.fps", 15), 4.f, 60.f)) - 8)) > 0) patch(dc, {0, 0, w(), hh()});
+        } else if (pic) {
+            ULONGLONG now = GetTickCount64();
+            POINT p{};
+            pointer(p);
+            bool moves = gaze(p, last ? std::min(.2f, (now - last) / 1000.f) : .03f);
+            last = now;
+            if (moves) patch(dc, {0, 0, w(), hh()});
+            wait = moves || std::abs(want.x - look.x) + std::abs(want.y - look.y) > 1.5f ? (int)(1000 / std::clamp(cfg.f("live.fps", 15), 4.f, 30.f)) : 180; // nobody moves the mouse
         } else if (!scene) {
             if (gif.n > 1) wait = std::max((int)(1000 / cfg.f("live.fps", 15)), gif.next()), patch(dc, {0, 0, w(), hh()});
         } else {
             wait = (int)(1000 / std::clamp(cfg.f("live.fps", 15), 4.f, 60.f));
             ULONGLONG now = GetTickCount64();
             POINT p{(r.left + r.right) / 2, r.top + (r.bottom - r.top) / 3};
-            if (cfg.b("live.mouse", true)) GetCursorPos(&p);
-            scene->step(last ? std::min(.2f, (now - last) / 1000.f) : .03f, {(float)(p.x - r.left), (float)(p.y - r.top)});
+            if (cfg.b("live.mouse", true) || margin) pointer(p);
+            float dt = last ? std::min(.2f, (now - last) / 1000.f) : .03f;
+            bool moves = gaze(p, dt);
+            scene->step(dt, {(float)(p.x - r.left + (margin ? vx() : 0)), (float)(p.y - r.top + (margin ? vy() : 0))});
             last = now;
             vector<RECT> v;
             RECT all{0, 0, w(), hh()};
             if (scene->stale) scene->stale = false, behind(), v.push_back(all);
+            else if (moves) v.push_back(all);
+            if (margin && scene->lamp().a > 0) {
+                P2 to = PtInRect(&r, p) ? P2{(float)(p.x - r.left), (float)(p.y - r.top)} : lamp;
+                if (lamp.x < -9e4f) lamp = to;
+                P2 q{lamp.x + (to.x - lamp.x) * std::min(1.f, dt * 7), lamp.y + (to.y - lamp.y) * std::min(1.f, dt * 7)};
+                if (std::abs(q.x - lamp_was.x) + std::abs(q.y - lamp_was.y) > 2) { if (RECT a = lamp_box(lamp_was), b = lamp_box(q), u; !moves) { UnionRect(&u, &a, &b); if (IntersectRect(&u, &u, &all)) v.push_back(u); } lamp = lamp_was = q; }
+            }
+            if (!v.empty() && EqualRect(&v[0], &all)) for (auto& b : scene->bits) b.dirty = false, b.was = b.box; // all of it is painted anyway
             auto add = [&](RECT q) { if (IntersectRect(&q, &q, &all)) v.push_back(q); };
             for (auto& b : scene->bits) {
                 if (!b.dirty) continue;
                 auto whole = [](Rc q) { return RECT{(int)floorf(q.x), (int)floorf(q.y), (int)ceilf(q.r()), (int)ceilf(q.b())}; };
-                RECT now_ = whole(b.box), was = whole(b.was), u;
+                POINT a = at(b);
+                auto there = [&](Rc q) { q.x += a.x, q.y += a.y; return whole(q); };
+                RECT now_ = there(b.box), was = there(b.was), u;
                 UnionRect(&u, &now_, &was);
                 auto area = [](RECT q) { return (double)(q.right - q.left) * (q.bottom - q.top); };
                 if (b.keep > 0 && EqualRect(&was, &now_)) u.bottom -= (int)b.keep, now_ = was = u;
@@ -293,9 +367,25 @@ static LRESULT CALLBACK desk_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 #ifdef BARQ_PROF
     if (m == WM_APP + 77 && d) { // for tests: the whole picture as a file
         bool cut = d->scene && d->scene->cuts();
-        auto px = pic_pixels(d->w(), d->hh(), [&](Pic& p) { if (d->scene) { d->scene->back(p); if (!cut) for (auto& b : d->scene->bits) d->scene->draw(p, b); } });
+        float x0 = d->margin ? (float)d->vx() : 0, y0 = d->margin ? (float)d->vy() : 0;
+        auto px = pic_pixels(d->w(), d->hh(), [&](Pic& p) {
+            if (!d->scene) return;
+            p.push(-x0, -y0), d->scene->back(p), p.pop();
+            if (d->margin && d->scene->lamp().a > 0) p.glow(d->lamp.x, d->lamp.y, 230 * d->scene->k, d->scene->lamp());
+            if (!cut) for (auto& b : d->scene->bits) { POINT a = d->at(b); p.push((float)a.x, (float)a.y), d->scene->draw(p, b), p.pop(); }
+        });
+        if (d->pic) for (int y = 0; y < d->hh(); ++y) memcpy(px.data() + (size_t)y * d->w(), (uint32_t*)d->back.bits + (size_t)(y + d->vy()) * d->back.w + d->vx(), d->w() * 4);
         if (d->film) px = d->film->px;
-        if (cut) for (auto& b : d->scene->bits) d->scene->put(px.data(), {0, 0, d->w(), d->hh()}, b);
+        if (cut) for (auto& b : d->scene->bits) { POINT a = d->at(b); d->scene->put(px.data(), {-a.x, -a.y, d->w() - a.x, d->hh() - a.y}, b); }
+        { // what is really on the screen, put together from the parts, has to be the same
+            Sheet s;
+            s.size(d->w(), d->hh());
+            HDC dc = GetDC(h);
+            BitBlt(s.dc, 0, 0, d->w(), d->hh(), dc, 0, 0, SRCCOPY), GdiFlush(), ReleaseDC(h, dc);
+            int off = 0;
+            for (size_t i = 0; i < px.size() && s.bits; ++i) { uint32_t a = px[i], b = ((uint32_t*)s.bits)[i]; for (int c = 0; c < 24; c += 8) if (std::abs((int)(a >> c & 255) - (int)(b >> c & 255)) > 24) { ++off; break; } }
+            write_file(data_dir() + L"\\same.txt", std::to_string(off) + " of " + std::to_string(px.size()) + " dots differ, looks at " + std::to_string(d->ox) + "," + std::to_string(d->oy));
+        }
         BITMAPFILEHEADER f{0x4d42, (DWORD)(54 + px.size() * 4), 0, 0, 54};
         BITMAPINFOHEADER i{40, d->w(), -d->hh(), 1, 32};
         write_file(data_dir() + L"\\live.bmp", string((char*)&f, 14) + string((char*)&i, 40) + string((char*)px.data(), px.size() * 4));
@@ -337,7 +427,7 @@ static void desks_build() {
     if (ok) for (auto& [m, k] : want) {
         MONITORINFO mi{sizeof mi};
         GetMonitorInfoW(m, &mi);
-        auto i = std::find_if(desks.begin(), desks.end(), [&](auto& d) { return d && d->mon == m && d->kind == k && EqualRect(&d->r, &mi.rcMonitor) && IsWindow(d->h) && GetAncestor(d->h, GA_PARENT) == (parent ? parent : GetDesktopWindow()); });
+        auto i = std::find_if(desks.begin(), desks.end(), [&](auto& d) { return d && d->mon == m && d->kind == k && (d->margin > 0) == Desk::deep_of(k) && EqualRect(&d->r, &mi.rcMonitor) && IsWindow(d->h) && GetAncestor(d->h, GA_PARENT) == (parent ? parent : GetDesktopWindow()); });
         if (i != desks.end()) { now.push_back(std::move(*i)); continue; } // nothing new for this one
         auto d = std::make_unique<Desk>();
         d->mon = m, d->r = mi.rcMonitor, d->kind = k;

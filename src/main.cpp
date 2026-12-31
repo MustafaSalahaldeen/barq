@@ -431,6 +431,12 @@ bool selftest_remote();
 bool selftest_send();
 bool selftest_rules();
 bool selftest_past();
+bool selftest_deeds();
+bool selftest_season();
+bool selftest_minis();
+bool selftest_badges();
+bool selftest_morning();
+bool selftest_grow();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -497,9 +503,15 @@ static int selftest() {
     check(selftest_rules(), "rules");
     check(selftest_past(), "the time machine for windows");
     check(selftest_week(), "the report of the week from made-up files");
+    check(selftest_morning(), "when the good-morning card comes");
+    check(selftest_deeds(), "what was done is counted once, and nothing of it gets lost");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");
+    check(selftest_minis(), "rules of the small games, whole rounds and 800 daily boards");
+    check(selftest_badges(), "badges count from their first day");
+    check(selftest_season(), "the seasons over nine years, and that they stay in their place");
+    check(selftest_grow(), "levels of the growing character, its hat and scarf in every pose");
     check(selftest_live(), "GIF pictures move");
     check(selftest_pictures(), "smaller pictures beside the old ones");
     check(selftest_units(), "units");

@@ -13,6 +13,7 @@ void focus_resume(int p, int r) { if (p > 0 && p < 3) part = p, round_ = std::cl
 bool focus_over() { // a timer has run out; true if the turn that follows was told already
     if (!part || timer_.at != mine || !cfg.b("focus.cycle", true)) { part = 0; return false; }
     if (part == 1) {
+        deed(L"focus");
         bool big = ++round_ % 4 == 0;
         float m = cfg.f(big ? "focus.long" : "focus.rest", big ? 15.f : 5.f);
         run_part(2, m);
@@ -117,6 +118,8 @@ static int streak(const Habit& h) { // today does not break it before it is over
     return n;
 }
 vector<wstring> habit_names() { habits_load(); vector<wstring> v; for (auto& h : habits) v.push_back(h.name); return v; }
+int habit_run() { habits_load(); int m = 0; for (auto& h : habits) m = std::max(m, streak(h)); return m; }
+bool habit_all() { habits_load(); return habits.size() > 2 && std::all_of(habits.begin(), habits.end(), [](auto& h) { return did(h, day_of(0)); }); }
 void habit_add(wstring n) {
     habits_load();
     std::erase_if(n, [](wchar_t c) { return c == L'|' || c == L'\n'; }), n = trim(n);
@@ -143,6 +146,7 @@ static Ward ward() {
 }
 void quran_read() { // today's portion is read, or was not after all
     Ward w = ward();
+    deed(L"quran", w.done ? -1 : 1);
     if (w.done) { cfg.v["quran.day"] = L"", cfg.set("quran.page", (float)w.from); return; }
     cfg.v["quran.was"] = std::to_wstring(w.from), cfg.v["quran.day"] = day_of(0);
     if (w.to >= 604) cfg.v["quran.times"] = std::to_wstring((int)cfg.f("quran.times", 0) + 1), note_say({L"\U0001F319", 0, L"مبارك ختم القرآن", L"تقبّل الله منك", {0, 0, 0, 0}, true}, 9000, true);
@@ -230,8 +234,9 @@ bool daily_card(Surface& u, const wstring& kind, Rc r) {
             u.hit(k, q, [i](const Ev&) { // today, done or not
                 if (i >= habits.size()) return;
                 wstring d = day_of(0);
-                if (did(habits[i], d)) std::erase(habits[i].days, d); else habits[i].days.push_back(d);
-                habits_save();
+                bool was = did(habits[i], d);
+                if (was) std::erase(habits[i].days, d); else habits[i].days.push_back(d);
+                habits_save(), deed(L"habit", was ? -1 : 1);
             });
         }
         return true;
