@@ -1322,3 +1322,48 @@ void five_key(int n);                      // 340 to 359
 void five_end();
 bool five_go(const wstring& what);         // "barq:board" and so on
 bool five_test(int n, int l);              // for tests
+
+// ---------------------------------------------------------------- workshop for moving wallpapers, characters dance to the song, groups of windows as tabs
+// (craft.cpp calls them; made, workshop, dance, groups .cpp)
+void craft_init();
+void craft_tick(bool locked);              // once a second
+void craft_changed(const string& key);
+void craft_windows();                      // windows came, went or changed places
+void craft_key(int n);                     // 400 to 419
+void craft_end();
+bool craft_go(const wstring& what);        // "barq:workshop", "barq:groups"
+bool craft_test(int n, int l);             // for tests
+
+struct HourLight { Col top, low, tint; float light, sun; int m[6]; }; // light: 0 night to 1 day; sun: 0 at sunrise, 1 at sunset
+HourLight hour_light(int minute);          // scenes.cpp
+vector<std::pair<wstring, wstring>> made_list(); // "make:3" and its name
+long long made_stamp(const wstring& kind); // another one: its file has changed; 0: it has none
+std::unique_ptr<Scene> made_scene(const wstring& kind, int w, int h);
+void workshop_open(int n);                 // 0: any
+void workshop_end();
+bool file_plain(const wstring& s, size_t most); // mine.cpp: nothing in it that is not seen
+bool file_colour(const wstring& s, unsigned& c);
+bool file_number(const wstring& s, float lo, float hi, float& f);
+
+struct Beat {                              // where the beat is, from how loud it is and nothing else
+    float slow = 0, dev = 0, was = 0, phase = 0, period = .5f, energy = 0, since = 9, top = .05f, sure = 0;
+    int count = 0;                         // whole beats so far
+    bool step(float level, float dt);      // true: one has just been heard
+    float beats() const { return count + phase; }
+};
+struct DanceMove { float x = 0, y = 0, turn = 0, sx = 1, sy = 1; int st = PET_IDLE; float phase = 0; bool happy = false; };
+DanceMove dance_move(const wstring& kind, float beats, float energy); // for one character at this moment of the song
+void dance_notes(Pic& p, float t, unsigned who); // small notes above its head, now and then
+void dance_tick(bool locked);              // tells the process of the characters
+void dance_hear(bool on);                  // there: a song plays, or it is over
+bool dancing(float dt = 0);                // there; dt: so much time has gone, listens again
+extern Beat dance_beat;
+void dance_rows(Rows& s);
+
+void groups_sync();
+void groups_tick(bool locked);
+void groups_windows();
+void groups_key(int n);
+void groups_open();
+void groups_end();
+void groups_rows(Surface& u, Rows& s);

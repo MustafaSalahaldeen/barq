@@ -134,6 +134,7 @@ struct Desk {
     RECT r{};
     HWND h = nullptr;
     wstring kind;
+    long long stamp = 0;                   // when the file of a wallpaper of layers was written
     std::unique_ptr<Scene> scene;
     Gif gif;
     std::unique_ptr<Film> film;
@@ -427,10 +428,10 @@ static void desks_build() {
     if (ok) for (auto& [m, k] : want) {
         MONITORINFO mi{sizeof mi};
         GetMonitorInfoW(m, &mi);
-        auto i = std::find_if(desks.begin(), desks.end(), [&](auto& d) { return d && d->mon == m && d->kind == k && (d->margin > 0) == Desk::deep_of(k) && EqualRect(&d->r, &mi.rcMonitor) && IsWindow(d->h) && GetAncestor(d->h, GA_PARENT) == (parent ? parent : GetDesktopWindow()); });
+        auto i = std::find_if(desks.begin(), desks.end(), [&](auto& d) { return d && d->mon == m && d->kind == k && d->stamp == made_stamp(k) && (d->margin > 0) == Desk::deep_of(k) && EqualRect(&d->r, &mi.rcMonitor) && IsWindow(d->h) && GetAncestor(d->h, GA_PARENT) == (parent ? parent : GetDesktopWindow()); });
         if (i != desks.end()) { now.push_back(std::move(*i)); continue; } // nothing new for this one
         auto d = std::make_unique<Desk>();
-        d->mon = m, d->r = mi.rcMonitor, d->kind = k;
+        d->mon = m, d->r = mi.rcMonitor, d->kind = k, d->stamp = made_stamp(k);
         if (!d->load()) continue;
         static ATOM cls = 0;
         if (!cls) {

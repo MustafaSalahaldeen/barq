@@ -122,6 +122,7 @@ static const Page pages[] = {
     {L"barq:clock", L"Clock: timers, stopwatch, cities", L"الساعة: مؤقتات وساعة توقيف ومدن"}, {L"barq:voice", L"Voice notes", L"ملاحظات صوتية"}, {L"barq:week", L"Report of the week", L"تقرير الأسبوع"},
     {L"barq:remote", L"Phone as a remote", L"الموبايل ريموت"}, {L"barq:send", L"Send a file to another PC", L"ابعت ملف لجهاز ثاني"}, {L"barq:rules", L"Rules: when this, do that", L"القواعد: لما يصير هيك، اعمل هيك"}, {L"barq:past", L"Time machine for windows", L"آلة الزمن للنوافذ"},
     {L"barq:board", L"Whiteboard", L"لوح الرسم"}, {L"barq:mycards", L"Make a desktop card", L"صمّم كرت لسطح المكتب"}, {L"barq:find", L"Text inside screenshots", L"نص جوّا اللقطات"}, {L"barq:listen", L"Say a command (voice)", L"احكي أمر بالصوت"},
+    {L"barq:workshop", L"Workshop for moving wallpapers", L"ورشة الخلفيات المتحركة"}, {L"barq:groups", L"Groups of windows (tabs)", L"مجموعات النوافذ (تبويبات)"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},

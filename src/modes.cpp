@@ -169,6 +169,7 @@ wstring mode_sub(const wstring& id) {
     else if (!w.empty()) {
         wstring n = T(L"moving wallpaper", L"خلفية متحركة");
         for (auto& k : scene_kinds) if (k.id == w) n = T(k.en, k.arb);
+        for (auto& [k, t] : made_list()) if (k == w) n = t;
         add(n);
     }
     if (!cfg.s(mode_key(id, "out")).empty()) add(T(L"sound output", L"مخرج الصوت"));
