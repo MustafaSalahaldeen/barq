@@ -783,11 +783,13 @@ struct Settings : Window, Rows {
         field(id("ln"), {x, y, w - 176, 42}, spot, T(L"Name: work, games...", L"الاسم: شغل، ألعاب..."), 0xE70F);
         button(id("ls"), {x + w - 168, y, 168, 42}, 0xE74E, T(L"Save as it is now", L"احفظ الوضع هسا"), [this] { spot.enter(); }, true), y += 50;
         text(T(L"Put your windows where you like them on all screens, then save.", L"رتّب نوافذك على كل الشاشات زي ما بدك، وبعدها احفظ."), {x + 4, y, w, 22}, 12.5f, th.dim), y += 26;
+        past_rows(*this, *this);
         head(T(L"Batteries", L"البطاريات"));
         sw(T(L"Headphones, mouse, keyboard", L"السماعة والماوس والكيبورد"), T(L"Bluetooth devices that tell Windows their charge", L"أجهزة البلوتوث اللي بتعطي نسبة شحنها لويندوز"), "bat.on", true);
         num(T(L"Tell me at", L"نبّهني عند"), T(L"0: never", L"0: بدون تنبيه"), "bat.low", 0, 50, 20, L"%.0f%%", 5);
         for (auto& b : bats) { Rc r = row(b.name, L"", 46, 90, b.icon); text(fmt(L"%d%%", b.pct), {r.r() - 90, r.y, 72, r.h - 1}, 15, th.accent, RIGHT, 700); }
         if (bats.empty()) text(T(L"No connected device reports its charge right now.", L"ما في جهاز موصول بيعطي نسبة شحنه هسا."), {x + 4, y, w, 24}, 12.5f, th.dim), y += 30;
+        remote_rows(*this, *this), send_rows(*this, *this);
         file_rows();
     }
     void open_row(const wchar_t* t, const wchar_t* sub, wchar_t ic, const wchar_t* what) { // opens one of the windows for files
@@ -901,6 +903,7 @@ struct Settings : Window, Rows {
         sw(T(L"Keys", L"اختصارات"), T(L"Ctrl+Alt+1 for the first, 2 for the second. The same again brings it back.", L"Ctrl+Alt+1 للأول و 2 للثاني. ونفس الاختصار بيرجّع."), "keys.modes", true);
         sw(T(L"Move windows to their places", L"رجّع النوافذ لأماكنها"), T(L"Also those that are open already", L"حتى اللي مفتوحة أصلاً"), "mode.place", true);
         sw(T(L"Prayer times always come through", L"مواقيت الصلاة بتوصلك دايماً"), T(L"Also while Barq keeps quiet", L"حتى لو برق ساكت"), "mode.pray", true);
+        rules_rows(*this, *this);
         head(T(L"Screen time", L"وقت الشاشة"));
         sw(T(L"Write down which programs I use, and how long", L"سجّل أي برامج بستخدم وكم"), T(L"Off until you want it, because it records what you do. Names and minutes, nothing else.", L"مطفي لحد ما بدك ياه، لأنه بيسجّل شو بتعمل. أسماء ودقايق، وبس."), "usage.on", false);
         if (cfg.b("usage.on", false)) {

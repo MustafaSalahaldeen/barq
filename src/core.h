@@ -1169,3 +1169,45 @@ void week_end();
 void week_rows(Surface& u, Rows& s);
 string usage_text();                       // usage.txt with what is not in it yet: "2026-12-31|path|name|sec"
 bool good_moment();                        // for a word nobody waits for: somebody is there, and nothing fills the screen
+
+// ---------------------------------------------------------------- phone as a remote, files to another PC, rules, time machine for windows
+// (near.cpp calls them all; lan, remote, remotepage, send, rules, past .cpp)
+void near_init();
+void near_tick(bool locked);               // once a second
+void near_changed(const string& key);
+void near_net();                           // the network is another one
+void near_end();
+bool near_go(const wstring& what);         // "barq:remote" and so on
+void near_test(int n, LPARAM l);           // for tests
+float near_mark(Surface* s, float right, float cy, float a); // the signs in the island, returns how wide they are
+
+void qr_paint(Surface& u, Rc c, const string& t); // qr.cpp
+int order_power(const wstring& q);         // orders.cpp: this command ends the work on the PC, as power(); -1: it does not
+
+void remote_open();
+void remote_net();
+void remote_changed(const string& key);
+void remote_tick(bool locked);
+void remote_end();
+float remote_mark(Surface* s, float right, float cy, float a);
+void remote_rows(Surface& u, Rows& s);
+
+void send_open(const vector<wstring>& files = {});
+void send_net();
+void send_changed(const string& key);
+void send_tick(bool locked);
+void send_end();
+float send_mark(Surface* s, float right, float cy, float a);
+void send_rows(Surface& u, Rows& s);
+
+void rules_open();
+void rules_changed(const string& key);
+void rules_tick(bool locked);
+void rules_device(const wstring& name);    // headphones or something like them are here now
+void rules_net();
+void rules_rows(Surface& u, Rows& s);
+
+void past_open();
+void past_tick(bool locked);
+void past_changed(const string& key);
+void past_rows(Surface& u, Rows& s);

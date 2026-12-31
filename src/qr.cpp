@@ -190,6 +190,27 @@ static string qr_read(const vector<uint8_t>& m, int n) { // reads one again, onl
     return s;
 }
 
+static void plate(Surface& u, Rc c, const Qr& q) {
+    u.fill(c, 14, rgb(0xffffff));
+    if (!q.n) return;
+    const float s = u.s, W = u.W(); // whole dots of the screen, so that every edge is sharp
+    float dot = std::max(1.f, std::floor(c.w * s / (q.n + 8))) / s, size = q.n * dot, x0 = std::round((c.cx() - size / 2) * s) / s, y0 = std::round((c.cy() - size / 2) * s) / s;
+    if (u.rtl) x0 = std::round((W - c.cx() - size / 2) * s) / s; // a mirrored code can not be read
+    for (int y = 0; y < q.n; ++y) for (int x = 0; x < q.n;) {
+        int e = x;
+        while (e < q.n && q.at(e, y)) ++e;
+        if (e == x) { ++x; continue; }
+        float w = (e - x) * dot, X = x0 + x * dot;
+        u.fill({u.rtl ? W - X - w : X, y0 + y * dot, w, dot}, 0, rgb(0x000000)), x = e;
+    }
+}
+void qr_paint(Surface& u, Rc c, const string& t) { // the same for others, who paint it again and again
+    static string had;
+    static Qr q;
+    if (t != had) had = t, q = qr_make(t);
+    plate(u, c, q);
+}
+
 // ================================================================ the window
 struct QrWin : Window {
     wstring t;
@@ -228,18 +249,8 @@ struct QrWin : Window {
         text(T(L"QR code", L"رمز QR"), {r.x + 20, r.y + 10, 200, 32}, 16, th.text, LEFT, 650);
         iconbtn(id("qrx"), {r.r() - 44, r.y + 10, 32, 32}, 0xE711, [this] { hide(true); }, T(L"Close  Esc", L"إغلاق  Esc"), 11);
         Rc c{r.x + 20, r.y + 50, r.w - 40, r.w - 40};
-        fill(c, 14, rgb(0xffffff));
-        if (q.n) { // whole dots of the screen, so that every edge is sharp
-            float dot = std::max(1.f, std::floor(c.w * s / (q.n + 8))) / s, size = q.n * dot, x0 = std::round((c.cx() - size / 2) * s) / s, y0 = std::round((c.cy() - size / 2) * s) / s;
-            if (rtl) x0 = std::round((W() - c.cx() - size / 2) * s) / s; // a mirrored code can not be read
-            for (int y = 0; y < q.n; ++y) for (int x = 0; x < q.n;) {
-                int e = x;
-                while (e < q.n && q.at(e, y)) ++e;
-                if (e == x) { ++x; continue; }
-                float w = (e - x) * dot, X = x0 + x * dot;
-                fill({rtl ? W() - X - w : X, y0 + y * dot, w, dot}, 0, rgb(0x000000)), x = e;
-            }
-        } else text(T(L"This is too long for a QR code", L"هاد أطول من إنه يصير QR"), c.in(20), 15, rgb(0x303038), CENTER, 600, TF_WRAP);
+        plate(*this, c, q);
+        if (!q.n) text(T(L"This is too long for a QR code", L"هاد أطول من إنه يصير QR"), c.in(20), 15, rgb(0x303038), CENTER, 600, TF_WRAP);
         bool news = GetTickCount64() - told < 2500;
         text(news ? word : t.substr(0, 300), {r.x + 22, c.b() + 6, r.w - 44, 38}, 12.5f, news ? th.accent : th.dim, CENTER, news ? 650 : 400, TF_WRAP);
         float bw = (r.w - 40 - 8) / 2, y = r.b() - 52;
