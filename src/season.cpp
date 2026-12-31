@@ -130,9 +130,9 @@ static void hanging(Pic& p, int k, float top, float a) { // top: the lower edge 
             auto at = [&](float t) { return P2{14 + 330 * t, top - 10 + 30 * sinf(t * PI * .92f) + 7 * sinf(t * 9) + a * .7f * sinf(t * PI)}; };
             for (int i = 0; i <= 16; ++i) v.push_back(at(i / 16.f));
             p.curve(v, 2.6f, rgb(0x5b8f4a));
-            for (int i = 0; i < 15; ++i) { P2 q = at((i + .5f) / 15); leaf(p, q.x, q.y, 13 + i * 7 % 5, i % 2 ? 58.f + i * 3 : -42.f - i * 2, i % 3 ? 0x6fb65a : 0x8fce6d); }
+            for (int i = 0; i < 15; ++i) { P2 q = at((i + .5f) / 15); leaf(p, q.x, q.y, 13.f + i * 7 % 5, i % 2 ? 58.f + i * 3 : -42.f - i * 2, i % 3 ? 0x6fb65a : 0x8fce6d); }
             for (int i = 0; i < 6; ++i) { P2 q = at((i + .7f) / 6.4f); flower(p, q.x, q.y + (i % 2 ? 5 : -2), i % 2 ? 9.f : 7.f, i % 3 == 0 ? 0xffd1e3 : i % 3 == 1 ? 0xffffff : 0xffa9cb); }
-            for (int i = 0; i < 3; ++i) { P2 q = at(.2f + i * .3f); float h = 16 + i * 9 % 14; p.curve({q, {q.x + 2, q.y + h * .5f}, {q.x + a * .4f, q.y + h}}, 1.3f, rgb(0x5b8f4a)), flower(p, q.x + a * .4f, q.y + h + 3, 5.4f, 0xffb7d3); }
+            for (int i = 0; i < 3; ++i) { P2 q = at(.2f + i * .3f); float h = 16.f + i * 9 % 14; p.curve({q, {q.x + 2, q.y + h * .5f}, {q.x + a * .4f, q.y + h}}, 1.3f, rgb(0x5b8f4a)), flower(p, q.x + a * .4f, q.y + h + 3, 5.4f, 0xffb7d3); }
             p.pop();
         }
     }
@@ -177,7 +177,7 @@ struct Hang : Surface {
     int k = 0;
     float top = 0;
     void paint() override {
-        float a = to(id("swing"), 0, 5.2f, .13f);
+        float a = to(id("swing"), 0, 5.2f, .34f);
         pic({0, 0, W(), H()}, HW, [&](Pic& p) { hanging(p, k, top, a); });
     }
     LRESULT message(UINT m, WPARAM, LPARAM l, bool&) override { if (m == WM_WINDOWPOSCHANGING) if (auto* p = (WINDOWPOS*)l; !(p->flags & SWP_NOZORDER)) p->hwndInsertAfter = HWND_BOTTOM; return 0; }
@@ -215,7 +215,7 @@ static void lay(Spot& s) { // what stands on the dock goes where the dock is
     if (!there) { if (s.sill && s.sill->shown) s.sill->hide(); return; }
     if (!s.sill) s.sill = new Sill, s.sill->through = true, s.sill->mon = s.m, s.sill->s = z, s.sill->create(true);
     if (s.sill->k != s.kind) s.sill->k = s.kind, s.sill->touch();
-    s.sill->place(at.left, at.top, at.right - at.left, at.bottom - at.top);
+    if (s.sill->px != at.left || s.sill->py != at.top || s.sill->pw != at.right - at.left || s.sill->ph != at.bottom - at.top) s.sill->place(at.left, at.top, at.right - at.left, at.bottom - at.top); // or it would be painted again
     if (!s.sill->shown) s.sill->show(true), SetWindowPos(s.sill->h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 void season_dock() { // the dock has moved; it is painting now, so a moment later
@@ -253,7 +253,7 @@ void season_sync() {
             if (!s.hang) s.hang = new Hang, s.hang->through = true, s.hang->mon = m, s.hang->s = z, s.hang->create(false), fresh = true;
             s.hang->k = k, s.hang->top = top * z * HW / w;
             s.hang->place((r.left + r.right - w) / 2, r.top, w, h), s.hang->touch();
-            if (fresh) s.hang->set_to(id("swing"), 13);
+            if (fresh && try_until) s.hang->set_to(id("swing"), 9); // only for somebody who looks
             if (!s.hang->shown) s.hang->show(true);
         }
         lay(s);
