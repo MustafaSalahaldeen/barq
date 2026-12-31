@@ -40,7 +40,7 @@ wstring who_icon(const wstring& who) {
 void more_init() {
     if (demo) return;
     lock_init(), uses_sync(), plain_sync();
-    across_sync(false);
+    across_sync(false), spaces_sync();
 }
 void more_tick(bool locked) {
     if (demo) return;
@@ -54,12 +54,13 @@ void more_changed(const string& k) {
     if (is("uses.")) uses_sync();
     if (is("plain.")) plain_sync();
     if (is("mouse.")) across_changed();
+    if (is("bar.")) spaces_sync();
     if (is("ping.") || is("bar.") || is("overlay.")) ping_tick();
 }
 void more_windows() { lock_windows(); }
 void more_screens() { SetTimer(host, 230, 900, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), across_screens(); }); }
 void more_key(int n) { if (n == 220) plain_key(); }
-void more_end() { across_end(), lock_end(), ping_end(), help_end(), plain_end(); }
+void more_end() { across_end(), spaces_end(), lock_end(), ping_end(), help_end(), plain_end(); }
 bool more_go(const wstring& w) {
     if (w == L"games") games_open();
     else if (w == L"ping") ping_open();

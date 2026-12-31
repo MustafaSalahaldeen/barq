@@ -969,3 +969,13 @@ void across_screens();                     // screens came or went
 void across_open();
 void across_end();
 void across_rows(Surface& u, Rows& s);
+
+void spaces_sync();
+void spaces_end();
+int spaces_count();                        // 0: not wanted
+int spaces_at();                           // which one is seen, from 0
+wstring spaces_tip();
+void spaces_go(int i);
+void spaces_wheel(int d);
+void spaces_menu(POINT p);
+void spaces_paint(Surface& u, Rc r);

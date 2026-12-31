@@ -409,6 +409,7 @@ bool selftest_helper();
 bool selftest_outs();
 bool selftest_plain();
 bool selftest_across();
+bool selftest_spaces();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -453,6 +454,7 @@ static int selftest() {
     check(selftest_outs(), "which headphones take the sound");
     check(selftest_plain(), "plain text, and the clipboard as it was");
     check(selftest_across(), "the mouse crosses at the same real height, to the pixel");
+    check(selftest_spaces(), "virtual desktops from what Explorer writes down");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");
