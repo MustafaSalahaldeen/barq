@@ -779,3 +779,18 @@ bool night_changed();                      // the colours of a screen are not it
 void night_restore();
 Surface* demo_remind(int x, int y);
 Surface* demo_adhkar(int x, int y);
+
+// ---------------------------------------------------------------- screenshots to draw on, file search and units in Start
+// (shot.cpp, files.cpp, units.cpp)
+void shot_open();
+void shot_soon();                          // after the panel it was started from is gone
+void shot_keys();                          // takes the shortcut, or gives it back
+extern bool shot_key_free;                 // false: another program has that shortcut
+wstring shot_dir();
+void shot_dir_ask(HWND h);
+struct FileHit { wstring path, name, dir; };
+void files_find(const wstring& q, std::function<void(vector<FileHit>)> done); // from the index of Windows; says nothing if there is none
+void files_stop();
+bool file_fits(const wstring& name, const wstring& q);
+struct UnitHit { wstring out, in; };
+vector<UnitHit> units_find(const wstring& q);

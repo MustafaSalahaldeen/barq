@@ -322,6 +322,7 @@ struct Settings : Window {
         sw(T(L"Paste with one click", L"لصق بكبسة وحدة"), T(L"Into the window you were in", L"بالنافذة اللي كنت فيها"), "clip.paste", true);
         num(T(L"How many", L"كم عنصر"), L"", "clip.max", 5, 100, 25, L"%.0f", 5);
         head(T(L"Search and calendar", L"البحث والتقويم"));
+        sw(T(L"Files in Start's search", L"ملفات ببحث قائمة ابدأ"), T(L"From the index Windows keeps anyway. Nothing leaves this PC.", L"من فهرس ويندوز الموجود أصلاً. وما بيطلع إشي من جهازك."), "start.files", true);
         pick(T(L"Search the web with", L"محرك البحث"), L"", "start.web", L"https://www.google.com/search?q=", {{L"https://www.google.com/search?q=", L"Google"}, {L"https://duckduckgo.com/?q=", L"DuckDuckGo"}, {L"https://www.bing.com/search?q=", L"Bing"}}, 320);
         sw(T(L"The week begins on Sunday", L"الأسبوع بيبدأ الأحد"), L"", "general.sunday", true);
     }
@@ -669,6 +670,16 @@ struct Settings : Window {
             Rc r = row(t, sub, 58, 150, ic);
             button(k, {r.r() - 126, r.cy() - 18, 114, 36}, 0, b, f, true);
         };
+        go_row(T(L"Screenshot to draw on", L"لقطة شاشة مع رسم"), T(L"Arrows, boxes, pen, text and blurring, then copy or save", L"أسهم ومربعات وقلم ونص وتغبيش، وبعدها نسخ أو حفظ"), 0xE722, id("ts"), T(L"Open", L"افتح"), [] { shot_open(); });
+        pick(T(L"Its shortcut", L"اختصارها"), shot_key_free ? L"" : T(L"Another program has it: choose another one", L"برنامج ثاني ماخذه، اختار غيره"), "shot.key", L"s", {{L"s", L"\u200ECtrl+Alt+S"}, {L"print", L"\u200EPrtSc"}, {L"ctrlprint", L"\u200ECtrl+PrtSc"}, {L"off", T(L"Off", L"بدون")}}, 400);
+        if (cfg.s("shot.key", L"s") == L"print" && reg_dw(HKEY_CURRENT_USER, L"Control Panel\\Keyboard", L"PrintScreenKeyForSnippingEnabled", 1)) // Windows 11 takes it unless told otherwise
+            go_row(T(L"Windows uses this key too", L"ويندوز كمان بيستعمل هالزر"), T(L"Switch off \"Use the Print screen key to open screen capture\" there", L"طفّي من هناك فتح أداة القص بزر Print screen"), 0xE765, id("tp"), T(L"Go there", L"وديني"), [] { run(L"ms-settings:easeofaccess-keyboard"); });
+        {
+            wstring d = shot_dir();
+            Rc r = row(T(L"Saved in", L"بتنحفظ بـ"), L"\u200E" + d + L"\u200E", 58, 270, 0xE8B7);
+            button(id("tsd"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Change", L"تغيير"), [this] { shot_dir_ask(h); }, true);
+            button(id("tso"), {r.r() - 248, r.cy() - 18, 114, 36}, 0, T(L"Show", L"ورجيني"), [d] { run(PathFileExistsW(d.c_str()) ? d : d.substr(0, d.find_last_of(L'\\'))); });
+        }
         go_row(T(L"Copy text from the screen", L"نسخ نص من الشاشة"), fmt(T(L"Pictures and videos too. Read by Windows, without internet: %s", L"حتى من الصور والفيديو. ويندوز بيقرأه بدون نت: %s"), read_languages().c_str()), 0xE8D2, id("t0"), T(L"Open", L"افتح"), [] { lens_open(0); });
         go_row(T(L"Pick a colour", L"لاقط ألوان"), T(L"Click any point of the screen, the code is copied", L"اكبس على أي نقطة بالشاشة، والكود بينتسخ"), 0xEF3C, id("t1"), T(L"Open", L"افتح"), [] { lens_open(1); });
         pick(T(L"Colour code", L"كود اللون"), L"", "pick.form", L"hex", {{L"hex", L"\u200E#3FA2C8"}, {L"rgb", L"\u200Ergb()\u200E"}, {L"hsl", L"\u200Ehsl()\u200E"}}, 270);

@@ -12,11 +12,11 @@
 | **Bar** | Window in front, music, network speed, processor, memory, disk, weather, language, sound, background apps. Three shapes, on every screen or only some. |
 | **Dock** | Your programs with magnification, live previews and unread marks. Each screen shows its own windows, or all of them the same. Hides never, always, or only when a window needs the room. |
 | **Island** | The time in a pill that grows for a song, the volume, a timer, the keyboard language. When several things play, scroll on it to go from one to the next: songs with their buttons, calls and games with their own volume. Reels and short clips do not move it. |
-| **Panels** | Start with search, a calculator and letters to jump to your programs, quick settings, a home panel with player, to-dos and calendar, and a clipboard history. |
+| **Panels** | Start with search for programs and files, a calculator that knows units (`5 kg`, `30 inch to cm`) and letters to jump to your programs, quick settings, a home panel with player, to-dos and calendar, and a clipboard history. |
 | **Prayer** | The five times on a card, in the bar and in the home panel, worked out on your PC. A reminder before, how long is left, then a countdown to the iqamah with the minutes of your mosque. Music pauses when it is time, also shown over games. Hijri date, remembrance and beads, a countdown to Ramadan, both Eids and days of your own. |
 | **Desktop** | Cards you drag where you like, notes you type straight onto the desktop, blurred glass behind the programs you choose, and a calm screen while you are away. |
 | **Characters** | A cat, a dog, a robot, a little zombie or a picture of your own walks about on the screen, sits on the dock and climbs on windows. Off until you want them, gone during games. |
-| **Quick tools** | Copy text out of anything on the screen, pick a colour, keep the places of your windows on all screens, a volume for each program, batteries of Bluetooth devices. |
+| **Quick tools** | A screenshot to draw on: arrows, boxes, pen, text and blurring. Copy text out of anything on the screen, pick a colour, keep the places of your windows on all screens, a volume for each program, batteries of Bluetooth devices. |
 | **By itself** | Light by day and dark by night, glass in the colours of the hour, and a play mode that calms Barq while you are in a game and tells you afterwards how long it was. After you sign in it offers to open what was open last time, at the same places. |
 | **Tools** | A task manager in the same look, cleaner, 17 switches for a quieter Windows, startup programs, and a monitor on top of games. |
 
@@ -63,9 +63,10 @@ Windows may warn about an unknown publisher, because the program is not signed. 
 | `Ctrl+Alt+O` | Monitor over games |
 | `Ctrl+Alt+T` | Copy text from the screen |
 | `Ctrl+Alt+C` | Pick a colour |
+| `Ctrl+Alt+S` | Screenshot to draw on (or `PrtSc`, see Settings, Quick tools) |
 | `Ctrl+Alt+W` | Windows back to their saved places |
 | `Barq.exe --try` | Beside the Windows taskbar, hides nothing |
-| `Barq.exe --open start` | Also `quick`, `home`, `clip`, `tray`, `text`, `color`, `windows`, `tasks`: for shortcuts of your own |
+| `Barq.exe --open start` | Also `quick`, `home`, `clip`, `tray`, `text`, `color`, `shot`, `windows`, `tasks`: for shortcuts of your own |
 | `Barq.exe --quit` | Ends it and brings everything back |
 | `Barq.exe --restore` | Brings the taskbar and desktop icons back by hand |
 
@@ -76,7 +77,7 @@ You should not have to trust a program that replaces your taskbar. So:
 - **The taskbar** is hidden, not removed. What was changed is written to a file first, and a second tiny process waits: should Barq crash, it brings the taskbar back.
 - **The network** is used for the weather only ([open-meteo.com](https://open-meteo.com)). It gets the position of the town you chose, and the name you type when you look for a town. Searching the web opens your own browser. Prayer times and text on the screen never leave the PC.
 - **The keyboard**: Barq needs to notice the Windows key, `Win+V` and `Ctrl+Shift+Esc`. It looks at nothing else and keeps nothing. Two switches turn it off.
-- **The screen** is looked at only when you open the text or colour tool. Windows reads the text itself, without internet.
+- **The screen** is looked at only when you open the screenshot, text or colour tool. Windows reads the text itself, without internet.
 - **Games**: Barq asks Windows which program is in front, and writes the minutes into a file in your settings folder. It never touches the game. One switch turns it off.
 - **What was open**: to offer it again after the next sign-in, Barq keeps the names and places of the programs in your settings folder, without the titles of their windows. One switch turns it off and deletes the list.
 - **The task manager** asks Windows what runs only while it is open, and ends a program only after a second click.

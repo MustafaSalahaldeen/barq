@@ -54,6 +54,7 @@ void config_changed(const string& k) {
     if (is("keys.tools")) tool_keys();
     if (is("mic.")) mic_init();
     if (is("mic.") || is("keys.modes") || is("mode.list")) own_keys();
+    if (is("shot.key")) shot_keys();
     if (is("look.")) {
         if (is("look.blur")) SetTimer(host, T_WALL, 120, nullptr);
         theme_update();
@@ -194,6 +195,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 3 || w == 4) lens_open((int)w - 3);
         if (w >= 140 && w < 150) wintools_key((int)w);
         if (w >= 120 && w < 130) own_key((int)w - 120);
+        if (w == 100) shot_open();
         if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
 #ifdef BARQ_PROF
@@ -251,6 +253,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         wstring s((PCWSTR)c->lpData, c->cbData / 2);
         ui([s] {
             if (s == L"+text" || s == L"+color") lens_open(s == L"+color");
+            else if (s == L"+shot") shot_open();
             else if (s == L"+windows") layout_apply(0);
             else if (s == L"+tasks") tasks_open();
             else if (s == L"+remind") remind_open(L"");
@@ -367,6 +370,9 @@ bool selftest_update();
 bool selftest_remind();
 bool selftest_day();
 bool selftest_night();
+bool selftest_units();
+bool selftest_files();
+bool selftest_shot();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -400,6 +406,9 @@ static int selftest() {
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");
     check(selftest_live(), "GIF pictures move");
+    check(selftest_units(), "units");
+    check(selftest_files(), "questions to the file index");
+    check(selftest_shot(), "drawing on a screenshot, nothing shines through what was blurred");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");
@@ -482,7 +491,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         if (has(L"--quit")) { PostMessageW(other, WM_CLOSE, 0, 0); return 0; }
         wstring p = has(L"--settings") ? arg(L"--settings") : L"look";
         if (p.empty()) p = L"look";
-        if (auto o = arg(L"--open"); !o.empty()) p = L"+" + o; // start, quick, home, clip, tray, text, color, windows, tasks, usage, mic, mode:work, back: for shortcuts of your own
+        if (auto o = arg(L"--open"); !o.empty()) p = L"+" + o; // start, quick, home, clip, tray, text, color, shot, windows, tasks, usage, mic, mode:work, back: for shortcuts of your own
         COPYDATASTRUCT c{0xBA59, (DWORD)p.size() * 2, p.data()};
         DWORD pid;
         GetWindowThreadProcessId(other, &pid), AllowSetForegroundWindow(pid);
@@ -525,7 +534,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     WTSRegisterSessionNotification(host, NOTIFY_FOR_THIS_SESSION);
     RegisterHotKey(host, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'B');
     RegisterHotKey(host, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'O');
-    tool_keys();
+    tool_keys(), shot_keys();
     if (!try_mode) keys_start();
     mic_init(), own_keys();
     media_init(), radios_get(), weather_load(), again_init();
