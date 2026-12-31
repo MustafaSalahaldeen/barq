@@ -528,6 +528,7 @@ struct Settings : Window, Rows {
         sw(T(L"Play together", L"بيلعبوا مع بعض"), T(L"When two of them meet: they greet, chase each other, play ball or sit side by side", L"لما يلتقوا اثنين: بيسلّموا، بيركضوا ورا بعض، بيلعبوا طابة أو بيقعدوا جنب بعض"), "pet.play", false);
         sw(T(L"Say something now and then", L"بيحكوا كلمة من وقت لوقت"), T(L"A small bubble that suits the moment. Never in games or full screen, or while focusing.", L"فقاعة صغيرة بتناسب اللحظة. أبداً مش بالألعاب ولا بملء الشاشة ولا وقت التركيز."), "pet.talk", false);
         if (cfg.b("pet.talk", false)) pick(T(L"How often", L"كل قديش"), L"", "pet.often", L"some", {{L"rare", T(L"Rarely", L"نادراً")}, {L"some", T(L"Now and then", L"أحياناً")}, {L"often", T(L"More often", L"أكثر شوي")}}, 330);
+        grow_rows(*this, *this);
         head(T(L"Snow and rain", L"ثلج ومطر"));
         sw(T(L"Let it fall over the screen", L"خليه ينزل على الشاشة"), T(L"Clicks pass through. It rests in games and full screen.", L"الكبسات بتمر من خلاله. وبيوقف بالألعاب وبملء الشاشة."), "snow.on", false);
         if (cfg.b("snow.on", false)) {

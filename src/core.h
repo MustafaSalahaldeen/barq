@@ -1169,3 +1169,34 @@ void week_end();
 void week_rows(Surface& u, Rows& s);
 string usage_text();                       // usage.txt with what is not in it yet: "2026-12-31|path|name|sec"
 bool good_moment();                        // for a word nobody waits for: somebody is there, and nothing fills the screen
+
+// ---------------------------------------------------------------- a character that grows, wallpaper that sees the mouse, good morning, seasons, small games, badges
+// (joy.cpp calls them; deeds, grow, morning, season, minis, badges .cpp)
+void joy_init();
+void joy_tick(bool locked);                // once a second
+void joy_changed(const string& key);
+void joy_end();
+bool joy_go(const wstring& what);          // "barq:grow" and so on
+bool joy_test(int n, int l);               // for tests
+
+void deed(const wstring& what, int n = 1); // something was really done, or taken back; only kept while growing or badges are on
+void joy_deed();                           // the counters have changed
+const std::map<wstring, std::map<wstring, int>>& deeds();
+int day_stamp(const SYSTEMTIME& t);        // 20261231
+int deed_points(const std::map<wstring, int>& day);
+int deeds_points(int from);                // since that day
+int deeds_today(const wchar_t* what);
+int deeds_sum(const wchar_t* what, int from, int* days = nullptr, int* most = nullptr); // days: on how many; most: on one of them
+int deeds_kinds(const wchar_t* begin, int from);
+
+int grow_level(int points);
+float grow_scale(int level);
+int grow_of(const wstring& kind);          // the level of this character, -1: it does not grow
+void grow_draw(Pic& p, const wstring& kind, const Pose& o, int level, bool wear, float cheer = -1);
+void face_eye(Pic& p, float x, float y);   // who paints an eye says where
+void grow_look(bool say);
+void grow_changed(const string& key);
+void grow_touch();
+void grow_tick();
+void grow_open();
+void grow_rows(Surface& u, Rows& s);

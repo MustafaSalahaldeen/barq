@@ -1,0 +1,26 @@
+// The one place that more.cpp talks to about the growing character, the good-morning screen, the seasons,
+// the small games and the badges.
+#include "core.h"
+
+void joy_init() {}
+void joy_tick(bool locked) {
+    if (!locked) grow_tick();
+}
+void joy_changed(const string& k) {
+    if (k.empty() || k.rfind("pet.", 0) == 0) grow_changed(k);
+}
+void joy_deed() { grow_look(true); } // something was really done
+void joy_end() {}
+bool joy_go(const wstring& w) {
+    if (w == L"grow") grow_open();
+    else return false;
+    return true;
+}
+#ifdef BARQ_PROF
+void test_grow(int);
+bool joy_test(int n, int l) { // 320 to 339
+    if (n == 320) test_grow(l);
+    else return false;
+    return true;
+}
+#endif

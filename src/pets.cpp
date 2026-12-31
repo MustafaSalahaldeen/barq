@@ -19,6 +19,7 @@ void pet_ghost(Pic& p, const Pose& o);
 void pet_ninja_back(Pic& p, const Pose& o, float y);
 void pet_ninja_head(Pic& p, const Pose& o);
 void pet_eye(Pic& p, float x, float y, float r, const Pose& o, Col c) {
+    face_eye(p, x, y);
     if (o.st == PET_SLEEP || (o.blink && !o.happy)) p.curve({{x - r, y}, {x, y + r * .7f}, {x + r, y}}, 2, c);
     else if (o.happy) p.curve({{x - r, y + r * .5f}, {x, y - r * .7f}, {x + r, y + r * .5f}}, 2.4f, c);
     else {
@@ -166,6 +167,7 @@ static void biped(Pic& p, const Pose& o, int who) { // 0 little guy, 1 robot, 2 
         p.rect({-28, -8, 8, 15}, rgb(0x8a95a8), 3), p.rect({20, -8, 8, 15}, rgb(0x8a95a8), 3), p.rect({-25, -21, 50, 40}, rgb(0x9aa6b8), 13), p.rect({-23, -19.5f, 46, 37}, top, 12), p.rect({-15, -13, 36, 24}, rgb(0x1d2740), 8);
         Col e = rgb(0x62f0ff);
         for (float x : {-3.f, 11.f}) {
+            face_eye(p, x, -2);
             if (lies || (o.blink && !o.happy)) p.line(x - 4, -1, x + 4, -1, 2.4f, e);
             else if (o.happy) p.curve({{x - 4, 1}, {x, -4}, {x + 4, 1}}, 2.6f, e);
             else p.rect({x - 3.4f, -6, 6.8f, o.st == PET_HELD || o.st == PET_FALL ? 11.f : 8.f}, e, 3);
@@ -184,6 +186,7 @@ static void biped(Pic& p, const Pose& o, int who) { // 0 little guy, 1 robot, 2 
             p.line(-13, -13, -6, -4, 2, rgb(0x5d7a48)), p.line(-13, -7, -8, -11, 1.6f, rgb(0x5d7a48));
         }
         if (who == 2 && !lies && !o.blink && !o.happy) {
+            face_eye(p, 2, 0), face_eye(p, 15, 0);
             p.ell(2, -1, 7, 7, rgb(0xf6f0c6)), p.ell(16, -1, 5, 5, rgb(0xf6f0c6)), p.ell(4, 0, 2.4f, 2.4f, rgb(0x9c2a2a)), p.ell(17.4f, -.5f, 2, 2, rgb(0x9c2a2a));
         } else eye(p, 2, 0, 3.4f, o), eye(p, 15, 0, 3.4f, o);
         if (who == 2) p.shape({{0, 9}, {17, 8}, {15, 15}, {3, 16}}, rgb(0x4a1a1e)), p.rect({4, 8.5f, 3.4f, 3.6f}, rgb(0xefe9c8), 1), p.rect({11, 11.5f, 3.4f, 3.6f}, rgb(0xefe9c8), 1);
@@ -275,7 +278,8 @@ struct Pet : Surface {
     POINT from{}, was{};
     MONITORINFO mi{sizeof mi};
 
-    float k() const { return .78f * cfg.f("pet.size", 1) * s; } // pixels of the screen for one unit
+    int grown = -1; // the level of the one that grows
+    float k() const { return .78f * cfg.f("pet.size", 1) * s * (grown < 0 ? 1.f : grow_scale(grown)); } // pixels of the screen for one unit
     void act(int st, float secs) { o.st = st, left = secs; }
     void home(HMONITOR m) { mon = m, s = dpi_of(m), GetMonitorInfoW(m, &mi); }
     void put() { dirty = true, place((int)std::lround(x - 75 * k()), (int)std::lround(y - 154 * k()), (int)(150 * k()), (int)(160 * k())); }
@@ -300,6 +304,7 @@ struct Pet : Surface {
         float lo = (on ? on_r.left : mi.rcMonitor.left) + 36 * k(), hi = (on ? on_r.right : mi.rcMonitor.right) - 36 * k(), r = rnd();
         auto walk = [&](float to, int st) { goal = std::clamp(to, lo, std::max(lo, hi)), dir = goal > x ? 1 : -1, act(st, 40); };
         if (away) return act(PET_SLEEP, 30);
+        if (!grown) return act(r < .75f ? PET_IDLE : PET_SLEEP, rnd(6, 20)); // an egg stays where it is
         if (cfg.b("pet.follow", false)) {
             POINT c;
             GetCursorPos(&c);
@@ -410,7 +415,8 @@ struct Pet : Surface {
                 if (o.happy) hop = std::abs(sinf(o.t * 9)) * 10;
                 p.push(60, 114 - hop, 1 + o.squash * .22f, 1 - o.squash * .26f + (o.st == PET_SLEEP || o.st == PET_IDLE ? sinf(o.t * 2) * .012f : 0), o.st == PET_SLEEP && gif->n == 1 ? 0 : turn);
                 p.img(own.Get(), {-w / 2, -h_, w, h_}), p.pop();
-            } else pet_draw(p, kind, o);
+            } else if (grown >= 0) grow_draw(p, kind, o, grown, cfg.b("pet.grow.wear", true), happy > 0 ? 1.9f - happy : -1);
+            else pet_draw(p, kind, o);
             p.pop(), p.pop();
             if (o.happy) for (int i = 0; i < 3; ++i) { // hearts
                 float t = fmodf(o.t * .8f + i * .33f, 1), X = 75 + (i - 1) * 24 + sinf(o.t * 4 + i) * 4, Y = 46 - t * 34, z = 5 + 3 * sinf(t * PI);
@@ -487,7 +493,7 @@ struct Game {
     ULONGLONG at = 0, due = 0;
 };
 static Game game;
-static bool may_play(const Pet* p) { return (p->shown || flat) && !p->on && !p->grabbed && !p->busy && p->happy <= 0 && (p->o.st == PET_IDLE || p->o.st == PET_WALK || p->o.st == PET_SIT); }
+static bool may_play(const Pet* p) { return (p->shown || flat) && p->grown && !p->on && !p->grabbed && !p->busy && p->happy <= 0 && (p->o.st == PET_IDLE || p->o.st == PET_WALK || p->o.st == PET_SIT); }
 float Pet::friend_at() const {
     if (!cfg.b("pet.play", false) || game.a || on || GetTickCount64() < game_next) return 0;
     for (auto* p : pets) if (p != this && p->mon == mon && std::abs(p->y - y) < 4 && may_play(p)) return p->x;
@@ -662,7 +668,11 @@ void pets_build() {
     }
     for (auto* p : pets) delete p;
     pets = now;
-    for (auto* p : pets) p->due = 0;
+    for (auto* p : pets) {
+        int g = grow_of(p->kind);
+        if (g > p->grown && p->grown >= 0) p->happy = 1.9f, p->act(p->o.st == PET_FALL ? PET_FALL : PET_SIT, 3); // one level more
+        p->grown = g, p->due = 0;
+    }
     pets_now = true;
 }
 UINT pets_tick() {
