@@ -30,6 +30,7 @@ static void replace(bool on) { // our bar instead of the one of Windows
 }
 static void trim() { // what a panel or a page needed goes back to Windows
     PROF("trim");
+    text_trim(5000);
     HeapCompact(GetProcessHeap(), 0);
     SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
 }

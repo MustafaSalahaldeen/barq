@@ -406,6 +406,7 @@ void activate(HWND h);
 wstring window_path(HWND h);
 ID2D1Bitmap* icon(const wstring& target);  // null until it is there
 void icons_trim();
+void text_trim(ULONGLONG age);              // gfx.cpp: ready lines of text nobody painted for so long
 wstring app_name(const Win& w);
 
 // ---------------------------------------------------------------- the taskbar of Windows

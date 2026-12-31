@@ -92,27 +92,91 @@ static IDWriteTextFormat* format(float size, int weight, int align, bool rtl, in
     }
     return f.Get();
 }
+// Working out where each letter goes costs more than painting it, and most words are the same in the next picture. So
+// what was worked out is kept for a while: the ready lines, and how wide they are. Only the UI thread comes here.
+namespace {
+struct TextKey {
+    const void* f; float w, h; wstring t;
+    bool operator==(const TextKey& o) const { return f == o.f && w == o.w && h == o.h && t == o.t; }
+};
+struct TextHash { size_t operator()(const TextKey& k) const { return std::hash<wstring>()(k.t) ^ std::hash<const void*>()(k.f) * 31 ^ std::hash<float>()(k.w) * 131 ^ std::hash<float>()(k.h) * 1031; } };
+struct Ready { ComPtr<IDWriteTextLayout> l; ULONGLONG used = 0; };
+struct Wide { float w; ULONGLONG used; };
+}
+static std::unordered_map<TextKey, Ready, TextHash> lines_;
+static std::unordered_map<TextKey, Wide, TextHash> widths_;
+namespace { struct Emo { ComPtr<ID2D1Bitmap> b; ULONGLONG used = 0; }; }
+static std::map<std::tuple<wstring, int, int, unsigned>, Emo> emojis_; // by its text, size, how large the screen shows it, and colour
+constexpr size_t MOST_LINES = 600;
+void text_trim(ULONGLONG age) { // forgets what was not painted for so many milliseconds
+    ULONGLONG now = GetTickCount64();
+    std::erase_if(lines_, [&](auto& e) { return now - e.second.used >= age; });
+    std::erase_if(widths_, [&](auto& e) { return now - e.second.used >= age; });
+    std::erase_if(emojis_, [&](auto& e) { return now - e.second.used >= age; });
+}
+static void write(const wchar_t* t, size_t n, IDWriteTextFormat* f, Rc r, ID2D1Brush* b, D2D1_DRAW_TEXT_OPTIONS o) {
+    if (n > 300) return rt->DrawTextW(t, (UINT32)n, f, rf(r), b, o); // long ones are rare and large
+    if (lines_.size() >= MOST_LINES) { text_trim(1500); if (lines_.size() >= MOST_LINES) lines_.clear(); }
+    auto& e = lines_[{f, std::max(0.f, r.w), std::max(0.f, r.h), wstring(t, n)}];
+    if (!e.l && FAILED(dw->CreateTextLayout(t, (UINT32)n, f, std::max(0.f, r.w), std::max(0.f, r.h), &e.l))) return;
+    e.used = GetTickCount64();
+    rt->DrawTextLayout({r.x, r.y}, e.l.Get(), b, o);
+}
 void Surface::text(const wstring& t, Rc r, float size, Col c, int align, int weight, int flags) {
     if (t.empty() || r.w <= 1) return;
     if (rtl && align != CENTER) align = align == LEFT ? RIGHT : LEFT;
-    rt->DrawTextW(t.c_str(), (UINT32)t.size(), format(size, weight, align, rtl, flags, 0), rf(m(r)), ink(c),
-                  D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    write(t.c_str(), t.size(), format(size, weight, align, rtl, flags, 0), m(r), ink(c), D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
 }
 float Surface::tw(const wstring& t, float size, int weight) {
     if (t.empty()) return 0;
+    auto* f = format(size, weight, LEFT, false, 0, 0);
+    if (widths_.size() >= 2 * MOST_LINES) { text_trim(1500); if (widths_.size() >= 2 * MOST_LINES) widths_.clear(); }
+    auto& e = widths_.try_emplace({f, 0, 0, t}, Wide{-1, 0}).first->second;
+    e.used = GetTickCount64();
+    if (e.w >= 0) return e.w;
     ComPtr<IDWriteTextLayout> l;
-    dw->CreateTextLayout(t.c_str(), (UINT32)t.size(), format(size, weight, LEFT, false, 0, 0), 4000, 100, &l);
+    dw->CreateTextLayout(t.c_str(), (UINT32)t.size(), f, 4000, 100, &l);
     DWRITE_TEXT_METRICS mt{};
     if (l) l->GetMetrics(&mt);
-    return std::ceil(mt.widthIncludingTrailingWhitespace) + 1;
+    return e.w = std::ceil(mt.widthIncludingTrailingWhitespace) + 1;
 }
 void Surface::glyph(wchar_t g, Rc r, float size, Col c) {
     r = m(r);
-    rt->DrawTextW(&g, 1, format(size, 400, CENTER, false, 0, 1), rf({r.x - 20, r.y - 20, r.w + 40, r.h + 40}), ink(c));
+    write(&g, 1, format(size, 400, CENTER, false, 0, 1), {r.x - 20, r.y - 20, r.w + 40, r.h + 40}, ink(c), D2D1_DRAW_TEXT_OPTIONS_NONE);
 }
 void Surface::emoji(const wchar_t* e, Rc r, float size) {
     r = m(r);
-    rt->DrawTextW(e, (UINT32)wcslen(e), format(size, 400, CENTER, false, 0, 2), rf({r.x - 20, r.y - 20, r.w + 40, r.h + 40}), ink(th.text), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    // Its many layers of colour take longer than all the rest of the bar, so it is painted once and kept as a picture.
+    D2D1::Matrix3x2F at;
+    rt->GetTransform(&at);
+    if (size <= 64 && at._12 == 0 && at._21 == 0 && at._11 == at._22 && at._11 > 0) {
+        const float k = at._11;
+        const int n = 2 * (int)std::ceil(size * k * .95f) + 2; // points of the screen, the middle in the middle
+        Col c = th.text;
+        auto& q = emojis_[{e, (int)std::lround(size * 16), (int)std::lround(k * 1000), (unsigned)(c.r * 255) << 16 | (unsigned)(c.g * 255) << 8 | (unsigned)(c.b * 255)}];
+        if (!q.b) {
+            ComPtr<ID2D1BitmapRenderTarget> o;
+            ComPtr<ID2D1SolidColorBrush> b;
+            D2D1_SIZE_F dip{(float)n, (float)n};
+            D2D1_SIZE_U px_{(UINT32)n, (UINT32)n};
+            if (SUCCEEDED(rt->CreateCompatibleRenderTarget(&dip, &px_, nullptr, D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE, &o)) && SUCCEEDED(o->CreateSolidColorBrush(cf(c), &b))) {
+                o->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+                o->BeginDraw(), o->Clear(D2D1::ColorF(0, 0, 0, 0)), o->SetTransform(D2D1::Matrix3x2F::Scale(k, k));
+                float z = n / k;
+                o->DrawTextW(e, (UINT32)wcslen(e), format(size, 400, CENTER, false, 0, 2), {0, 0, z, z}, b.Get(), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+                if (SUCCEEDED(o->EndDraw())) o->GetBitmap(&q.b);
+            }
+        }
+        q.used = GetTickCount64();
+        if (q.b) {
+            float x = std::round(r.cx() * k + at._31 - n / 2.f), y = std::round(r.cy() * k + at._32 - n / 2.f);
+            rt->SetTransform(D2D1::Matrix3x2F::Identity());
+            rt->DrawBitmap(q.b.Get(), D2D1_RECT_F{x, y, x + n, y + n}, 1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+            rt->SetTransform(at);
+            return;
+        }
+    }
+    write(e, wcslen(e), format(size, 400, CENTER, false, 0, 2), {r.x - 20, r.y - 20, r.w + 40, r.h + 40}, ink(th.text), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
 }
 
 // ---------------------------------------------------------------- shapes
@@ -693,8 +757,8 @@ void Surface::render() {
     rt->BeginDraw();
     rt->SetTransform(D2D1::Matrix3x2F::Scale(s, s));
     rt->Clear(D2D1::ColorF(0, 0, 0, 0));
-    paint();
-    rt->EndDraw();
+    { PROF("paint " + string(typeid(*this).name())); paint(); }
+    { PROF("raster " + string(typeid(*this).name())); rt->EndDraw(); }
     painted();
     push();
 }
