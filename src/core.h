@@ -1217,3 +1217,11 @@ void season_dock();                        // the dock has been painted
 void season_try(int kind);
 void season_end();
 void season_rows(Surface& u, Rows& s);
+void minis_open(const wstring& which);     // "", "snake"...
+void minis_end();
+int habit_run();                           // daily.cpp: the longest one that goes on now, in days
+bool habit_all();                          // all of today, and three or more
+void badges_look();
+void badges_open();
+void badges_changed(const string& key);
+void badges_rows(Surface& u, Rows& s);

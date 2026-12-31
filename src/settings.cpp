@@ -685,6 +685,7 @@ struct Settings : Window, Rows {
     void p_day() {
         title(T(L"Your day", L"يومك"), T(L"Reminders, adhkar, Ramadan, the light in the evening, focus and rest.", L"التذكيرات والأذكار ورمضان وضو المسا والتركيز والراحة."));
         morning_rows(*this, *this);
+        badges_rows(*this, *this);
         head(T(L"Reminders", L"التذكيرات"));
         sw(T(L"Reminders", L"التذكيرات"), T(L"Type in Start: remind me tomorrow at 5 meeting", L"اكتب بقائمة ابدأ: ذكرني بكرا الساعة 5 اجتماع"), "remind.on", true);
         if (cfg.b("remind.on", true)) {

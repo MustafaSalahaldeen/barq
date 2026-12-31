@@ -118,6 +118,8 @@ static int streak(const Habit& h) { // today does not break it before it is over
     return n;
 }
 vector<wstring> habit_names() { habits_load(); vector<wstring> v; for (auto& h : habits) v.push_back(h.name); return v; }
+int habit_run() { habits_load(); int m = 0; for (auto& h : habits) m = std::max(m, streak(h)); return m; }
+bool habit_all() { habits_load(); return habits.size() > 2 && std::all_of(habits.begin(), habits.end(), [](auto& h) { return did(h, day_of(0)); }); }
 void habit_add(wstring n) {
     habits_load();
     std::erase_if(n, [](wchar_t c) { return c == L'|' || c == L'\n'; }), n = trim(n);

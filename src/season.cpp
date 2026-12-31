@@ -198,6 +198,10 @@ static bool blocked(HMONITOR m, const RECT& r) { // a window reaches there
         if (FAILED(DwmGetWindowAttribute(w.h, DWMWA_EXTENDED_FRAME_BOUNDS, &q, sizeof q)) && !GetWindowRect(w.h, &q)) continue;
         if (IntersectRect(&both, &q, &r)) return true;
     }
+    for (auto* w : surfaces) if (w->focusable && w->shown && !w->through) { // also one of our own
+        RECT q{w->px, w->py, w->px + w->pw, w->py + w->ph}, both;
+        if (IntersectRect(&both, &q, &r)) return true;
+    }
     return full_screen(m);
 }
 static void lay(Spot& s) { // what stands on the dock goes where the dock is

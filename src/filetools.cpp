@@ -696,7 +696,7 @@ void Tidy::go() {
     for (auto& t : v) if (on[t.kind]) m.push_back(t);
     bg([d = dir, m] {
         int n = tidy_run(d, m, diary_file(L"tidy"));
-        ui([n, all = (int)m.size()] { if (tidy) tidy->said = n == all ? fmt(T(L"%d moved", L"انتقل %d"), n) : fmt(T(L"%d of %d moved, the others are in use", L"انتقل %d من %d، الباقي مستخدم"), n, all), tidy->look(); });
+        ui([n, all = (int)m.size()] { if (n) deed(L"tidy"); if (tidy) tidy->said = n == all ? fmt(T(L"%d moved", L"انتقل %d"), n) : fmt(T(L"%d of %d moved, the others are in use", L"انتقل %d من %d، الباقي مستخدم"), n, all), tidy->look(); });
     });
 }
 void Tidy::back() {

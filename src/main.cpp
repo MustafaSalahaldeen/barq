@@ -428,6 +428,8 @@ bool selftest_voice();
 bool selftest_week();
 bool selftest_deeds();
 bool selftest_season();
+bool selftest_minis();
+bool selftest_badges();
 bool selftest_morning();
 bool selftest_grow();
 bool tweak_apply(const Tweak& t, bool on);
@@ -496,6 +498,8 @@ static int selftest() {
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");
+    check(selftest_minis(), "rules of the small games, whole rounds and 800 daily boards");
+    check(selftest_badges(), "badges count from their first day");
     check(selftest_season(), "the seasons over nine years, and that they stay in their place");
     check(selftest_grow(), "levels of the growing character, its hat and scarf in every pose");
     check(selftest_live(), "GIF pictures move");
