@@ -528,6 +528,8 @@ struct Scene { // a still picture, and the bits on it that move
     virtual bool cuts() const { return false; } // it can also put itself together from ready parts:
     virtual void put(uint32_t*, RECT, Bit&) {}  // onto the dots of this part of the screen
     virtual void step(float dt, P2 mouse) = 0; // marks what has to be painted again
+    bool live = false;                     // on a screen, not a little picture of it
+    bool stale = false;                    // the still picture has to be painted anew as well
 };
 struct SceneKind { const wchar_t *id, *en, *arb; };
 extern const vector<SceneKind> scene_kinds;
@@ -547,6 +549,20 @@ struct Gif { // or any other picture, which then is one single frame
     bool open(const wstring& file);
     int next();                            // paints the next frame onto px, returns how long it stays in ms
 };
+struct Film { // read without its sound, at the size of the screen
+    struct In;
+    std::unique_ptr<In> in;
+    UINT w = 0, h = 0;
+    vector<uint32_t> px;
+    Film();
+    ~Film();
+    bool open(const wstring& file);
+    int next(int w, int h, int least);     // the picture of this moment onto px; returns when to come again, in ms, 0: it can not be read
+};
+bool film_still(const wstring& file, int w, int h, vector<uint32_t>& out);
+wstring live_file(const wstring& kind);    // of "gif:..." and "vid:...", otherwise nothing
+float loud_now();
+void hours_tick();                         // a picture for each part of the day
 struct PetKind { const wchar_t *id, *en, *arb; };
 extern const vector<PetKind> pet_kinds;
 enum { PET_IDLE, PET_WALK, PET_RUN, PET_SIT, PET_SLEEP, PET_HELD, PET_FALL };

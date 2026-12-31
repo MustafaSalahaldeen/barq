@@ -13,20 +13,21 @@ static void thumbs_make() {
     thumbs_asked = false;
     for (auto& k : scene_kinds) {
         if (thumbs.count(k.id)) continue;
-        auto px = pic_pixels(384, 216, [&](Pic& p) { p.push(0, 0, .5f, .5f), scene_still(p, k.id, 768, 432), p.pop(); });
+        auto px = pic_pixels(384, 216, [&](Pic& p) { p.push(0, 0, .5f, .5f), scene_still(p, k.id == wstring(L"day") ? L"day:sample" : k.id, 768, 432), p.pop(); });
         for (auto& p : px) p |= 0xff000000;
         thumbs[k.id] = make_bitmap(px.data(), 384, 216);
     }
     auto file = [&](const wstring& f) {
         vector<uint32_t> px;
-        if (!f.empty() && !thumbs.count(f)) thumbs[f] = picture_read(f, 384, 216, px) ? make_bitmap(px.data(), 384, 216) : nullptr;
+        if (!f.empty() && !thumbs.count(f)) thumbs[f] = picture_read(f, 384, 216, px) || film_still(f, 384, 216, px) ? make_bitmap(px.data(), 384, 216) : nullptr;
     };
     if (demo) { auto px = demo_wall(384, 216); thumbs[L"demo"] = make_bitmap(px.data(), 384, 216); return; }
     for (HMONITOR m : screens_all()) {
         if (!wall_files.count(m)) wall_files[m] = wall_now(m);
         file(wall_files[m]);
-        if (auto k = cfg.s(live_key(m).c_str()); k.rfind(L"gif:", 0) == 0) file(k.substr(4));
+        if (auto k = cfg.s(live_key(m).c_str()); !live_file(k).empty()) file(live_file(k));
     }
+    if (cfg.b("wall.hours", false)) for (int i = 0; i < 4; ++i) file(cfg.s(("wall.h" + std::to_string(i)).c_str()));
 }
 static bool ask_file(HWND h, const wchar_t* filter, wstring& out) {
     wchar_t f[MAX_PATH * 2]{};
@@ -351,7 +352,7 @@ struct Settings : Window {
                 r = r.in(2);
                 uint64_t id_ = id("scr", i);
                 wstring l = now(ms[i]);
-                fill(r, 7, th.fill2), img(thumb(l.empty() || !cfg.b("live.on", true) ? wall_files[ms[i]] : l.rfind(L"gif:", 0) == 0 ? l.substr(4) : l), r, 7);
+                fill(r, 7, th.fill2), img(thumb(l.empty() || !cfg.b("live.on", true) ? wall_files[ms[i]] : live_file(l).empty() ? l : live_file(l)), r, 7);
                 bool on = !at_mon || at_mon == ms[i];
                 stroke(r.in(on ? -2.f : 0), 9, on ? th.accent : mix(th.line, th.text, hov(id_) * .5f), on ? 2.5f : 1);
                 Rc n{r.cx() - 11, r.cy() - 11, 22, 22};
@@ -372,7 +373,7 @@ struct Settings : Window {
         struct Tile { wstring k, n; ID2D1Bitmap* b; };
         vector<Tile> v{{L"", T(L"The one of Windows", L"خلفية الويندوز"), thumb(demo ? L"demo" : wall_files[first])}};
         for (auto& k : scene_kinds) v.push_back({k.id, T(k.en, k.arb), thumb(k.id)});
-        if (cur.rfind(L"gif:", 0) == 0) v.push_back({cur, T(L"Your own", L"خلفيتك المتحركة"), thumb(cur.substr(4))});
+        if (!live_file(cur).empty()) v.push_back({cur, T(L"Your own", L"خلفيتك المتحركة"), thumb(live_file(cur))});
         float tw_ = (w - 24) / 3, th_ = tw_ * 9 / 16;
         for (size_t i = 0; i < v.size(); ++i) {
             Rc r{x + (i % 3) * (tw_ + 12), y + (i / 3) * (th_ + 34), tw_, th_};
@@ -386,28 +387,54 @@ struct Settings : Window {
             hit(k, r, [use, kk = v[i].k](const Ev&) { use(kk); });
         }
         y += ((v.size() + 2) / 3) * (th_ + 34) + 6;
-        button(id("wpic"), {x, y, 170, 38}, 0xEB9F, T(L"My picture", L"صورة من عندي"), [this, use] {
+        button(id("wpic"), {x, y, 146, 38}, 0xEB9F, T(L"My picture", L"صورة من عندي"), [this, use] {
             wstring f;
             if (ask_file(h, L"JPG, PNG, BMP, WEBP, HEIC\0*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.heic;*.jxl;*.tif\0", f)) use(L""), wall_set(at_mon, f);
         }, true);
-        button(id("wgif"), {x + 180, y, 170, 38}, 0xE8B2, T(L"My GIF", L"GIF من عندي"), [this, use] {
+        button(id("wgif"), {x + 154, y, 146, 38}, 0xE8B9, T(L"My GIF", L"GIF من عندي"), [this, use] {
             wstring f;
             if (!ask_file(h, L"GIF\0*.gif\0", f)) return;
             Gif g;
             bad_pic = !g.open(f);
             if (!bad_pic) use(L"gif:" + f), thumbs_asked = false;
         });
-        if (!demo && wall_had(at_mon)) button(id("wold"), {x + 360, y, 220, 38}, 0xE7A7, T(L"The one from before", L"رجّع القديمة"), [this, use] { use(L""), wall_back(at_mon); });
+        button(id("wvid"), {x + 308, y, 146, 38}, 0xE8B2, T(L"My film", L"فيديو من عندي"), [this, use] {
+            wstring f;
+            if (ask_file(h, L"MP4, MOV, WMV, MKV\0*.mp4;*.m4v;*.mov;*.wmv;*.mkv;*.avi;*.webm\0", f)) use(L"vid:" + f), thumbs_asked = false;
+        });
+        if (!demo && wall_had(at_mon)) button(id("wold"), {x + 462, y, std::min(200.f, w - 462), 38}, 0xE7A7, T(L"The one from before", L"رجّع القديمة"), [this, use] { use(L""), wall_back(at_mon); });
         y += 48;
         if (bad_pic) text(T(L"This file can not be read as a picture.", L"هاد الملف ما قدرت أقرأه كصورة."), {x + 4, y, w, 24}, 13, rgb(0xff6b6b)), y += 28;
         pick(T(L"My picture on the screen", L"الصورة على الشاشة"), L"", "wall.fit", L"fill", {{L"fill", T(L"Fill", L"تعبّي")}, {L"fit", T(L"Whole", L"كاملة")}, {L"stretch", T(L"Stretch", L"تنمط")}, {L"center", T(L"Middle", L"بالنص")}});
+        head(T(L"Through the day", L"على مدار اليوم"));
+        if (sw(T(L"A picture for each part of the day", L"صورة لكل وقت من اليوم"), T(L"On all screens. It changes with the prayer times of your town.", L"على كل الشاشات. بتتغير حسب مواقيت مدينتك."), "wall.hours", false); cfg.b("wall.hours", false)) {
+            const wchar_t* names[][2] = {{L"Morning", L"الصبح"}, {L"Day", L"النهار"}, {L"Evening", L"المسا"}, {L"Night", L"الليل"}};
+            float cw = (w - 36) / 4, ch = cw * 9 / 16;
+            for (int i = 0; i < 4; ++i) {
+                Rc r{x + i * (cw + 12), y, cw, ch};
+                string key = "wall.h" + std::to_string(i);
+                wstring f = cfg.s(key.c_str());
+                uint64_t k = id("hour", i);
+                fill(r, 12 * th.radius, mix(th.fill, th.fill2, hov(k)));
+                if (f.empty()) glyph(0xE710, r, 16, th.dim);
+                else img(thumb(f), r, 12 * th.radius);
+                stroke(r, 12 * th.radius, fade(th.text, .10f + .25f * hov(k)), 1);
+                text(T(names[i][0], names[i][1]), {r.x, r.b() + 4, cw, 22}, 12.5f, th.dim, CENTER, 500);
+                hit(k, r, [this, key, f](const Ev& e) {
+                    wstring n;
+                    if (e.kind == RCLICK) cfg.set(key.c_str(), wstring());
+                    else if (ask_file(h, L"JPG, PNG, BMP, WEBP, HEIC\0*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.heic;*.jxl;*.tif\0", n)) cfg.set(key.c_str(), n), thumbs_asked = false;
+                }, CLICK | RCLICK, T(L"Click to choose, right-click to empty", L"اكبس لتختار، وكليك يمين لتفضّيها"));
+            }
+            y += ch + 36;
+        }
         head(T(L"Moving wallpapers", L"الخلفيات المتحركة"));
         sw(T(L"Moving wallpapers", L"تشغيل الخلفيات المتحركة"), T(L"Off: the picture of Windows is back at once, and no memory is used", L"إذا طفيتها بترجع خلفية الويندوز فوراً وما بتاخذ رام"), "live.on", true);
         pick(T(L"Smoothness", L"نعومة الحركة"), T(L"Smoother needs more of the processor", L"كل ما زادت أخذت من المعالج أكثر"), "live.fps", L"15", {{L"8", T(L"Light", L"خفيفة")}, {L"15", T(L"Normal", L"عادية")}, {L"24", T(L"Smooth", L"ناعمة")}});
         sw(T(L"They notice the mouse", L"بينتبهوا للماوس"), T(L"Eyes follow it, fish swim away", L"العيون بتلحقه، والسمك بيهرب منه"), "live.mouse", true);
         sw(T(L"Rest on battery", L"توقف على البطارية"), L"", "live.bat", true);
         if (static wstring fit; !demo) { wstring f = cfg.s("wall.fit", L"fill"); if (!fit.empty() && f != fit) wall_set(nullptr, L""); fit = f; }
-        text(T(L"They stand still by themselves while windows cover the screen, in a game, and when the PC is locked.", L"بتوقف لحالها لما النوافذ تغطي الشاشة، ووقت اللعب، ولما الجهاز يكون مقفول."), {x + 4, y, w - 8, 40}, 12.5f, th.dim, LEFT, 400, TF_WRAP), y += 44;
+        text(T(L"A film needs the most, about as much as watching it. Its sound stays off.\nThey stand still by themselves while windows cover the screen, in a game, and when the PC is locked.", L"الفيديو أكثر واحد بياخذ من الجهاز، تقريباً زي ما تحضره. وصوته مطفي.\nبتوقف لحالها لما النوافذ تغطي الشاشة، ووقت اللعب، ولما الجهاز يكون مقفول."), {x + 4, y, w - 8, 40}, 12.5f, th.dim, LEFT, 400, TF_WRAP), y += 44;
     }
     // ------------------------------------------------------------ characters
     void p_pets() {
@@ -773,7 +800,7 @@ struct Settings : Window {
             for (auto& k : scene_kinds) o.push_back({k.id, T(k.en, k.arb)});
             vector<wstring> gifs{wl};
             if (!demo) for (HMONITOR s_ : screens_all()) gifs.push_back(cfg.s(live_key(s_).c_str()));
-            for (auto& g : gifs) if (g.rfind(L"gif:", 0) == 0 && std::none_of(o.begin(), o.end(), [&](auto& e) { return e.first == g; })) o.push_back({g, g.substr(g.find_last_of(L'\\') + 1)});
+            for (auto& g : gifs) if (!live_file(g).empty() && std::none_of(o.begin(), o.end(), [&](auto& e) { return e.first == g; })) o.push_back({g, g.substr(g.find_last_of(L'\\') + 1)});
             turn(T(L"Wallpaper", L"الخلفية"), T(L"On all screens", L"على كل الشاشات"), mode_key(m, "wall"), wl, o);
             o = {{L"", T(L"Leave it", L"خليه")}};
             for (auto& d : sound.outs) o.push_back(d);
@@ -1068,7 +1095,7 @@ struct Settings : Window {
         text(T(L"Settings", L"الإعدادات"), {r.x + 70, r.y + 43, 130, 18}, 12, th.dim);
         struct P { const wchar_t *k, *n; wchar_t i; };
         const P ps[] = {{L"look", T(L"Look", L"المظهر"), 0xE790}, {L"bar", T(L"Bar", L"البار"), 0xE700}, {L"dock", T(L"Dock", L"الدوك"), 0xE90E}, {L"island", T(L"Island", L"الجزيرة"), 0xE7F4}, {L"panels", T(L"Panels and weather", L"اللوحات والطقس"), 0xE71D},
-            /* p_wall() is not in the list yet: the moving wallpapers still need too much of the processor */ {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"wins", T(L"Windows", L"النوافذ"), 0xE737}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE727}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
+            {L"wall", T(L"Wallpapers", L"الخلفيات"), 0xEB9F}, {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"wins", T(L"Windows", L"النوافذ"), 0xE737}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE727}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
             {L"day", T(L"Your day", L"يومك"), 0xE787}, {L"tools", T(L"Quick tools", L"الأدوات السريعة"), 0xE90F}, {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"modes", T(L"Modes and screen time", L"الأوضاع ووقت الشاشة"), 0xE821}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Games", L"الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
         float sy = r.y + 80, lines = 0, names = 0;
         for (auto& p : ps) (p.i ? names : lines) += 1;
