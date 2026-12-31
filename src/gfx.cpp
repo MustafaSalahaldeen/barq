@@ -108,11 +108,55 @@ static std::unordered_map<TextKey, Wide, TextHash> widths_;
 namespace { struct Emo { ComPtr<ID2D1Bitmap> b; ULONGLONG used = 0; }; }
 static std::map<std::tuple<wstring, int, int, unsigned>, Emo> emojis_; // by its text, size, how large the screen shows it, and colour
 constexpr size_t MOST_LINES = 600;
+// The glass and the shadow behind a panel are the dearest part of it and stay the same from one picture to the next. Whoever
+// asks for the same one a second time gets it painted once more, into a picture that is kept.
+struct Plate { ComPtr<ID2D1Bitmap> b; ULONGLONG used = 0; int x = 0, y = 0, w = 0, h = 0; };
+static std::map<vector<float>, Plate> plates_;
+void plates_drop() { plates_.clear(); }
+static Plate* plate(vector<float> key, Rc area, const std::function<void(ID2D1RenderTarget*)>& f) { // null: paint it yourself
+    D2D1::Matrix3x2F at;
+    rt->GetTransform(&at);
+    if (at._12 || at._21 || at._11 <= 0 || at._22 <= 0 || std::any_of(key.begin(), key.end(), [](float f) { return !std::isfinite(f); })) return nullptr;
+    int x = (int)floorf(area.x * at._11 + at._31) - 1, y = (int)floorf(area.y * at._22 + at._32) - 1, w = (int)ceilf(area.r() * at._11 + at._31) + 1 - x, h = (int)ceilf(area.b() * at._22 + at._32) + 1 - y;
+    if (w <= 0 || h <= 0 || (long long)w * h > 1000000) return nullptr;
+    key.insert(key.end(), {at._11, at._22, at._31, at._32});
+    ULONGLONG now = GetTickCount64();
+    auto i = plates_.find(key);
+    if (i == plates_.end()) { // something that grows or moves is never asked for twice
+        if (plates_.size() > 60) std::erase_if(plates_, [&](auto& e) { return !e.second.b || now - e.second.used > 3000; });
+        if (plates_.size() <= 60) plates_[std::move(key)].used = now;
+        return nullptr;
+    }
+    Plate& q = i->second;
+    q.used = now;
+    if (!q.b) {
+        ComPtr<ID2D1BitmapRenderTarget> o;
+        D2D1_SIZE_F dip{(float)w, (float)h};
+        D2D1_SIZE_U dots{(UINT32)w, (UINT32)h};
+        if (FAILED(rt->CreateCompatibleRenderTarget(&dip, &dots, nullptr, D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE, &o))) return nullptr;
+        at._31 -= x, at._32 -= y;
+        o->BeginDraw(), o->Clear(D2D1::ColorF(0, 0, 0, 0)), o->SetTransform(at);
+        f(o.Get());
+        if (FAILED(o->EndDraw()) || FAILED(o->GetBitmap(&q.b))) return q.b.Reset(), nullptr;
+        q.x = x, q.y = y, q.w = w, q.h = h;
+    }
+    return &q;
+}
+static void plate_put(const Plate& q, int x, int y, int w, int h) { // a part of it, dot onto dot
+    w = std::min(w, q.w - x), h = std::min(h, q.h - y);
+    if (w <= 0 || h <= 0) return;
+    D2D1::Matrix3x2F at;
+    rt->GetTransform(&at), rt->SetTransform(D2D1::Matrix3x2F::Identity());
+    D2D1_RECT_F to{(float)q.x + x, (float)q.y + y, (float)q.x + x + w, (float)q.y + y + h}, of{(float)x, (float)y, (float)x + w, (float)y + h};
+    rt->DrawBitmap(q.b.Get(), &to, 1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, &of);
+    rt->SetTransform(at);
+}
 void text_trim(ULONGLONG age) { // forgets what was not painted for so many milliseconds
     ULONGLONG now = GetTickCount64();
     std::erase_if(lines_, [&](auto& e) { return now - e.second.used >= age; });
     std::erase_if(widths_, [&](auto& e) { return now - e.second.used >= age; });
     std::erase_if(emojis_, [&](auto& e) { return now - e.second.used >= age; });
+    std::erase_if(plates_, [&](auto& e) { return now - e.second.used >= (e.second.w * e.second.h > 200000 ? std::min<ULONGLONG>(age, 1000) : age); });
 }
 static void write(const wchar_t* t, size_t n, IDWriteTextFormat* f, Rc r, ID2D1Brush* b, D2D1_DRAW_TEXT_OPTIONS o) {
     if (n > 300) return rt->DrawTextW(t, (UINT32)n, f, rf(r), b, o); // long ones are rare and large
@@ -196,41 +240,60 @@ void Surface::stroke(Rc r, float rad, Col c, float w) {
 void Surface::shadow(Rc r, float rad, float size, float a) {
     if (!cfg.b("look.shadow", true)) return;
     r = m(r);
-    for (float d = 1; d < size; d += 2) { // only the rim is painted, so it costs next to nothing
-        float k = 1 - d / size;
-        Rc o = r.in(-d);
-        o.y += size * .18f;
-        rt->DrawRoundedRectangle({rf(o), rad + d, rad + d}, ink(rgb(0, a * k * k)), 2.2f);
-    }
+    auto rim = [&](ID2D1RenderTarget* to) {
+        ComPtr<ID2D1SolidColorBrush> c;
+        if (FAILED(to->CreateSolidColorBrush(D2D1::ColorF(0), &c))) return;
+        for (float d = 1; d < size; d += 2) { // only the rim is painted
+            float k = 1 - d / size;
+            Rc o = r.in(-d);
+            o.y += size * .18f;
+            c->SetColor(cf(rgb(0, a * k * k)));
+            to->DrawRoundedRectangle({rf(o), rad + d, rad + d}, c.Get(), 2.2f);
+        }
+    };
+    const float low = size * .18f, out = size + 2;
+    Plate* q = plate({1, r.x, r.y, r.w, r.h, rad, size, a}, {r.x - out, r.y - out + low, r.w + 2 * out, r.h + 2 * out}, rim);
+    if (!q) return rim(rt.Get());
+    D2D1::Matrix3x2F at;
+    rt->GetTransform(&at);
+    int e = std::min((int)ceilf((out + rad + low + 3) * at._11) + 2, std::min(q->w, q->h) / 2); // nothing of it is in the middle
+    plate_put(*q, 0, 0, q->w, e), plate_put(*q, 0, q->h - e, q->w, e);
+    plate_put(*q, 0, e, e, q->h - 2 * e), plate_put(*q, q->w - e, e, e, q->h - 2 * e);
 }
 void Surface::glass(Rc r, float rad, float solid) {
     Rc q = m(r);
     rad = std::min({rad, q.w / 2, q.h / 2});
     if (q.w <= 0 || q.h <= 0) return;
     Wall* w = th.blur ? wall_of(mon) : nullptr;
-    if (w && w->bmp) {
-        // What is behind a bar is the wallpaper, so a small blurred copy of it is the glass.
-        MONITORINFO mi{sizeof mi};
-        GetMonitorInfoW(mon, &mi);
-        float sx = (mi.rcMonitor.right - mi.rcMonitor.left) / s / w->w, sy = (mi.rcMonitor.bottom - mi.rcMonitor.top) / s / w->h;
-        if (demo) sx = 1920.f / w->w, sy = 1080.f / w->h, mi.rcMonitor = {};
-        ComPtr<ID2D1BitmapBrush> bb;
-        rt->CreateBitmapBrush(w->bmp.Get(), D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP),
-                              D2D1::BrushProperties(1, D2D1::Matrix3x2F::Scale(sx, sy) * D2D1::Matrix3x2F::Translation((mi.rcMonitor.left - px) / s, (mi.rcMonitor.top - py) / s)), &bb);
-        if (bb) rt->FillRoundedRectangle({rf(q), rad, rad}, bb.Get());
-    }
+    MONITORINFO mi{sizeof mi};
+    if (w && w->bmp) GetMonitorInfoW(mon, &mi);
     Col t = th.tint;
     t.a += (1 - t.a) * solid;
-    rt->FillRoundedRectangle({rf(q), rad, rad}, ink(t));
-    // Light falls on the upper edge.
-    ComPtr<ID2D1GradientStopCollection> gs;
-    Col a = th.neon ? fade(th.accent, .95f) : rgb(0xffffff, th.light ? .8f : .30f), b = th.neon ? rgb(0x3ad7ff, .55f) : rgb(0xffffff, th.light ? .25f : .06f);
-    D2D1_GRADIENT_STOP st[2] = {{0, cf(a)}, {1, cf(b)}};
-    rt->CreateGradientStopCollection(st, 2, &gs);
-    ComPtr<ID2D1LinearGradientBrush> lg;
-    rt->CreateLinearGradientBrush({{q.x, q.y}, {th.neon ? q.r() : q.x, q.y + std::min(q.h, 90.f)}}, gs.Get(), &lg);
-    Rc e = q.in(.5f);
-    if (lg) rt->DrawRoundedRectangle({rf(e), rad - .5f, rad - .5f}, lg.Get(), th.neon ? 1.4f : 1.f);
+    auto paint_ = [&](ID2D1RenderTarget* to) {
+        if (w && w->bmp) {
+            // What is behind a bar is the wallpaper, so a small blurred copy of it is the glass.
+            float sx = (mi.rcMonitor.right - mi.rcMonitor.left) / s / w->w, sy = (mi.rcMonitor.bottom - mi.rcMonitor.top) / s / w->h;
+            if (demo) sx = 1920.f / w->w, sy = 1080.f / w->h, mi.rcMonitor = {};
+            ComPtr<ID2D1BitmapBrush> bb;
+            to->CreateBitmapBrush(w->bmp.Get(), D2D1::BitmapBrushProperties(D2D1_EXTEND_MODE_CLAMP, D2D1_EXTEND_MODE_CLAMP),
+                                  D2D1::BrushProperties(1, D2D1::Matrix3x2F::Scale(sx, sy) * D2D1::Matrix3x2F::Translation((mi.rcMonitor.left - px) / s, (mi.rcMonitor.top - py) / s)), &bb);
+            if (bb) to->FillRoundedRectangle({rf(q), rad, rad}, bb.Get());
+        }
+        ComPtr<ID2D1SolidColorBrush> c;
+        if (SUCCEEDED(to->CreateSolidColorBrush(cf(t), &c))) to->FillRoundedRectangle({rf(q), rad, rad}, c.Get());
+        // Light falls on the upper edge.
+        ComPtr<ID2D1GradientStopCollection> gs;
+        Col a = th.neon ? fade(th.accent, .95f) : rgb(0xffffff, th.light ? .8f : .30f), b = th.neon ? rgb(0x3ad7ff, .55f) : rgb(0xffffff, th.light ? .25f : .06f);
+        D2D1_GRADIENT_STOP st[2] = {{0, cf(a)}, {1, cf(b)}};
+        to->CreateGradientStopCollection(st, 2, &gs);
+        ComPtr<ID2D1LinearGradientBrush> lg;
+        to->CreateLinearGradientBrush({{q.x, q.y}, {th.neon ? q.r() : q.x, q.y + std::min(q.h, 90.f)}}, gs.Get(), &lg);
+        Rc e = q.in(.5f);
+        if (lg) to->DrawRoundedRectangle({rf(e), rad - .5f, rad - .5f}, lg.Get(), th.neon ? 1.4f : 1.f);
+    };
+    Plate* k = plate({2, q.x, q.y, q.w, q.h, rad, t.r, t.g, t.b, t.a, th.accent.r, th.accent.g, th.accent.b, (float)(th.neon * 2 + th.light), (float)(w && w->bmp), s,
+                      (float)(mi.rcMonitor.left - px), (float)(mi.rcMonitor.top - py), (float)mi.rcMonitor.right, (float)mi.rcMonitor.bottom, (float)demo}, q, paint_);
+    k ? plate_put(*k, 0, 0, k->w, k->h) : paint_(rt.Get());
 }
 void Surface::img(ID2D1Bitmap* b, Rc r, float rad, float a) {
     if (!b) return;

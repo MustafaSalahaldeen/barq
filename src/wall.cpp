@@ -100,7 +100,7 @@ Wall* wall_of(HMONITOR m) {
 }
 
 void wall_load() {
-    walls.clear();
+    walls.clear(), plates_drop();
     auto add = [](HMONITOR m, vector<uint32_t> px, int w, int h, bool main) {
         if (main) wall_accent = accent_of(px);
         blur(px, w, h, std::max(1, (int)(cfg.f("look.blur", .5f) * 12)));
