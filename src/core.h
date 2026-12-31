@@ -573,7 +573,7 @@ void wall_back(HMONITOR m);                // the one from before
 bool wall_had(HMONITOR m);
 
 // ---------------------------------------------------------------- the pieces
-struct Note { wstring emo; wchar_t icon = 0; wstring title, sub; Col col{0, 0, 0, 0}; };
+struct Note { wstring emo; wchar_t icon = 0; wstring title, sub; Col col{0, 0, 0, 0}; wstring pic; std::function<void()> go; }; // pic: the icon of this program; go: what a click does
 void note_say(const Note& n, int ms, bool all = false); // the island tells it
 void banner_show(const wchar_t* emo, const wstring& title, const wstring& sub, int ms, bool always); // over a game
 void notes_save();
@@ -601,6 +601,13 @@ void glass_refresh();
 void glass_end();
 void overlay_build();
 void overlay_tick();
+// ---------------------------------------------------------------- the notifications of Windows
+struct News { wstring title, text; };
+extern int news_state;                     // 0 off, 1 runs, 2 Windows does not allow it, 3 being asked
+void news_sync();
+void news_again();
+void news_tick();
+bool news_wants(const wstring& id);
 // ---------------------------------------------------------------- the shelf in the island
 extern vector<wstring> shelf;
 extern HMONITOR shelf_over;

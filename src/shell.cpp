@@ -318,7 +318,7 @@ struct Island : Surface {
             else if (e.kind == WHEEL && (state == TRACK || state >= MUSIC) && GetKeyState(VK_CONTROL) >= 0 && pages().size() > 1) page_turn(-e.wheel);
             else if (e.kind == WHEEL) set_volume(std::clamp(sound.vol + e.wheel * .02f, 0.f, 1.f)), island_say(0), shell_update();
             else if (e.kind == MCLICK) media_cmd(0);
-            else if (state == NOTE) note_until = 0;
+            else if (state == NOTE) { note_until = 0; if (auto f = note_now.go) f(); }
             else panel_open(L"home", e.rect, mon);
         };
         hit(id("island"), r, over_, CLICK | RCLICK | WHEEL | MCLICK);
@@ -355,7 +355,8 @@ struct Island : Surface {
         } else if (st == NOTE) {
             Rc b{r.x + 11, r.cy() - 20, 40, 40};
             fill(b, 20, note_now.col.a > 0 ? fade(note_now.col, a) : fade(th.fill2, a));
-            if (!note_now.emo.empty()) emoji(note_now.emo.c_str(), b, 21);
+            if (auto* p = note_now.pic.empty() ? nullptr : icon(note_now.pic)) img(p, b.in(7), 0, a);
+            else if (!note_now.emo.empty()) emoji(note_now.emo.c_str(), b, 21);
             else if (note_now.icon) glyph(note_now.icon, b, 17, c);
             if (note_now.col.a > 0) stroke(b, 20, fade(th.line, a));
             text(note_now.title, {r.x + 62, r.y + 9, r.w - 80, 24}, 15, t, LEFT, 650), text(note_now.sub, {r.x + 62, r.y + 32, r.w - 80, 20}, 12.5f, d);

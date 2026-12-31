@@ -66,6 +66,7 @@ void config_changed(const string& k) {
     if (is("glass.")) SetTimer(host, T_GLASS, 100, nullptr);
     if (is("overlay.")) overlay_build();
     if (is("weather.unit")) weather_load();
+    if (is("news.on")) news_sync();
     if (is("live.")) SetTimer(host, T_WALL, 900, nullptr);
     if ((is("keys.") || is("tasks.")) && !try_mode) keys_start();
     // A slider sends sixty changes a second. The window it is in follows at once, all others a few times a second.
@@ -86,7 +87,7 @@ static void tick() {
     ++n;
     PROF("tick");
     pray_tick();
-    live_tick(locked || calm_on || play.on);
+    live_tick(locked || calm_on || play.on), news_tick();
     if (locked) return; // nobody is looking
     bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
     if (two) play_tick();
@@ -190,6 +191,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 0) pray_say((int)l & 255, (int)l >> 8 & 255, (int)l >> 16, false);
         if (w == 14) { extern int test_sec; test_sec = (int)l, touch_all(); }
         if (w == 15) again_sample();
+        if (w == 17) { extern void test_news(); test_news(); }
         if (w == 16) { extern int test_strip; test_strip = (int)l, SetTimer(h, T_BUILD, 50, nullptr); }
         if (w == 1) bats = {{L"Headphones", (int)l, 0xE7F6, false}, {L"Mouse", 71, 0xE962, false}}, shell_update();
         if (w == 2) media_pause();
@@ -337,6 +339,7 @@ bool selftest_scenes();
 bool selftest_pets();
 bool selftest_live();
 bool selftest_shelf();
+bool selftest_news();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -353,6 +356,7 @@ static int selftest() {
     check(selftest_tunes(), "which of several songs is shown");
     check(selftest_clips(), "reels do not move the island, songs do");
     check(selftest_shelf(), "files on the shelf");
+    check(selftest_news(), "what a notification says");
     check(selftest_again(), "what was open the last time");
     check(selftest_tasks(), "the task manager reads what runs");
     check(selftest_room(), "the dock stands at the edge of the screen");
@@ -488,7 +492,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     tool_keys();
     if (!try_mode) keys_start();
     media_init(), radios_get(), weather_load(), again_init();
-    glass_refresh(), live_sync();
+    glass_refresh(), live_sync(), news_sync();
     SetCoalescableTimer(host, T_TICK, 1000, nullptr, 150);
     SetTimer(host, T_TRIM, 6000, nullptr);
     if (has(L"--settings")) settings_open(arg(L"--settings").c_str());

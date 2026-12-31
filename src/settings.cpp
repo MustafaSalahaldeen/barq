@@ -270,6 +270,29 @@ struct Settings : Window {
         sw(T(L"Keyboard language", L"لغة الكيبورد"), T(L"Arabic or English, the moment you switch", L"عربي أو إنجليزي، لحظة ما تبدّل"), "island.lang", true);
         sw(T(L"Copied", L"تم النسخ"), L"", "island.copy", true);
         sw(T(L"Timer is over", L"انتهاء المؤقت"), L"", "island.timer", true);
+        head(T(L"Notifications of Windows", L"إشعارات الويندوز"));
+        sw(T(L"Show them in the island", L"تظهر بالجزيرة"), T(L"Barq shows them and forgets them. Windows asks for your permission once.", L"برق بيعرضها وبينساها، وما بيحفظ إشي منها. والويندوز بيسألك الإذن مرة."), "news.on", false);
+        if (cfg.b("news.on", false)) {
+            if (news_state == 2 && !demo) {
+                row(T(L"Windows does not allow it yet", L"الويندوز لسا مش سامح"), T(L"Allow access to notifications, then try again", L"اسمح بالوصول للإشعارات، وبعدها جرّب كمان مرة"), 58, 260, 0xE7BA);
+                button(id("nws"), {x + w - 246, y - 58, 116, 38}, 0, T(L"Open", L"افتح"), [] { ShellExecuteW(nullptr, nullptr, L"ms-settings:privacy-notifications", nullptr, nullptr, SW_SHOWNORMAL); });
+                button(id("nwa"), {x + w - 124, y - 58, 110, 38}, 0, T(L"Try again", L"جرّب"), [] { news_again(); }, true);
+            }
+            sw(T(L"With the words of the message", L"مع نص الرسالة"), T(L"Off: only which program it is", L"إذا طفيتها بيبيّن اسم البرنامج بس"), "news.text", true);
+            sw(T(L"During games as well", L"وقت اللعب كمان"), L"", "news.game", false);
+            num(T(L"How long they stay", L"قديش بتضل"), T(L"Seconds", L"ثواني"), "news.secs", 2, 15, 5, L"%.0f", 1);
+            auto a = cfg.list("news.apps", L"", L'|'), m = cfg.list("news.mute", L"", L'|');
+            text(a.empty() ? T(L"Programs show up here after their first notification, so you can silence each one.", L"البرامج بتطلع هون بعد أول إشعار منها، وبتقدر تسكّت كل واحد لحاله.")
+                           : T(L"Which programs may:", L"مين مسموحله:"), {x + 4, y, w - 8, 24}, 12.5f, th.dim), y += 28;
+            for (size_t i = 0; i < a.size(); ++i) {
+                size_t c = a[i].find(L'>');
+                if (c == wstring::npos) continue;
+                wstring who = a[i].substr(0, c);
+                bool on = std::find(m.begin(), m.end(), who) == m.end();
+                Rc r = row(a[i].substr(c + 1), L"", 46, 80);
+                toggle(id("nwsw", i), {r.r() - 60, r.cy() - 12, 44, 24}, on, [m, who](bool v) mutable { if (v) std::erase(m, who); else m.push_back(who); cfg.setlist("news.mute", m, L'|'); });
+            }
+        }
     }
     void p_panels() {
         title(T(L"Panels and weather", L"اللوحات والطقس"), T(L"Start, clipboard, keys and the town for the weather.", L"قائمة ابدأ، الحافظة، الأزرار، ومدينة الطقس."));
