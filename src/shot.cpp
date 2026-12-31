@@ -312,6 +312,7 @@ struct Shot {
 };
 static Shot* shot = nullptr;
 static std::function<void(RECT)> pick; // somebody else only wants to know which part (gif.cpp)
+static std::function<void(vector<uint32_t>, int, int)> pick_px; // or they want that part as it was when everything stood still
 static wstring pick_hint;
 static void shot_close();
 static void shot_out(bool save) {
@@ -321,8 +322,16 @@ static void shot_out(bool save) {
     int w = shot->out.w, h = shot->out.h;
     shot_close(), finish(std::move(px), w, h, save);
 }
+static void shot_float() { // it stays where it is, above everything (floats.cpp)
+    if (!shot || !shot->chosen) return;
+    shot->typed(), GdiFlush();
+    vector<uint32_t> px(shot->out.px, shot->out.px + (size_t)shot->out.w * shot->out.h);
+    int w = shot->out.w, h = shot->out.h;
+    RECT at = shot->on_screen();
+    shot_close(), float_pixels(std::move(px), w, h, &at);
+}
 struct ShotBar : Surface {
-    static constexpr float BW = 704, BH = 48, E = 14;
+    static constexpr float BW = 746, BH = 48, E = 14;
     ShotBar() { rtl = ar; }
     void closed() override { dead = true; }
     void paint() override {
@@ -364,9 +373,10 @@ struct ShotBar : Surface {
         }
         gap();
         iconbtn(id("shundo"), {x, y, 36, 36}, 0xE7A7, [] { if (shot) shot->undo(); }, T(L"Undo  Ctrl+Z", L"تراجع  Ctrl+Z"), 15), x += 42;
-        float bw = (r.r() - 7 - 36 - 4 - x - 6) / 2;
+        float bw = (r.r() - 7 - 36 - 4 - x - 6 - 42) / 2;
         button(id("shcopy"), {x, y, bw, 36}, 0xE8C8, T(L"Copy", L"نسخ"), [] { shot_out(false); }, true), x += bw + 6;
         button(id("shsave"), {x, y, bw, 36}, 0xE74E, T(L"Save", L"حفظ"), [] { shot_out(true); }), x += bw + 4;
+        iconbtn(id("shfloat"), {x, y, 36, 36}, 0xE840, [] { shot_float(); }, T(L"Keep it floating above all windows  P", L"خليها طافية فوق النوافذ  P"), 15), x += 40;
         iconbtn(id("shclose"), {x, y, 36, 36}, 0xE711, [] { shot_close(); }, T(L"Close  Esc", L"إغلاق  Esc"), 12);
     }
 };
@@ -393,13 +403,23 @@ static void shot_close() {
     if (!shot) return;
     Shot* s = shot;
     shot = nullptr; // first of all: destroying the window comes back here
-    pick = nullptr;
+    pick = nullptr, pick_px = nullptr;
     tip_hide();
     if (s->bar) SetWindowLongPtrW(s->bar->h, GWLP_HWNDPARENT, 0), s->bar->hide(false);
     DestroyWindow(s->h);
     delete s;
 }
 bool Shot::picked(RECT r) {
+    if (pick_px) {
+        RECT s;
+        vector<uint32_t> px;
+        auto f = std::move(pick_px);
+        OffsetRect(&r, -shot->v.left, -shot->v.top), GdiFlush();
+        if (IntersectRect(&s, &r, &(const RECT&)RECT{0, 0, shot->raw.w, shot->raw.h}))
+            for (int y = s.top; y < s.bottom; ++y) px.insert(px.end(), shot->raw.px + (size_t)y * shot->raw.w + s.left, shot->raw.px + (size_t)y * shot->raw.w + s.right);
+        shot_close(), f(std::move(px), s.right - s.left, s.bottom - s.top);
+        return true;
+    }
     if (!pick) return false;
     auto f = std::move(pick);
     shot_close(), f(r);
@@ -456,7 +476,7 @@ void Shot::paint(HDC dc, RECT d) {
             auto& q = *(Q*)p;
             float k = dpi_of(m);
             int cx = (r->left + r->right) / 2 - q.s->v.left, y = r->top - q.s->v.top + (int)(40 * k), w = std::min((int)(250 * k), (int)(r->right - r->left) / 2 - 4);
-            tag(q.m, {cx - w, y, cx + w, y + (int)(38 * k)}, pick ? pick_hint : wstring(T(L"Drag over a part  ·  Click: the whole screen  ·  Esc to cancel", L"اسحب فوق الجزء  ·  كبسة: الشاشة كلها  ·  Esc للإلغاء")), (int)(14 * k));
+            tag(q.m, {cx - w, y, cx + w, y + (int)(38 * k)}, pick || pick_px ? pick_hint : wstring(T(L"Drag over a part  ·  Click: the whole screen  ·  Esc to cancel", L"اسحب فوق الجزء  ·  كبسة: الشاشة كلها  ·  Esc للإلغاء")), (int)(14 * k));
             return TRUE;
         }, (LPARAM)&q);
     }
@@ -610,6 +630,7 @@ static LRESULT CALLBACK shot_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else if (ctrl && w == 'Y') q->redo();
         else if ((ctrl && w == 'C') || w == VK_RETURN) shot_out(false);
         else if (ctrl && w == 'S') shot_out(true);
+        else if (!ctrl && w == 'P') shot_float();
         else if (!ctrl && w >= '1' && w < '1' + TOOLS) q->set_tool((int)w - '1');
         return 0;
     }
@@ -697,6 +718,10 @@ RECT mark_box(int kind, const vector<P2>& at, float w) { return box_of({kind, at
 void shot_pick(const wstring& hint, std::function<void(RECT)> done) { // only which part of the screen
     if (!shot) shot_open();
     if (shot) pick_hint = hint, pick = std::move(done), InvalidateRect(shot->h, nullptr, FALSE);
+}
+void shot_pick_pixels(const wstring& hint, std::function<void(vector<uint32_t>, int, int)> done) {
+    if (!shot) shot_open();
+    if (shot) pick_hint = hint, pick_px = std::move(done), InvalidateRect(shot->h, nullptr, FALSE);
 }
 string png_bytes(const vector<uint32_t>& px, int w, int h) { return png_of(px, w, h); }
 bool picture_copy(const vector<uint32_t>& px, int w, int h, const string& png) { return to_clipboard(px, w, h, png); }

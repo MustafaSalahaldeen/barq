@@ -122,6 +122,7 @@ static const Page pages[] = {
     {L"barq:clock", L"Clock: timers, stopwatch, cities", L"الساعة: مؤقتات وساعة توقيف ومدن"}, {L"barq:voice", L"Voice notes", L"ملاحظات صوتية"}, {L"barq:week", L"Report of the week", L"تقرير الأسبوع"},
     {L"barq:remote", L"Phone as a remote", L"الموبايل ريموت"}, {L"barq:send", L"Send a file to another PC", L"ابعت ملف لجهاز ثاني"}, {L"barq:rules", L"Rules: when this, do that", L"القواعد: لما يصير هيك، اعمل هيك"}, {L"barq:past", L"Time machine for windows", L"آلة الزمن للنوافذ"},
     {L"barq:board", L"Whiteboard", L"لوح الرسم"}, {L"barq:mycards", L"Make a desktop card", L"صمّم كرت لسطح المكتب"}, {L"barq:find", L"Text inside screenshots", L"نص جوّا اللقطات"}, {L"barq:listen", L"Say a command (voice)", L"احكي أمر بالصوت"},
+    {L"barq:float", L"Floating picture above all windows", L"صورة طافية فوق النوافذ"}, {L"barq:readqr", L"Read a QR code from the screen", L"اقرأ رمز QR من الشاشة"}, {L"barq:sessions", L"Game sessions", L"جلسات اللعب"}, {L"barq:backup", L"Backup of all settings", L"نسخة احتياط للإعدادات"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -758,7 +759,7 @@ struct Home : Panel {
 // ================================================================ clipboard
 struct ClipPanel : Panel {
     ClipPanel() { which = L"clip"; }
-    SIZE size() override { return {400, std::min(560, 76 + std::max(2, (int)clips.size()) * 58)}; }
+    SIZE size() override { return {400, std::min(560, 76 + std::max(2, (int)clips.size()) * 58 + (float_clip_there() ? 52 : 0))}; }
     void paint() override {
         grow();
         Rc r = Rc{0, 0, W(), H()}.in(SH);
@@ -766,6 +767,14 @@ struct ClipPanel : Panel {
         text(T(L"Clipboard", L"الحافظة"), {r.x + 20, r.y + 14, 200, 32}, 17, th.text, LEFT, 650);
         if (!clips.empty()) iconbtn(id("clr"), {r.r() - 48, r.y + 14, 32, 32}, 0xE74D, [] { std::erase_if(clips, [](auto& c) { return !c.pinned; }); }, T(L"Clear all but the pinned", L"امسح الكل ما عدا المثبت"));
         Rc b{r.x + 12, r.y + 56, r.w - 24, r.h - 68};
+        if (float_clip_there()) { // a picture was copied: it can float above the windows
+            Rc q{b.x, b.y, b.w, 46};
+            uint64_t k = id("clipfloat");
+            fill(q, 13 * th.radius, mix(th.fill, th.fill2, hov(k))), glyph(0xEB9F, {q.x + 10, q.y, 24, q.h}, 14, th.accent);
+            text(T(L"A picture. Click to float it above the windows.", L"صورة. اكبس لتطوف فوق النوافذ."), {q.x + 42, q.y, q.w - 84, q.h - 1}, 13, th.text), glyph(0xE840, {q.r() - 36, q.y, 24, q.h}, 14, th.dim);
+            hit(k, q, [](const Ev&) { panels_close(), float_clip(); });
+            b.y += 52, b.h -= 52;
+        }
         if (clips.empty()) {
             glyph(0xE77F, {b.x, b.y, b.w, 50}, 24, th.dim);
             text(T(L"What you copy shows up here. It stays in memory and is gone when Barq closes.", L"أي إشي بتنسخه بيطلع هون. بضل بالذاكرة بس، وبيختفي لما يسكّر برق."), {b.x + 30, b.y + 48, b.w - 60, 50}, 12.5f, th.dim, CENTER, 400, TF_WRAP | TF_TOP);
@@ -836,9 +845,11 @@ struct ShelfPanel : Panel {
             fill(q, 13 * th.radius, mix(th.fill, th.fill2, o));
             if (auto* p = icon(f)) img(p, {q.x + 10, q.y + 9, 28, 28});
             else glyph(0xE8A5, {q.x + 10, q.y, 28, q.h}, 18, th.dim);
-            text(shelf_name(f), {q.x + 48, q.y, q.w - 120, q.h - 1}, 13, th.text, LEFT, 500);
+            bool pic_ = float_can(f);
+            text(shelf_name(f), {q.x + 48, q.y, q.w - (pic_ ? 150 : 120), q.h - 1}, 13, th.text, LEFT, 500);
             hit(k, q, [this, f](const Ev& e) { if (e.kind == DOWN) held = 0, shelf_pull(h, {f}); }, DOWN, f);
             if (cfg.b("check.shelf", true)) iconbtn(kx ^ 3, {q.r() - 68, q.y + 8, 30, 30}, 0xEA18, [f] { panels_close(), check_open(f); }, T(L"Check it before opening it", L"افحصه قبل ما تفتحه"), 13);
+            if (pic_) iconbtn(kx ^ 5, {q.r() - 98, q.y + 8, 30, 30}, 0xE840, [f] { panels_close(), float_file(f); }, T(L"Float it above the windows", L"طوّفها فوق النوافذ"), 13);
             iconbtn(kx, {q.r() - 38, q.y + 8, 30, 30}, 0xE711, [f] { shelf_remove({f}); }, T(L"Take it off the shelf", L"شيله عن الرف"), 11);
         }
         unclip(), trim_hits(from, b);
