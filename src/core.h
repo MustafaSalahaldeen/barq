@@ -1322,3 +1322,55 @@ void five_key(int n);                      // 340 to 359
 void five_end();
 bool five_go(const wstring& what);         // "barq:board" and so on
 bool five_test(int n, int l);              // for tests
+
+// ---------------------------------------------------------------- floating pictures, reading QR codes, backup of the settings, game sessions
+// (desk.cpp calls them all; floats, qrread, archive, plays .cpp)
+void desk_init();
+void desk_tick(bool locked);               // once a second
+void desk_changed(const string& key);
+void desk_end();
+bool desk_go(const wstring& what);         // "barq:float" and so on
+bool desk_test(int n, int l);              // for tests, 360 to 379
+
+constexpr int PLAY_DAYS = 28;
+struct PlaySum { wstring name, exe; int all = 0, weeks = 0, n = 0, longest = 0; wstring last, clock; int day[PLAY_DAYS]{}; }; // seconds; day: the last one is today; clock: "21:40" or nothing
+string plays_put(const string& old, const wstring& day, const wstring& exe, const wstring& name, int sec, const wstring& clock);
+vector<PlaySum> plays_all();
+wstring plays_key(const wstring& name);    // the same for "Rocket League" and "Rocket League (R)"
+wstring plays_words(const PlaySum& p);
+void plays_bars(Surface& u, Rc r, const vector<PlaySum>& v, const wstring& only, bool tips);
+void plays_open(const wstring& exe = L"");
+void plays_changed();
+void plays_tick();
+void plays_rows(Surface& u, Rows& s);
+
+void floats_init();
+void floats_tick();
+void floats_changed();
+void floats_end();
+void floats_menu();                        // which there are, a new one, all of them away
+bool float_can(const wstring& file);       // a picture, by its name
+void float_file(const wstring& file);
+void float_clip();                         // the picture in the clipboard
+bool float_clip_there();
+void float_pixels(vector<uint32_t> px, int w, int h, const RECT* at); // at: where it was on the screen
+void float_rows(Surface& u, Rows& s);
+void shot_pick_pixels(const wstring& hint, std::function<void(vector<uint32_t>, int, int)> done); // shot.cpp: that part of the frozen picture
+
+void readqr_soon(bool whole);              // after the panel it was started from is gone; whole: the screen with the mouse
+void readqr_rows(Surface& u, Rows& s);
+struct QrText { wstring text; int ver = 0, level = 0, fixed = 0, part = 0, parts = 0; }; // fixed: how many bytes had to be put right
+vector<QrText> qr_find(const vector<uint32_t>& px, int w, int h); // all codes in a picture; slow, not on the UI thread
+// from qr.cpp, for the reader: the parts of the standard both share
+int qr_bytes(int v);
+vector<int> qr_marks(int v);
+bool qr_flips(int mask, int x, int y);
+void qr_fixed(int v, vector<uint8_t>& dark, vector<uint8_t>& fixed);
+int qr_version_bits(int v);
+bool qr_squares(const string& t, int level, int mask, vector<uint8_t>& m, int& n); // makes one; level: 0 L, 1 M, 2 Q, 3 H
+void qr_blocks(int v, int level, int& extra, int& blocks);
+
+void arc_start();                          // main.cpp, before the settings are read: what was allowed to be restored takes its place now
+void arc_tick();
+void arc_open(const wstring& file = L"");
+void arc_rows(Surface& u, Rows& s);

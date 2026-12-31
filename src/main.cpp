@@ -534,6 +534,10 @@ static int selftest() {
     check(selftest_seek(), "text inside screenshots: kept, broken files, found in both languages");
     extern bool selftest_speak();
     check(selftest_speak(), "voice commands: all that can be said is understood, what is dangerous asks");
+    extern bool selftest_floats();
+    check(selftest_floats(), "floating pictures stay on their screen, broken files");
+    extern bool selftest_plays();
+    check(selftest_plays(), "game sessions, old lines, and the word after a long time");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");

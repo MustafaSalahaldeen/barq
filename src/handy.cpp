@@ -440,16 +440,9 @@ static wstring played_file() { return data_dir() + L"\\played.txt"; }
 static wstring stamp(const SYSTEMTIME& t) { return fmt(L"%04d-%02d-%02d", t.wYear, t.wMonth, t.wDay); }
 void played_add(const wstring& exe, const wstring& name, int sec) {
     if (demo) return;
-    wstring day = stamp(today()), o, all = wide(read_file(played_file()));
-    bool found = false;
-    for (auto& raw : split(all, L'\n')) {
-        wstring l = trim(raw);
-        auto f = split(l, L'|');
-        if (f.size() == 4 && f[0] == day && f[1] == exe) l = day + L"|" + exe + L"|" + name + L"|" + std::to_wstring(_wtoi(f[3].c_str()) + sec), found = true;
-        if (!l.empty()) o += l + L"\n";
-    }
-    if (!found) o += day + L"|" + exe + L"|" + name + L"|" + std::to_wstring(sec) + L"\n";
-    write_file(played_file(), utf8(o));
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    write_file(played_file(), plays_put(read_file(played_file()), stamp(today()), exe, name, sec, fmt(L"%02d:%02d", t.wHour, t.wMinute))), plays_changed();
 }
 vector<Played> played_list() { // the last seven days, most played first
     vector<Played> v;
@@ -457,7 +450,7 @@ vector<Played> played_list() { // the last seven days, most played first
     wstring now = stamp(today()), from = stamp(day_plus(today(), -6));
     for (auto& raw : split(wide(read_file(played_file())), L'\n')) {
         auto f = split(trim(raw), L'|');
-        if (f.size() != 4 || f[0] < from) continue;
+        if (f.size() < 4 || f[0] < from) continue;
         int s = _wtoi(f[3].c_str());
         auto i = std::find_if(v.begin(), v.end(), [&](auto& p) { return p.exe == f[1]; });
         if (i == v.end()) v.push_back({f[2], 0, 0, f[1]}), i = v.end() - 1;

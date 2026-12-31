@@ -761,6 +761,8 @@ struct Settings : Window, Rows {
             button(id("tsd"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Change", L"تغيير"), [this] { shot_dir_ask(h); }, true);
             button(id("tso"), {r.r() - 248, r.cy() - 18, 114, 36}, 0, T(L"Show", L"ورجيني"), [d] { run(PathFileExistsW(d.c_str()) ? d : d.substr(0, d.find_last_of(L'\\'))); });
         }
+        float_rows(*this, *this);
+        head(T(L"Drawing and recording", L"رسم وتسجيل"));
         go_row(T(L"Draw on the screen", L"الرسم على الشاشة"), T(L"Pen, marker, arrows and boxes over everything. Esc leaves.", L"قلم وفسفوري وأسهم ومربعات فوق كل إشي. وEsc للخروج."), 0xEDC6, id("tdraw"), T(L"Open", L"افتح"), [] { fun_soon(0); });
         sw(T(L"With Ctrl+Alt+X", L"مع Ctrl+Alt+X"), fun_key_free[0] ? L"" : T(L"Another program has it already", L"برنامج ثاني ماخذ هالاختصار"), "ink.key", true);
         sw(T(L"Drawings fade by themselves", L"الرسم بيختفي لحاله"), T(L"Good for explaining something", L"منيح لما تشرح إشي لحدا"), "ink.fade", false);
@@ -1033,6 +1035,7 @@ struct Settings : Window, Rows {
         sw(T(L"Play mode", L"وضع اللعب"), T(L"While a game is in front, Barq updates only every ten seconds", L"طول ما اللعبة قدامك، برق بيحدّث حاله كل عشر ثواني بس"), "game.on", true);
         sw(T(L"Write down how long I play", L"سجّل كم بلعب"), T(L"In your settings folder only", L"بمجلد إعداداتك بس"), "game.log", true);
         if (cfg.b("game.log", true)) sw(T(L"Tell me afterwards", L"احكيلي بعد ما أخلص"), T(L"From five minutes on", L"إذا لعبت أكثر من خمس دقايق"), "game.say", true);
+        plays_rows(*this, *this);
         games_rows(*this, *this), help_rows(*this, *this), ping_rows(*this, *this);
         auto pl = played_list();
         if (!pl.empty()) {
