@@ -535,6 +535,8 @@ static int selftest() {
     check(selftest_made(), "wallpapers of layers: files strictly read, everything inside its box");
     check(selftest_dance(), "the beat of made-up songs, and that dancers stay in their window");
     check(selftest_groups(), "groups of windows: tabs, places, the way out");
+    extern bool selftest_lookup();
+    check(selftest_lookup(), "the search of the settings: both languages, small mistakes, the best first");
     extern bool selftest_often();
     check(selftest_often(), "Start by the hour: habits, fading, broken files");
     extern bool selftest_mine();

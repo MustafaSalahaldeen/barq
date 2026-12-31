@@ -37,7 +37,7 @@
 | **By itself** | Light by day and dark by night, glass in the colours of the hour, and a play mode that calms Barq while you are in a game and tells you afterwards how long it was. If you want it: waves in the island that move with the music, Barq in the colours of the song, soft sounds. After you sign in it offers to open what was open last time, at the same places. |
 | **Tools** | A task manager in the same look that also shows who uses the internet, a PIN in front of programs, a check of a file before you open it (who signed it, where it came from, what Defender says), a note when a program adds itself to startup or keeps eating the PC, cleaner, 17 switches for a quieter Windows, startup programs, and a monitor on top of games. |
 
-Everything can be added, removed, sorted and changed in the settings, in English and in Arabic. Changes show at once.
+Everything can be added, removed, sorted and changed in the settings, in English and in Arabic. Changes show at once. Type a word in the settings window (or `Ctrl+F`) to find any of them, in either language, and it takes you there.
 
 ![Panels](docs/panels.png)
 
@@ -168,7 +168,7 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 
 ![اللوحات](docs/panels-ar.png)
 
-**كل إشي بتقدر تضيفه وتشيله وترتبه وتعدله** من الإعدادات، والتغيير بيبيّن فوراً.
+**كل إشي بتقدر تضيفه وتشيله وترتبه وتعدله** من الإعدادات، والتغيير بيبيّن فوراً. واكتب أي كلمة بنافذة الإعدادات (أو `Ctrl+F`) بيلاقيلك الإعداد وبياخذك عليه، بالعربي أو بالإنجليزي.
 
 ![الكروت](docs/cards-ar.png)
 

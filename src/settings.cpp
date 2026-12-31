@@ -42,6 +42,7 @@ static bool ask_file(HWND h, const wchar_t* filter, wstring& out) {
     return GetOpenFileNameW(&o) && (out = f, true);
 }
 
+void config_all_on(bool on); // util.cpp
 struct Settings : Window, Rows {
     wstring page = L"look";
     float scroll = 0, most = 0;
@@ -53,6 +54,16 @@ struct Settings : Window, Rows {
     vector<City> cities;
     vector<Startup> starts;
     static constexpr float SW = 224;
+    // the search
+    Edit find;
+    vector<Lookup> all;      // everything there is
+    vector<int> found;
+    int sel = 0;             // the one that Enter opens
+    bool asked = false;      // the words are other ones: to be looked for with the next picture
+    wstring goal;            // what was chosen there: the page rolls to it, and it glows for a moment
+    int goal_nth = 0, goal_kind = 0;
+    bool goal_new = false;
+    ULONGLONG glow = 0;
 
     Settings() {
         focusable = true, rtl = ar;
@@ -66,6 +77,7 @@ struct Settings : Window, Rows {
         };
         mode_name.changed = [this] { cfg.set(mode_key(mode_at, "name"), trim(mode_name.t)); };
         spot.enter = [this] { layout_keep(spot.t), spot.put(L""); };
+        find.changed = [this] { look_up(); };
         city.enter = [this] { city_find(trim(city.t), [](vector<City> v) { settings_cities(v); }); };
     }
     void closed() override;
@@ -79,17 +91,34 @@ struct Settings : Window, Rows {
         v.push_back(occ_write(occ_new(n, d)));
         day_name.put(L""), day_date.put(L""), cfg.setlist("soon.list", v, L';');
     }
-    bool key(WPARAM k) override { if (k == VK_ESCAPE) return hide(true), true; return false; }
+    bool key(WPARAM k) override {
+        const bool ctrl = GetKeyState(VK_CONTROL) < 0, alt = GetKeyState(VK_MENU) < 0;
+        if (k == VK_ESCAPE) {
+            if (focus == &find || !find.t.empty()) return find.put(L""), look_up(), focus = nullptr, true;
+            return hide(true), true;
+        }
+        if (ctrl && !alt && k == 'F') return focus = &find, find.a = 0, find.c = find.t.size(), true;
+        if (!find.t.empty() && !found.empty()) {
+            int n = (int)found.size();
+            if (k == VK_DOWN || k == VK_UP) return sel = std::clamp(sel + (k == VK_DOWN ? 1 : -1), 0, n - 1), scroll = std::clamp(scroll, (sel + 1) * 62.f - 560, sel * 62.f), true;
+            if (k == VK_RETURN) return open(all[found[std::min(sel, n - 1)]]), true;
+        }
+        // whoever simply begins to type is looking for something; on an Arabic keyboard letters are also where signs are
+        if (!focus && !ctrl && !alt && (k >= 'A' && k <= 'Z' || k >= '0' && k <= '9' || k >= VK_OEM_1 && k <= VK_OEM_3 || k >= VK_OEM_4 && k <= VK_OEM_7)) focus = &find;
+        return false;
+    }
     void wheel(int d) override { scroll = std::clamp(scroll - d * 84.f, 0.f, most); }
 
     // ------------------------------------------------------------ rows
     void title(const wchar_t* t, const wchar_t* sub) {
         text(t, {x, y, w, 38}, 27, th.text, LEFT, 700), y += 40;
         text(sub, {x, y, w, 22}, 13.5f, th.dim), y += 36;
+        if (row_heard) row_heard(LK_PAGE, t, sub, {x, y - 76, w, 62});
     }
-    void head(const wchar_t* t) { y += 12, text(t, {x + 4, y, w, 22}, 13, th.accent, LEFT, 700), y += 28; }
+    void head(const wchar_t* t) { if (row_heard) row_heard(LK_HEAD, t, L"", {x, y + 10, w, 26}); y += 12, text(t, {x + 4, y, w, 22}, 13, th.accent, LEFT, 700), y += 28; }
     Rc row(const wstring& t, const wstring& sub, float h_ = 58, float right = 210, wchar_t ic = 0) {
         Rc r{x, y, w, h_};
+        if (row_heard) row_heard(LK_ROW, t, sub, r);
         fill(r, 14 * th.radius, th.fill);
         float tx = r.x + 18;
         if (ic) glyph(ic, {r.x + 14, r.y, 24, r.h}, 16, th.accent), tx += 34;
@@ -124,6 +153,7 @@ struct Settings : Window, Rows {
         int n = (int)o.size(), at = 0;
         for (int i = 0; i < n; ++i) if (o[i].first == now) at = i;
         Rc q{r.r() - 312, r.cy() - 18, 300, 36};
+        if (row_heard) for (auto& e : o) row_heard(LK_EXTRA, e.second, L"", r);
         fill(q, 10 * th.radius, th.fill), text(o[at].second, q.in(40, 0), 12.5f, th.text, CENTER, 600);
         auto go_ = [k, o, n](int i) { cfg.set(k, o[(i + n) % n].first); };
         iconbtn(id(k, 1), {q.x + 3, q.y + 3, 30, 30}, rtl ? 0xE76C : 0xE76B, [=] { go_(at - 1); }, L"", 11), iconbtn(id(k, 2), {q.r() - 33, q.y + 3, 30, 30}, rtl ? 0xE76B : 0xE76C, [=] { go_(at + 1); }, L"", 11);
@@ -137,6 +167,7 @@ struct Settings : Window, Rows {
         Rc r{ex, y, ew, 42};
         fill(r, 12 * th.radius, mix(th.fill, th.fill2, hov(k)));
         hit(k, r, nullptr);
+        if (row_heard) row_heard(LK_BUTTON, name, L"", r);
         if (pic) img(pic, {r.x + 11, r.cy() - 10, 20, 20});
         else glyph(ic, {r.x + 10, r.y, 22, r.h}, 14, th.accent);
         int n = side ? 4 : 3;
@@ -155,6 +186,7 @@ struct Settings : Window, Rows {
             if (cx + cw > x + w) cx = x, y += 40;
             Rc r{cx, y, cw, 34};
             uint64_t k = id("chip", seed + i);
+            if (row_heard) row_heard(LK_BUTTON, v[i].first, L"", r);
             fill(r, 17 * th.radius, mix(th.fill, th.accent, hov(k) * .9f));
             Col c = mix(th.text, th.on_accent, hov(k));
             glyph(0xE710, {r.x + 10, r.y, 16, r.h}, 11, c), text(v[i].first, {r.x + 31, r.y, cw - 34, r.h - 1}, 13, c, LEFT, 500);
@@ -353,7 +385,7 @@ struct Settings : Window, Rows {
     ID2D1Bitmap* thumb(const wstring& k) {
         auto i = thumbs.find(k);
         if (i != thumbs.end()) return i->second.Get();
-        if (!thumbs_asked && !demo) thumbs_asked = true, ui([] { thumbs_make(), settings_touch(); });
+        if (!thumbs_asked && !demo && !gathering) thumbs_asked = true, ui([] { thumbs_make(), settings_touch(); });
         return nullptr;
     }
     void p_wall() {
@@ -402,6 +434,7 @@ struct Settings : Window, Rows {
         for (size_t i = 0; i < v.size(); ++i) {
             Rc r{x + (i % 3) * (tw_ + 12), y + (i / 3) * (th_ + 34), tw_, th_};
             uint64_t k = idw("walltile", v[i].k);
+            if (row_heard) row_heard(LK_BUTTON, v[i].n, L"", r);
             bool on = cur == v[i].k;
             float g = hov(k);
             fill(r, 14 * th.radius, th.fill2), img(v[i].b, r.in(-g), 14 * th.radius);
@@ -506,6 +539,7 @@ struct Settings : Window, Rows {
                 } else o.st = i % 3 == 1 ? PET_SIT : PET_IDLE, o.t = .8f, o.happy = on && a < .5f && i % 2 == 0;
                 pic(q, 120, [&](Pic& p) { pet_draw(p, t[i].k, o); });
             }
+            if (row_heard) row_heard(LK_BUTTON, t[i].n, L"", r);
             text(t[i].n, {r.x + 8, r.b() - 32, r.w - 16, 22}, 12.5f, on ? th.text : th.dim, CENTER, on ? 700 : 500);
             hit(k, r, [v, kk = t[i].k, on](const Ev&) mutable {
                 if (on) std::erase(v, kk); else if (v.size() < 8) v.push_back(kk);
@@ -861,6 +895,7 @@ struct Settings : Window, Rows {
             if (i == l.size() && i >= 9) break; // as many as there are keys
             Rc r{x + (i % cols) * (cw + 10), y + (i / cols) * (ch + 10), cw, ch};
             uint64_t k = i < l.size() ? idw("modet", l[i].id) : id("modenew");
+            if (row_heard) row_heard(LK_BUTTON, i < l.size() ? l[i].name : T(L"Your own", L"وضع من عندك"), L"", r);
             bool on = i < l.size() && l[i].id == mode_at;
             fill(r, 16 * th.radius, mix(th.fill, th.fill2, std::max(hov(k), on ? 1.f : 0.f)));
             if (on) stroke(r, 16 * th.radius, th.accent, 2.5f);
@@ -1086,7 +1121,7 @@ struct Settings : Window, Rows {
         }
     }
     void p_clean() {
-        if (junk.empty() && !junk_busy && !demo) junk_scan();
+        if (junk.empty() && !junk_busy && !demo && !gathering) junk_scan();
         title(T(L"Cleaner", L"التنظيف"), T(L"Only things programs build again by themselves. Nothing goes before you say so.", L"بس الأشياء اللي البرامج بتعيد بناءها لحالها. وما بينحذف إشي قبل ما توافق."));
         for (auto& d : stats.disks) {
             if (d.letter != L'C') continue;
@@ -1139,7 +1174,7 @@ struct Settings : Window, Rows {
         }
         head(T(L"What starts with Windows", L"اللي بيفتح مع الويندوز"));
         newcomers_rows(*this);
-        if (starts.empty() && !demo) starts = startup_list();
+        if (starts.empty() && !demo && !gathering) starts = startup_list();
         for (size_t i = 0; i < starts.size(); ++i) {
             auto& s_ = starts[i];
             wstring n = s_.name;
@@ -1182,46 +1217,13 @@ struct Settings : Window, Rows {
         text(T(L"Free and open source, MIT license. No account, no tracking, no browser inside. The network is used for the weather and to ask for new releases.", L"مجاني ومفتوح المصدر برخصة MIT. بدون حساب ولا تتبع ولا متصفح جواته. وبيستخدم النت للطقس، وليسأل عن إصدار جديد."), {x + 4, y, w - 8, 44}, 13, th.dim, LEFT, 400, TF_WRAP | TF_TOP), y += 44;
     }
 
-    void paint() override {
-        const float M = 18;
-        Rc r = Rc{0, 0, W(), H()}.in(M);
-        shadow(r, 26 * th.radius, M, .10f);
-        glass(r, 26 * th.radius, .45f);
-        hit(id("drag"), {r.x, r.y, r.w, 54}, [this](const Ev&) { drag(); }, DOWN);
-        hit(id("blank"), {r.x, r.y + 54, r.w, r.h - 54}, [this](const Ev&) { focus = nullptr; });
-        // sidebar
-        fill({r.x + 8, r.y + 8, SW, r.h - 16}, 20 * th.radius, th.fill);
-        Rc lg{r.x + 24, r.y + 24, 34, 34};
-        fill(lg, 11 * th.radius, th.accent), glyph(0xE945, lg, 19, th.on_accent);
-        text(ar ? L"برق" : L"Barq", {r.x + 70, r.y + 20, 130, 26}, 19, th.text, LEFT, 750);
-        text(T(L"Settings", L"الإعدادات"), {r.x + 70, r.y + 43, 130, 18}, 12, th.dim);
-        struct P { const wchar_t *k, *n; wchar_t i; };
-        const P ps[] = {{L"look", T(L"Look", L"المظهر"), 0xE790}, {L"bar", T(L"Bar", L"البار"), 0xE700}, {L"dock", T(L"Dock", L"الدوك"), 0xE90E}, {L"island", T(L"Island", L"الجزيرة"), 0xE7F4}, {L"panels", T(L"Panels and weather", L"اللوحات والطقس"), 0xE71D},
+    struct P { const wchar_t *k, *n; wchar_t i; };
+    static vector<P> pages() {
+        return {{L"look", T(L"Look", L"المظهر"), 0xE790}, {L"bar", T(L"Bar", L"البار"), 0xE700}, {L"dock", T(L"Dock", L"الدوك"), 0xE90E}, {L"island", T(L"Island", L"الجزيرة"), 0xE7F4}, {L"panels", T(L"Panels and weather", L"اللوحات والطقس"), 0xE71D},
             {L"wall", T(L"Wallpapers", L"الخلفيات"), 0xEB9F}, {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"wins", T(L"Windows", L"النوافذ"), 0xE737}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE727}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
             {L"day", T(L"Your day", L"يومك"), 0xE787}, {L"tools", T(L"Quick tools", L"الأدوات السريعة"), 0xE90F}, {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"modes", T(L"Modes and screen time", L"الأوضاع ووقت الشاشة"), 0xE821}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Games", L"الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
-        float sy = r.y + 80, lines = 0, names = 0;
-        for (auto& p : ps) (p.i ? names : lines) += 1;
-        float step = std::min(36.f, (r.b() - 16 - sy - lines * 13) / names); // all of them fit, however many there are
-        for (auto& p : ps) {
-            if (!p.i) { line(r.x + 26, sy + 6, r.x + SW - 12, sy + 6, th.line), sy += 13; continue; }
-            Rc c{r.x + 16, sy, SW - 16, step - 2};
-            uint64_t k = idw("page", p.k);
-            bool on = page == p.k;
-            float o = to(k ^ 9, on ? 1.f : 0.f, 24);
-            fill(c, 11 * th.radius, fade(th.fill2, std::max(o, hov(k) * .6f)));
-            if (o > .03f) fill({c.x + 3, c.cy() - 8 * o, 3, 16 * o}, 2, th.accent);
-            glyph(p.i, {c.x + 10, c.y, 24, c.h}, 15, mix(th.dim, th.accent, o));
-            text(p.n, {c.x + 44, c.y, c.w - 50, c.h - 1}, 13.5f, mix(th.dim, th.text, std::max(o, hov(k))), LEFT, on ? 650 : 500);
-            hit(k, c, [this, n = wstring(p.k)](const Ev&) { go(n); });
-            sy += step;
-        }
-        // the page
-        Rc c{r.x + SW + 32, r.y + 22, r.w - SW - 32 - 30, r.h - 40};
-        size_t from = hits.size();
-        clip({c.x - 4, r.y + 1, c.w + 12, r.h - 2});
-        float at = to(id("scroll"), scroll, 24);
-        x = c.x, w = c.w, y = c.y - at;
-        float y0 = y;
+    }
+    void page_now() {
         if (page == L"bar") p_bar();
         else if (page == L"dock") p_dock();
         else if (page == L"island") p_island();
@@ -1242,8 +1244,164 @@ struct Settings : Window, Rows {
         else if (page == L"startup") p_start();
         else if (page == L"about") p_about();
         else p_look();
+    }
+    // ------------------------------------------------------------ the search
+    struct Raw { int kind; wstring title, sub, extra; };
+    static vector<vector<Raw>> walk(const Surface& like, const wstring& mode, bool everything) { // each page as it is, or with all it could show
+        auto s_ = std::make_unique<Settings>(); // another one, so that nothing here moves
+        s_->s = like.s, s_->mon = like.mon, s_->pw = like.pw, s_->ph = like.ph, s_->px = like.px, s_->py = like.py, s_->mode_at = mode;
+        vector<vector<Raw>> o;
+        auto before = std::move(row_heard);
+        gathering = true, config_all_on(everything);
+        for (auto& p : pages()) {
+            if (!p.i) continue;
+            auto& v = o.emplace_back();
+            Rc last{}; // a button on a row belongs to it
+            row_heard = [&](int kind, const wstring& t, const wstring& sub, Rc r) {
+                if (kind == LK_ROW) last = r;
+                bool in = !v.empty() && last.h > 0 && r.cy() > last.y && r.cy() < last.b() && kind != LK_ROW;
+                if (kind == LK_EXTRA || in) { if (!v.empty() && (in || kind == LK_EXTRA)) v.back().extra += L" " + t; }
+                else if (!trim(t).empty()) v.push_back({kind, t, sub, L""});
+            };
+            s_->page = p.k, s_->x = 256, s_->w = 660, s_->y = 0, s_->hits.clear();
+            { PROF("gp " + utf8(p.k)); s_->page_now(); }
+        }
+        gathering = false, config_all_on(false);
+        row_heard = std::move(before);
+        return o;
+    }
+    static vector<Lookup> gather(const Surface& like, const wstring& mode) {
+        PROF("gather");
+        auto now = walk(like, mode, false), whole = walk(like, mode, true);
+        auto ps = pages();
+        std::erase_if(ps, [](auto& p) { return !p.i; });
+        ar = !ar; // only what the pages would say: nothing is painted meanwhile
+        auto now2 = walk(like, mode, false), whole2 = walk(like, mode, true);
+        auto ps2 = pages();
+        ar = !ar;
+        std::erase_if(ps2, [](auto& p) { return !p.i; });
+        vector<Lookup> o;
+        for (size_t n = 0; n < ps.size(); ++n) {
+            std::map<wstring, int> have;
+            for (auto& e : now[n]) ++have[e.title];
+            auto add = [&](const vector<Raw>& l, const vector<Raw>& l2, bool hidden) {
+                bool same = l.size() == l2.size();
+                std::map<wstring, int> count;
+                wstring near_;
+                int near_nth = 0;
+                for (size_t i = 0; i < l.size(); ++i) {
+                    auto& e = l[i];
+                    int c = count[e.title]++;
+                    bool there = c < have[e.title];
+                    if (there) near_ = e.title, near_nth = c;
+                    if (hidden == there) continue;
+                    Lookup k;
+                    k.kind = e.kind, k.nth = c, k.page = ps[n].k, k.icon = ps[n].i, k.title = e.title, k.sub = e.sub, k.extra = e.extra, k.where = ps[n].n, k.where2 = ps2[n].n;
+                    if (same && l2[i].kind == e.kind) k.other = l2[i].title, k.sub2 = l2[i].sub, k.extra += L" " + l2[i].extra;
+                    if (e.kind == LK_PAGE) k.title = ps[n].n, k.extra += L" " + e.title + L" " + k.other, k.other = ps2[n].n;
+                    k.off = hidden, k.near_ = near_, k.near_nth = near_nth;
+                    lookup_ready(k);
+                    o.push_back(std::move(k));
+                }
+            };
+            add(now[n], now2[n], false), add(whole[n], whole2[n], true);
+        }
+        return o;
+    }
+    void look_up() {
+        if (find.t.empty()) { found.clear(), all.clear(), scroll = 0, set_to(id("scroll"), 0); return; }
+        sel = 0, scroll = 0, set_to(id("scroll"), 0), asked = true;
+    }
+    void open(Lookup e) { // a copy: the list is thrown away
+        find.put(L""), found.clear(), all.clear();
+        go(e.page);
+        if (e.kind == LK_PAGE) return;
+        goal = e.off ? e.near_ : e.title, goal_nth = e.off ? e.near_nth : e.nth, goal_new = true, glow = GetTickCount64() + 2600;
+    }
+    void results(Rc c) {
+        text(T(L"Search", L"البحث"), {x, y, w, 38}, 27, th.text, LEFT, 700), y += 40;
+        text(found.empty() ? T(L"Nothing has that name. Try another word, in Arabic or English.", L"ما في إشي بهالاسم. جرّب كلمة ثانية، بالعربي أو بالإنجليزي.") : T(L"Enter opens the first one, the arrow keys choose another", L"Enter بيفتح الأول، وبالأسهم بتختار غيره"), {x, y, w, 22}, 13.5f, th.dim), y += 36;
+        for (int n = 0; n < (int)found.size(); ++n, y += 62) {
+            if (y > c.b() || y < c.y - 62) continue;
+            auto& e = all[found[n]];
+            uint64_t k = id("fnd", n);
+            Rc r{x, y, w, 56};
+            fill(r, 14 * th.radius, mix(th.fill, th.fill2, std::max(hov(k), n == sel ? .8f : 0.f)));
+            if (n == sel) stroke(r.in(.5f), 14 * th.radius, fade(th.accent, .6f), 1.2f);
+            glyph(e.icon, {r.x + 14, r.y, 24, r.h}, 16, th.accent);
+            float off = e.off ? 104.f : 0;
+            text(e.title, {r.x + 52, r.cy() - 21, r.w - 70 - off, 21}, 14, th.text, LEFT, 600);
+            text(e.kind == LK_PAGE ? wstring(T(L"A whole page", L"صفحة كاملة")) : e.where + (e.sub.empty() ? L"" : L"  ·  " + e.sub), {r.x + 52, r.cy() + 1, r.w - 70 - off, 18}, 12, th.dim);
+            if (e.off) fill({r.r() - 108, r.cy() - 12, 94, 24}, 12, th.fill2), text(T(L"Off now", L"مطفي هسا"), {r.r() - 108, r.cy() - 12, 94, 23}, 11.5f, th.dim, CENTER, 600);
+            hit(k, r, [this, e](const Ev&) { open(e); }, CLICK, e.off ? T(L"It shows up there when what it belongs to is switched on", L"بيبيّن هناك لما تشغّل الإشي اللي تابع إله") : L"");
+        }
+    }
+
+    void paint() override {
+        const float M = 18;
+        Rc r = Rc{0, 0, W(), H()}.in(M);
+        shadow(r, 26 * th.radius, M, .10f);
+        glass(r, 26 * th.radius, .45f);
+        hit(id("drag"), {r.x, r.y, r.w, 54}, [this](const Ev&) { drag(); }, DOWN);
+        hit(id("blank"), {r.x, r.y + 54, r.w, r.h - 54}, [this](const Ev&) { focus = nullptr; });
+        // sidebar
+        fill({r.x + 8, r.y + 8, SW, r.h - 16}, 20 * th.radius, th.fill);
+        Rc lg{r.x + 24, r.y + 24, 34, 34};
+        fill(lg, 11 * th.radius, th.accent), glyph(0xE945, lg, 19, th.on_accent);
+        text(ar ? L"برق" : L"Barq", {r.x + 70, r.y + 20, 130, 26}, 19, th.text, LEFT, 750);
+        text(T(L"Settings", L"الإعدادات"), {r.x + 70, r.y + 43, 130, 18}, 12, th.dim);
+        const auto ps = pages();
+        field(id("find"), {r.x + 20, r.y + 68, SW - 24, 32}, find, T(L"Search", L"ابحث"), 0xE721);
+        const bool looks = !find.t.empty();
+        float sy = r.y + 108, lines = 0, names = 0;
+        for (auto& p : ps) (p.i ? names : lines) += 1;
+        float step = std::min(36.f, (r.b() - 16 - sy - lines * 13) / names); // all of them fit, however many there are
+        for (auto& p : ps) {
+            if (!p.i) { line(r.x + 26, sy + 6, r.x + SW - 12, sy + 6, th.line), sy += 13; continue; }
+            Rc c{r.x + 16, sy, SW - 16, step - 2};
+            uint64_t k = idw("page", p.k);
+            bool on = !looks && page == p.k;
+            float o = to(k ^ 9, on ? 1.f : 0.f, 24);
+            fill(c, 11 * th.radius, fade(th.fill2, std::max(o, hov(k) * .6f)));
+            if (o > .03f) fill({c.x + 3, c.cy() - 8 * o, 3, 16 * o}, 2, th.accent);
+            glyph(p.i, {c.x + 10, c.y, 24, c.h}, 15, mix(th.dim, th.accent, o));
+            text(p.n, {c.x + 44, c.y, c.w - 50, c.h - 1}, 13.5f, mix(th.dim, th.text, std::max(o, hov(k))), LEFT, on ? 650 : 500);
+            hit(k, c, [this, n = wstring(p.k)](const Ev&) { go(n); });
+            sy += step;
+        }
+        // the page
+        Rc c{r.x + SW + 32, r.y + 22, r.w - SW - 32 - 30, r.h - 40};
+        size_t from = hits.size();
+        clip({c.x - 4, r.y + 1, c.w + 12, r.h - 2});
+        float at = to(id("scroll"), scroll, 24);
+        x = c.x, w = c.w, y = c.y - at;
+        if (looks && asked) {
+            asked = false;
+            if (all.empty()) clip({0, 0, 0, 0}), all = gather(*this, mode_at), unclip(); // as things are at the moment one begins to look
+#ifdef BARQ_PROF
+            string dump; for (auto& e : all) dump += utf8(e.page + fmt(L"|%d|%d|", e.kind, e.off) + e.title + L"|" + e.other + L"|" + e.near_ + L"|" + e.extra) + "\n";
+            write_file(data_dir() + L"\\gather.txt", dump);
+#endif
+            found = lookup(all, find.t);
+        }
+        float y0 = y;
+        Rc aim{};
+        float round_ = 14;
+        const bool glows = !goal.empty() && GetTickCount64() < glow;
+        if (looks) results(c);
+        else {
+            if (glows) row_heard = [&, n = 0](int kind, const wstring& t, const wstring&, Rc q) mutable { if (kind != LK_EXTRA && t == goal && n++ == goal_nth) aim = q, round_ = kind == LK_HEAD ? 7.f : kind == LK_BUTTON ? 11.f : 14.f; };
+            page_now();
+            row_heard = nullptr;
+        }
         most = std::max(0.f, y - y0 - c.h + 16);
         if (scroll > most) scroll = most;
+        if (glows) {
+            touch();
+            if (goal_new) goal_new = false, scroll = aim.h > 0 ? std::clamp(aim.cy() - y0 - c.h * .4f, 0.f, most) : 0;
+            float left = std::clamp((glow - GetTickCount64()) / 700.f, 0.f, 1.f);
+            if (aim.h > 0) stroke(aim.in(-1), round_ * th.radius, fade(th.accent, left), 2.5f), fill(aim.in(-1), round_ * th.radius, fade(th.accent, .10f * left));
+        } else goal.clear();
         unclip();
         trim_hits(from, {c.x - 4, r.y + 1, c.w + 12, r.h - 2});
         if (at > 4) fill({r.r() - 48, r.y + 14, 34, 34}, 17, fade(th.tint, .92f)); // the page moves under it
@@ -1253,7 +1411,7 @@ struct Settings : Window, Rows {
             fill({r.r() - 12, c.y + (c.h - hh) * (at / std::max(1.f, most)), 4, hh}, 2, th.fill2);
         }
     }
-    void go(const wstring& p) { page = p.substr(0, p.find(L':')), scroll = 0, bad_date = bad_pic = false, sure = 0, set_to(id("scroll"), 0), starts.clear(), focus = nullptr, touch(); if (p.rfind(L"modes:", 0) == 0) { if (p == L"modes:usage") scroll = 1e6f; else mode_go(p.substr(6)); } }
+    void go(const wstring& p) { page = p.substr(0, p.find(L':')), scroll = 0, bad_date = bad_pic = false, sure = 0, set_to(id("scroll"), 0), starts.clear(), focus = nullptr, find.put(L""), found.clear(), all.clear(), goal.clear(), touch(); if (p.rfind(L"modes:", 0) == 0) { if (p == L"modes:usage") scroll = 1e6f; else mode_go(p.substr(6)); } }
 };
 static Settings* win = nullptr;
 void Settings::closed() { dead = true, win = nullptr, thumbs.clear(), wall_files.clear(), junk.clear(), junk_freed = 0, themes_drop(); }

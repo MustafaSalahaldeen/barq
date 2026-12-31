@@ -882,6 +882,20 @@ bool pdf_page(const wstring& file, int side, string& png, int& pages);
 
 // ---------------------------------------------------------------- themes, locks, who listens, connections, ping, games, headphones, plain text
 // (more.cpp calls them all; themes, lock, uses, conns, ping, games, helper, outs, plain .cpp)
+// The search of the settings (lookup.cpp). While the pages are gone through for it nothing is painted, and "row_heard" is told.
+enum { LK_ROW, LK_BUTTON, LK_HEAD, LK_EXTRA, LK_PAGE };
+struct Lookup {
+    int kind = LK_ROW, nth = 0;            // nth: there may be several of the same name on one page
+    wstring page, title, sub, extra, other, sub2, where, where2; // "other" and the twos: in the other language
+    wchar_t icon = 0;
+    bool off = false;                      // not there now, because what it belongs to is switched off
+    wstring near_; int near_nth = 0;       // what is there in its place
+    wstring n1, n2, more, little;          // ready to be compared
+};
+extern bool gathering;
+extern std::function<void(int, const wstring&, const wstring&, Rc)> row_heard;
+void lookup_ready(Lookup& e);
+vector<int> lookup(const vector<Lookup>& l, const wstring& text); // the best first
 struct Rows { // what a settings page lends to parts of it that live in other files
     float x = 0, w = 0, y = 0;
     virtual void head(const wchar_t* t) = 0;

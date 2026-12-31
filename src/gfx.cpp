@@ -160,6 +160,7 @@ void text_trim(ULONGLONG age) { // forgets what was not painted for so many mill
     std::erase_if(plates_, [&](auto& e) { return now - e.second.used >= (e.second.w * e.second.h > 200000 ? std::min<ULONGLONG>(age, 1000) : age); });
 }
 static void write(const wchar_t* t, size_t n, IDWriteTextFormat* f, Rc r, ID2D1Brush* b, D2D1_DRAW_TEXT_OPTIONS o) {
+    if (gathering) return;
     if (n > 300) return rt->DrawTextW(t, (UINT32)n, f, rf(r), b, o); // long ones are rare and large
     if (lines_.size() >= MOST_LINES) { text_trim(1500); if (lines_.size() >= MOST_LINES) lines_.clear(); }
     auto& e = lines_[{f, std::max(0.f, r.w), std::max(0.f, r.h), wstring(t, n)}];
@@ -168,12 +169,12 @@ static void write(const wchar_t* t, size_t n, IDWriteTextFormat* f, Rc r, ID2D1B
     rt->DrawTextLayout({r.x, r.y}, e.l.Get(), b, o);
 }
 void Surface::text(const wstring& t, Rc r, float size, Col c, int align, int weight, int flags) {
-    if (t.empty() || r.w <= 1) return;
+    if (t.empty() || r.w <= 1 || gathering) return;
     if (rtl && align != CENTER) align = align == LEFT ? RIGHT : LEFT;
     write(t.c_str(), t.size(), format(size, weight, align, rtl, flags, 0), m(r), ink(c), D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
 }
 float Surface::tw(const wstring& t, float size, int weight) {
-    if (t.empty()) return 0;
+    if (t.empty() || gathering) return 0;
     auto* f = format(size, weight, LEFT, false, 0, 0);
     if (widths_.size() >= 2 * MOST_LINES) { text_trim(1500); if (widths_.size() >= 2 * MOST_LINES) widths_.clear(); }
     auto& e = widths_.try_emplace({f, 0, 0, t}, Wide{-1, 0}).first->second;
@@ -190,6 +191,7 @@ void Surface::glyph(wchar_t g, Rc r, float size, Col c) {
     write(&g, 1, format(size, 400, CENTER, false, 0, 1), {r.x - 20, r.y - 20, r.w + 40, r.h + 40}, ink(c), D2D1_DRAW_TEXT_OPTIONS_NONE);
 }
 void Surface::emoji(const wchar_t* e, Rc r, float size) {
+    if (gathering) return;
     r = m(r);
     // Its many layers of colour take longer than all the rest of the bar, so it is painted once and kept as a picture.
     D2D1::Matrix3x2F at;
@@ -477,6 +479,7 @@ void Surface::slider(uint64_t i, Rc r, float v, std::function<void(float)> fn, w
     }, DOWN | DRAG | WHEEL);
 }
 void Surface::button(uint64_t i, Rc r, wchar_t icon, const wstring& label, std::function<void()> fn, bool primary) {
+    if (row_heard && label.size() > 1) row_heard(LK_BUTTON, label, L"", r);
     float o = hov(i);
     Col b = primary ? mix(th.accent, rgb(0xffffff, th.accent.a), .12f * o) : mix(th.fill, th.fill2, o);
     Col c = primary ? th.on_accent : th.text;
@@ -492,6 +495,7 @@ void Surface::iconbtn(uint64_t i, Rc r, wchar_t icon, std::function<void()> fn, 
     hit(i, r, [=](const Ev&) { fn(); }, CLICK, tip);
 }
 void Surface::segs(uint64_t i, Rc r, const vector<wstring>& l, int cur, std::function<void(int)> fn) {
+    if (row_heard) for (auto& t : l) row_heard(LK_EXTRA, t, L"", r);
     fill(r, 10 * th.radius, th.fill);
     float w = r.w / l.size(), x = to(i, (float)cur, 22, .85f);
     if (cur >= 0) fill(Rc{r.x + w * x, r.y, w, r.h}.in(3), 8 * th.radius, th.fill2);

@@ -113,7 +113,10 @@ wstring Config::s(const char* k, const wchar_t* def) const {
     auto i = v.find(k);
     return i == v.end() ? wstring(def) : i->second;
 }
+static thread_local bool all_on = false;
+void config_all_on(bool on) { all_on = on; } // for this thread every switch seems to be on: so the settings show all they have
 bool Config::b(const char* k, bool def) const {
+    if (all_on) return true;
     auto i = v.find(k);
     return i == v.end() ? def : i->second == L"1";
 }

@@ -131,7 +131,13 @@ long long made_stamp(const wstring& k) {
 vector<std::pair<wstring, wstring>> made_list() {
     vector<std::pair<wstring, wstring>> o;
     if (demo) return o;
-    for (int i = 1; i <= 99 && o.size() < MOST_MADE; ++i) if (Made m; made_load(i, m)) o.push_back({fmt(L"make:%d", i), m.name.empty() ? fmt(T(L"My wallpaper %d", L"خلفيتي %d"), i) : m.name});
+    bool is[100]{}; // one look at the folder instead of asking for a hundred files
+    WIN32_FIND_DATAW f;
+    HANDLE h = FindFirstFileW((data_dir() + L"\\walls\\*.barqwall").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE) return o;
+    do if (int n = _wtoi(f.cFileName); n > 0 && n < 100) is[n] = true; while (FindNextFileW(h, &f));
+    FindClose(h);
+    for (int i = 1; i <= 99 && o.size() < MOST_MADE; ++i) if (Made m; is[i] && made_load(i, m)) o.push_back({fmt(L"make:%d", i), m.name.empty() ? fmt(T(L"My wallpaper %d", L"خلفيتي %d"), i) : m.name});
     return o;
 }
 
