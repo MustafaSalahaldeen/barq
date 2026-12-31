@@ -133,6 +133,7 @@ void usage_tick(bool locked) {
     if (++n % 300 == 0) save();
     if (win && n % 20 == 0) shown_again();
 }
+string usage_text() { return demo ? string() : text_of(save(), oldest()); }
 void usage_quit() { if (cfg.b("usage.on", false) && !demo) add(meter.end()), save(); }
 void usage_delete() { fresh.clear(), meter.pend = 0, DeleteFileW(file().c_str()), shown_again(), settings_touch(); }
 static void forget(const wstring& path) { // never again, and nothing of before

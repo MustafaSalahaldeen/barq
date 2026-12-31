@@ -143,7 +143,12 @@ void timers_tick() {
         tell.push_back({more_[i].name, t.total, wall_ms()}), late = false, rang = true;
         more_.erase(more_.begin() + i);
     }
-    if (rang) MessageBeep(MB_ICONASTERISK), shell_update(), panels_touch();
+    if (rang) {
+#ifndef BARQ_PROF // tests are silent
+        MessageBeep(MB_ICONASTERISK);
+#endif
+        shell_update(), panels_touch();
+    }
     save();
     if (!tell.empty() && !note_busy()) say(tell[0]), tell.erase(tell.begin());
     clock_touch();

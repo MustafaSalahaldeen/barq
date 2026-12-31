@@ -964,6 +964,7 @@ extern bool plain_key_free;
 void also_init();
 void also_tick(bool locked);               // once a second
 void also_end();
+void also_changed(const string& key);
 bool also_go(const wstring& what);         // "barq:clock" and so on
 bool also_test(int n, int l);              // for tests
 bool also_size(const wstring& kind, SIZE& z);
@@ -1038,3 +1039,11 @@ float voice_mark(Surface* s, float right, float cy, float a); // the red sign in
 void voice_rows(Surface& u, Rows& s);
 bool island_seen();                        // on any screen (shell.cpp)
 void island_touch_all();
+
+void week_open();
+void week_tick();
+void week_changed();
+void week_end();
+void week_rows(Surface& u, Rows& s);
+string usage_text();                       // usage.txt with what is not in it yet: "2026-12-31|path|name|sec"
+bool good_moment();                        // for a word nobody waits for: somebody is there, and nothing fills the screen

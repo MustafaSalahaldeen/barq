@@ -215,14 +215,9 @@ static bool words_for(const vector<Soon>& v, int days, wstring& title, wstring& 
 }
 void occ_tick() {
     static unsigned n = 0;
-    if (++n % 20 != 5 || !cfg.b("occ.say", false) || play.on || hushed() || note_busy()) return;
+    if (++n % 20 != 5 || !cfg.b("occ.say", false) || !good_moment()) return;
     SYSTEMTIME t = today();
     wstring key = fmt(L"%04d%02d%02d", t.wYear, t.wMonth, t.wDay), said = cfg.s("occ.said"); // "20261231a": a the coming day is told, b this one as well
-    LASTINPUTINFO li{sizeof li};
-    GetLastInputInfo(&li);
-#ifndef BARQ_PROF
-    if (GetTickCount() - li.dwTime > 60000 || full_screen(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY))) return; // when somebody is there to see it
-#endif
     if (t.wHour < 6) return;
     if (said.substr(0, 8) != key) said = key;
     for (int days : {0, 1}) {

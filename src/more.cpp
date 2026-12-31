@@ -49,6 +49,7 @@ void more_tick(bool locked) {
 }
 void more_changed(const string& k) {
     auto is = [&](const char* p) { return k.empty() || k.rfind(p, 0) == 0; };
+    also_changed(k);
     if (is("lock.")) lock_windows();
     if (is("uses.")) uses_sync();
     if (is("plain.")) plain_sync();
