@@ -67,6 +67,7 @@ void config_changed(const string& k) {
     if (is("overlay.")) overlay_build();
     if (is("weather.unit")) weather_load();
     if (is("news.on")) news_sync();
+    if (is("zones.on") || is("corner.") || is("dim.") || is("top.key") || is("hide.key")) wintools_sync();
     if (is("live.")) SetTimer(host, T_WALL, 900, nullptr);
     if ((is("keys.") || is("tasks.")) && !try_mode) keys_start();
     // A slider sends sixty changes a second. The window it is in follows at once, all others a few times a second.
@@ -79,7 +80,7 @@ void config_changed(const string& k) {
 static void windows_changed() {
     PROF("windows");
     if (wins_refresh()) shell_update(true), glass_refresh(), panels_touch();
-    shell_full_screen();
+    shell_full_screen(), wintools_windows();
 }
 static void tick() {
     static unsigned n = 0;
@@ -140,7 +141,7 @@ static void quit() {
     ready = false;
     play_quit(), notes_save();
     if (cfg.dirty) cfg.save();
-    live_end(), glass_end(), keys_stop(), tray_stop();
+    live_end(), wintools_end(), glass_end(), keys_stop(), tray_stop();
     for (auto* s : surfaces) if (s->h) unreserve(s->h), ShowWindow(s->h, SW_HIDE);
     taskbar_hide(false), icons_desktop(true);
 #ifdef BARQ_PROF
@@ -179,11 +180,12 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else if (w == T_GLASS) glass_apply();
         else if (w == T_BATS) bats_read();
         return 0;
-    case WM_HOOKKEY: if (w == 2) tasks_open(); else panel_toggle_key(w ? L"clip" : L"start"); return 0;
+    case WM_HOOKKEY: if (w >= 3) tabs_key((int)w); else if (w == 2) tasks_open(); else panel_toggle_key(w ? L"clip" : L"start"); return 0;
     case WM_HOTKEY:
         if (w == 1 && !try_mode) cfg.set("bar.replace", !cfg.b("bar.replace", true));
         if (w == 2) cfg.set("overlay.on", !cfg.b("overlay.on", false));
         if (w == 3 || w == 4) lens_open((int)w - 3);
+        if (w >= 140 && w < 150) wintools_key((int)w);
         if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
 #ifdef BARQ_PROF
@@ -191,6 +193,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 0) pray_say((int)l & 255, (int)l >> 8 & 255, (int)l >> 16, false);
         if (w == 14) { extern int test_sec; test_sec = (int)l, touch_all(); }
         if (w == 15) again_sample();
+        if (w == 18) { extern void test_wintools(int); test_wintools((int)l); }
         if (w == 17) { extern void test_news(); test_news(); }
         if (w == 16) { extern int test_strip; test_strip = (int)l, SetTimer(h, T_BUILD, 50, nullptr); }
         if (w == 1) bats = {{L"Headphones", (int)l, 0xE7F6, false}, {L"Mouse", 71, 0xE962, false}}, shell_update();
@@ -340,6 +343,7 @@ bool selftest_pets();
 bool selftest_live();
 bool selftest_shelf();
 bool selftest_news();
+bool selftest_wintools();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -357,6 +361,7 @@ static int selftest() {
     check(selftest_clips(), "reels do not move the island, songs do");
     check(selftest_shelf(), "files on the shelf");
     check(selftest_news(), "what a notification says");
+    check(selftest_wintools(), "zones for windows");
     check(selftest_again(), "what was open the last time");
     check(selftest_tasks(), "the task manager reads what runs");
     check(selftest_room(), "the dock stands at the edge of the screen");
@@ -492,7 +497,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     tool_keys();
     if (!try_mode) keys_start();
     media_init(), radios_get(), weather_load(), again_init();
-    glass_refresh(), live_sync(), news_sync();
+    glass_refresh(), live_sync(), news_sync(), wintools_sync();
     SetCoalescableTimer(host, T_TICK, 1000, nullptr, 150);
     SetTimer(host, T_TRIM, 6000, nullptr);
     if (has(L"--settings")) settings_open(arg(L"--settings").c_str());

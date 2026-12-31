@@ -547,6 +547,9 @@ struct Dock : Surface {
         v.push_back({1, i.win.empty() ? T(L"Open", L"فتح") : T(L"New window", L"نافذة جديدة")});
         v.push_back({2, T(L"Run as administrator", L"تشغيل كمسؤول")});
         v.push_back({3, i.pin ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")});
+        HWND one = i.win.empty() ? nullptr : std::find(i.win.begin(), i.win.end(), fg) != i.win.end() ? fg : i.win[0];
+        int pale = one ? win_pale(one) : 100;
+        if (one) v.push_back({6, wstring(win_on_top(one) ? L"✓  " : L"") + T(L"Always in front", L"فوق الكل دايماً")}), v.push_back({7, pale < 100 ? T(L"Solid again", L"رجّعها مش شفافة") : T(L"See-through", L"شفافة")});
         if (!i.win.empty()) v.push_back({4, i.win.size() > 1 ? T(L"Close all windows", L"إغلاق كل النوافذ") : T(L"Close", L"إغلاق")});
         v.push_back({0, L""}), v.push_back({5, T(L"Dock settings", L"إعدادات الدوك")});
         int r = popup(host, p, v);
@@ -556,6 +559,8 @@ struct Dock : Surface {
         else if (r == 3) { pin(i.app, !i.pin); shell_update(true); }
         else if (r == 4) for (HWND w : i.win) PostMessageW(w, WM_CLOSE, 0, 0);
         else if (r == 5) settings_open(L"dock");
+        else if (r == 6) win_top(one);
+        else if (r == 7) win_pale_set(one, pale < 100 ? 100 : 75);
     }
     void paint() override {
         float I = size(), G = 6, mag = cfg.f("dock.mag", .45f), B = bar();

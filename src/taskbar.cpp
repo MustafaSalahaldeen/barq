@@ -38,10 +38,12 @@ static UINT bar_state = 0;
 extern vector<HWND> glass_windows(); // glass.cpp
 void mark_restore() {
     if (demo) return;
-    auto g = glass_windows();
-    if (!hidden_bar && !icons_hidden && g.empty()) { DeleteFileW(restore_file().c_str()); return; }
+    auto g = glass_windows(), tops = top_windows();
+    for (HWND h : pale_windows()) g.push_back(h);
+    if (!hidden_bar && !icons_hidden && g.empty() && tops.empty()) { DeleteFileW(restore_file().c_str()); return; }
     string o = "by " + std::to_string(GetCurrentProcessId()) + "\nbar " + std::to_string(hidden_bar ? (int)bar_state : -1) + "\nicons " + std::to_string(icons_hidden) + "\n";
     for (HWND h : g) o += "glass " + std::to_string((ULONGLONG)h) + "\n";
+    for (HWND h : tops) o += "top " + std::to_string((ULONGLONG)h) + "\n";
     write_file(restore_file(), o);
     static bool guarded = false;
     if (!guarded) { // the guard sleeps until this process ends
@@ -92,6 +94,8 @@ void restore_everything(DWORD by) {
             if (HWND h = real_tray()) set_state(h, (UINT)v);
         } else if (f[0] == L"icons" && v) {
             if (HWND x = desktop_list()) ShowWindowAsync(x, SW_SHOWNA);
+        } else if (f[0] == L"top" && IsWindow((HWND)v)) {
+            SetWindowPos((HWND)v, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         } else if (f[0] == L"glass" && IsWindow((HWND)v)) {
             SetLayeredWindowAttributes((HWND)v, 0, 255, LWA_ALPHA);
             SetWindowLongW((HWND)v, GWL_EXSTYLE, GetWindowLongW((HWND)v, GWL_EXSTYLE) & ~WS_EX_LAYERED);
@@ -295,11 +299,13 @@ void tray_click(const TrayIcon& t, bool right) {
 }
 
 // ---------------------------------------------------------------- the Windows key
-// Looks only at the Windows key and V. Nothing else is looked at, kept or sent anywhere.
+// Looks only at the Windows key and V, at Ctrl+Shift+Esc, and at Alt+Tab with the keys that belong to it.
+// Nothing else is looked at, kept or sent anywhere.
 static HHOOK hook;
 static DWORD hook_thread;
 static bool win_alone, ate_v;
-static std::atomic<int> keys_want{0}; // 1: the Windows key and Win+V, 2: Ctrl+Shift+Esc
+static bool tabbing;
+static std::atomic<int> keys_want{0}; // 1: the Windows key and Win+V, 2: Ctrl+Shift+Esc, 4: Alt+Tab
 static LRESULT CALLBACK on_key(int code, WPARAM w, LPARAM l) {
     auto* k = (KBDLLHOOKSTRUCT*)l;
     if (code == HC_ACTION && !(k->flags & LLKHF_INJECTED)) {
@@ -308,6 +314,20 @@ static LRESULT CALLBACK on_key(int code, WPARAM w, LPARAM l) {
         if ((want & 2) && down && k->vkCode == VK_ESCAPE && GetAsyncKeyState(VK_CONTROL) < 0 && GetAsyncKeyState(VK_SHIFT) < 0 && GetAsyncKeyState(VK_MENU) >= 0) {
             PostMessageW(host, WM_HOOKKEY, 2, 0);
             return 1;
+        }
+        if (want & 4) {
+            auto say = [](int n) { PostMessageW(host, WM_HOOKKEY, n, 0); return (LRESULT)1; };
+            DWORD v = k->vkCode;
+            if (v == VK_TAB && down && k->flags & LLKHF_ALTDOWN && GetAsyncKeyState(VK_CONTROL) >= 0 && (tabbing || !play.on)) {
+                if (!tabbing) tabbing = true, send_keys({0xE8}); // so that Alt alone does not open the menu of the program
+                return say(GetAsyncKeyState(VK_SHIFT) < 0 ? 4 : 3);
+            }
+            if (tabbing) {
+                if (!down && (v == VK_MENU || v == VK_LMENU || v == VK_RMENU)) tabbing = false, say(5);
+                else if (v == VK_ESCAPE) { if (down) say(6); else tabbing = false; return 1; }
+                else if (v == VK_TAB) return 1;
+                else if (v >= VK_LEFT && v <= VK_DOWN) return down ? say(v == VK_LEFT ? 7 : v == VK_RIGHT ? 8 : v == VK_UP ? 9 : 10) : 1;
+            }
         }
         if (!(want & 1)) return CallNextHookEx(nullptr, code, w, l);
         if (win && down) win_alone = true;
@@ -330,7 +350,7 @@ static LRESULT CALLBACK on_key(int code, WPARAM w, LPARAM l) {
     return CallNextHookEx(nullptr, code, w, l);
 }
 void keys_start() {
-    keys_want = (cfg.b("keys.win", true) ? 1 : 0) | (cfg.b("tasks.own", true) && cfg.b("keys.tasks", true) ? 2 : 0);
+    keys_want = (cfg.b("keys.win", true) ? 1 : 0) | (cfg.b("tasks.own", true) && cfg.b("keys.tasks", true) ? 2 : 0) | (cfg.b("keys.tabs", false) ? 4 : 0);
     if (!keys_want) return keys_stop();
     if (hook_thread || demo) return;
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);

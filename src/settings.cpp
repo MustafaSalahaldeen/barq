@@ -663,6 +663,73 @@ struct Settings : Window {
         }
         if (!c.empty()) head(T(L"Open right now", L"المفتوحة هسا")), chips(c, 300);
     }
+    // ------------------------------------------------------------ windows
+    void zone_pic(Rc r, const wstring& v, bool on) {
+        fill(r, 8 * th.radius, on ? fade(th.accent, .3f) : th.fill2);
+        for (auto& p : split(v, L';')) {
+            auto f = split(p, L',');
+            if (f.size() != 4) continue;
+            auto n = [&](int i) { return (float)_wtof(f[i].c_str()) / 100; };
+            Rc q{r.x + 3 + n(0) * (r.w - 6), r.y + 3 + n(1) * (r.h - 6), n(2) * (r.w - 6), n(3) * (r.h - 6)};
+            fill(q.in(1.5f), 4 * th.radius, on ? th.accent : fade(th.dim, .55f));
+        }
+    }
+    void p_wins() {
+        title(T(L"Windows", L"النوافذ"), T(L"Places to drop them into, Alt+Tab, corners of the screen.", L"أماكن ترميهم فيها، وAlt+Tab، وزوايا الشاشة."));
+        head(T(L"Zones", L"تقسيم الشاشة"));
+        sw(T(L"Drop windows into zones", L"ارمي النوافذ بأماكنها"), T(L"Hold the key below while you move a window", L"وإنت بتحرّك النافذة اضغط الزر اللي تحت"), "zones.on", true);
+        if (cfg.b("zones.on", true)) {
+            pick(T(L"Key", L"الزر"), L"", "zones.key", L"shift", {{L"shift", L"Shift"}, {L"ctrl", L"Ctrl"}}, 180);
+            num(T(L"Space between them", L"الفراغ بينهم"), L"", "zones.gap", 0, 30, 8, L"%.0f", 2);
+            for (int tall = 0; tall < 2; ++tall) {
+                const char *k = tall ? "zones.tall" : "zones.wide", *own = tall ? "zones.tall.own" : "zones.wide.own";
+                text(tall ? T(L"Upright screens", L"الشاشات الطولية") : T(L"Wide screens", L"الشاشات العريضة"), {x + 4, y + 4, w, 24}, 13, th.dim, LEFT, 600), y += 32;
+                wstring now = cfg.s(k, tall ? L"two" : L"middle");
+                auto sets = zone_sets(tall);
+                float n = (float)sets.size() + 1, pw_ = tall ? 48.f : 74.f, ph_ = tall ? 76.f : 46.f, g = std::min(12.f, (w - n * pw_) / (n - 1));
+                bool r_ = rtl; // the pictures show the screen as it is
+                for (int i = 0; i < (int)n; ++i) {
+                    bool mine = i == (int)sets.size();
+                    wstring id_ = mine ? L"own" : sets[i].id;
+                    Rc c{x + i * (pw_ + g), y, pw_, ph_};
+                    uint64_t q = id(k, i + 40);
+                    if (hov(q) > .02f) stroke(Rc{c.x - 2, c.y - 2, c.w + 4, c.h + 4}, 10 * th.radius, fade(th.accent, hov(q) * .7f), 1.5f);
+                    if (mine) fill(c, 8 * th.radius, now == L"own" ? fade(th.accent, .3f) : th.fill2), glyph(0xE70F, c, 16, now == L"own" ? th.accent : th.dim);
+                    else rtl = false, zone_pic(r_ ? Rc{W() - c.r(), c.y, c.w, c.h} : c, sets[i].v, now == id_), rtl = r_;
+                    hit(q, c, [k, id_](const Ev&) { cfg.set(k, id_); }, CLICK, mine ? T(L"My own", L"من تصميمي") : L"");
+                }
+                y += ph_ + 14;
+                if (now != L"own") continue;
+                float ew = tall ? 190.f : std::min(420.f, w), eh = tall ? 338.f : ew * 9 / 16;
+                Rc c{x + (w - ew) / 2, y, ew, eh};
+                wstring v = zones_now(tall);
+                rtl = false, zone_pic(r_ ? Rc{W() - c.r(), c.y, c.w, c.h} : c, v, false), rtl = r_;
+                hit(id(own), c, [this, own, v, r_](const Ev& e) { cfg.set(own, zones_split(v, 100 * (r_ ? 1 - e.fx : e.fx), 100 * e.fy, e.kind == RCLICK)); }, CLICK | RCLICK);
+                y += eh + 8;
+                text(T(L"Click: cut it there side by side. Right click: one above the other.", L"كبسة: بتقسمها هناك جنب بعض. وكليك يمين: فوق بعض."), {x + 4, y, w - 130, 34}, 12.5f, th.dim);
+                button(id(own, 1), {x + w - 120, y, 120, 34}, 0, T(L"Start again", L"من الأول"), [own] { cfg.set(own, wstring(L"")); });
+                y += 46;
+            }
+        }
+        head(L"Alt+Tab");
+        sw(T(L"In the look of Barq", L"بشكل برق"), T(L"With live pictures. While playing, the one of Windows stays.", L"مع صور حيّة. ووقت اللعب بيضل تبع الويندوز."), "keys.tabs", false);
+        head(T(L"Always in front", L"فوق الكل"));
+        sw(T(L"Keys", L"اختصارات"), T(L"Ctrl+Alt+P: the window stays in front. Ctrl+Alt+L: see-through, more each time.", L"Ctrl+Alt+P: النافذة بتضل فوق الكل. وCtrl+Alt+L: بتصير شفافة، وكل كبسة أكثر."), "top.key", true);
+        text(T(L"Also with a right click on a program in the dock.", L"وكمان من كليك يمين على البرنامج بالدوك."), {x + 4, y, w, 22}, 12.5f, th.dim), y += 28;
+        head(T(L"Corners of the main screen", L"زوايا الشاشة الرئيسية"));
+        const vector<std::pair<wstring, wstring>> o{{L"none", T(L"Nothing", L"ولا إشي")}, {L"windows", T(L"All windows", L"كل النوافذ")}, {L"desktop", T(L"Desktop", L"سطح المكتب")}, {L"start", T(L"Start", L"ابدأ")}, {L"quick", T(L"Quick settings", L"إعدادات سريعة")},
+            {L"home", T(L"Home", L"اللوحة الرئيسية")}, {L"clip", T(L"Clipboard", L"الحافظة")}, {L"shelf", T(L"Shelf", L"الرف")}, {L"calm", T(L"Calm screen", L"شاشة الهدوء")}, {L"hide", T(L"Hide everything", L"إخفاء كل إشي")}, {L"lock", T(L"Lock", L"قفل")}};
+        const wchar_t* cn[] = {T(L"Top left", L"فوق شمال"), T(L"Top right", L"فوق يمين"), T(L"Bottom left", L"تحت شمال"), T(L"Bottom right", L"تحت يمين")};
+        for (int i = 0; i < 4; ++i) turn(cn[i], L"", corner_keys[i], cfg.s(corner_keys[i], L"none"), o);
+        head(T(L"Dim the other screens", L"تعتيم الشاشات الثانية"));
+        sw(T(L"Only the screen in use stays bright", L"بس الشاشة اللي بتستعملها بتضل مضوية"), T(L"It follows you from screen to screen", L"وبتلحقك من شاشة لشاشة"), "dim.on", false);
+        num(T(L"How dark", L"قديش عتمة"), L"", "dim.much", .1f, .95f, .6f, L"%.0f%%", .05f, 100);
+        sw(T(L"Key: Ctrl+Alt+D", L"اختصار: Ctrl+Alt+D"), L"", "dim.key", true);
+        head(T(L"Hide everything at once", L"إخفاء سريع"));
+        sw(T(L"Key: Ctrl+Alt+H", L"اختصار: Ctrl+Alt+H"), T(L"All windows go away. Once more brings them back.", L"كل النوافذ بتختفي. وكمان مرة بترجع."), "hide.key", true);
+        sw(T(L"Mute the sound as well", L"واكتم الصوت كمان"), L"", "hide.mute", true);
+        sw(T(L"Pause what plays", L"ووقّف اللي شغّال"), L"", "hide.pause", true);
+    }
     void p_calm() {
         title(T(L"Calm screen", L"شاشة الهدوء"), T(L"While you are away: a blurred wallpaper, the time and what is playing.", L"لما تبعد: خلفية مبلورة، الساعة، واللي شغّال."));
         sw(T(L"Calm screen", L"شاشة الهدوء"), T(L"Never during films, calls and games", L"ما بتطلع وقت الأفلام والمكالمات والألعاب"), "calm.on", true);
@@ -806,12 +873,14 @@ struct Settings : Window {
         text(T(L"Settings", L"الإعدادات"), {r.x + 70, r.y + 43, 130, 18}, 12, th.dim);
         struct P { const wchar_t *k, *n; wchar_t i; };
         const P ps[] = {{L"look", T(L"Look", L"المظهر"), 0xE790}, {L"bar", T(L"Bar", L"البار"), 0xE700}, {L"dock", T(L"Dock", L"الدوك"), 0xE90E}, {L"island", T(L"Island", L"الجزيرة"), 0xE7F4}, {L"panels", T(L"Panels and weather", L"اللوحات والطقس"), 0xE71D},
-            /* p_wall() is not in the list yet: the moving wallpapers still need too much of the processor */ {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE737}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
+            /* p_wall() is not in the list yet: the moving wallpapers still need too much of the processor */ {L"pets", T(L"Characters", L"الشخصيات"), 0xED54}, {L"cards", T(L"Desktop cards", L"كروت سطح المكتب"), 0xF0E2}, {L"wins", T(L"Windows", L"النوافذ"), 0xE737}, {L"glass", T(L"Window glass", L"زجاج النوافذ"), 0xE727}, {L"calm", T(L"Calm screen", L"شاشة الهدوء"), 0xE708}, {L"pray", T(L"Prayer and days", L"الصلاة والمناسبات"), 0xE787}, {L"", L"", 0},
             {L"tools", T(L"Quick tools", L"الأدوات السريعة"), 0xE90F}, {L"clean", T(L"Cleaner", L"التنظيف"), 0xEA99}, {L"light", T(L"Quieter Windows", L"تخفيف الويندوز"), 0xEA18}, {L"startup", T(L"Startup", L"بدء التشغيل"), 0xE7B5}, {L"over", T(L"Games", L"الألعاب"), 0xE7FC}, {L"", L"", 0}, {L"about", T(L"About Barq", L"عن برق"), 0xE946}};
-        float sy = r.y + 80;
+        float sy = r.y + 80, lines = 0, names = 0;
+        for (auto& p : ps) (p.i ? names : lines) += 1;
+        float step = std::min(36.f, (r.b() - 16 - sy - lines * 13) / names); // all of them fit, however many there are
         for (auto& p : ps) {
             if (!p.i) { line(r.x + 26, sy + 6, r.x + SW - 12, sy + 6, th.line), sy += 13; continue; }
-            Rc c{r.x + 16, sy, SW - 16, 34};
+            Rc c{r.x + 16, sy, SW - 16, step - 2};
             uint64_t k = idw("page", p.k);
             bool on = page == p.k;
             float o = to(k ^ 9, on ? 1.f : 0.f, 24);
@@ -820,7 +889,7 @@ struct Settings : Window {
             glyph(p.i, {c.x + 10, c.y, 24, c.h}, 15, mix(th.dim, th.accent, o));
             text(p.n, {c.x + 44, c.y, c.w - 50, c.h - 1}, 13.5f, mix(th.dim, th.text, std::max(o, hov(k))), LEFT, on ? 650 : 500);
             hit(k, c, [this, n = wstring(p.k)](const Ev&) { go(n); });
-            sy += 36;
+            sy += step;
         }
         // the page
         Rc c{r.x + SW + 32, r.y + 22, r.w - SW - 32 - 30, r.h - 40};
@@ -837,6 +906,7 @@ struct Settings : Window {
         else if (page == L"pets") p_pets();
         else if (page == L"cards") p_cards();
         else if (page == L"glass") p_glass();
+        else if (page == L"wins") p_wins();
         else if (page == L"calm") p_calm();
         else if (page == L"pray") p_pray();
         else if (page == L"tools") p_tools();

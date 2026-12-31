@@ -594,6 +594,7 @@ void settings_walls();                     // the wallpapers have changed: new l
 void cards_build();
 void cards_tick(bool minute);
 void calm_tick();
+void calm_start();
 void calm_end();
 extern bool calm_on;
 void glass_apply();                        // glass behind other programs
@@ -664,3 +665,23 @@ Surface* demo_card(const wchar_t* kind, int x, int y, float zoom);
 Surface* demo_calm();
 Surface* demo_settings(const wchar_t* page, int x, int y);
 Surface* demo_tasks(int x, int y);
+
+// ---------------------------------------------------------------- tools for windows (wintools.cpp)
+bool win_on_top(HWND h);
+void win_top(HWND h);                      // always in front, or no longer
+int win_pale(HWND h);                      // how solid it is, in percent
+void win_pale_set(HWND h, int pct);
+vector<HWND> pale_windows();
+vector<HWND> top_windows();
+struct ZoneSet { const wchar_t *id, *v; };
+const vector<ZoneSet>& zone_sets(bool tall);
+wstring zones_now(bool tall);
+wstring zones_split(const wstring& s, float px, float py, bool across);
+extern const char* const corner_keys[4];   // top left, top right, bottom left, bottom right
+void tabs_key(int what);
+void dim_sync();
+void hide_all();
+void wintools_key(int n);
+void wintools_sync();
+void wintools_windows();
+void wintools_end();

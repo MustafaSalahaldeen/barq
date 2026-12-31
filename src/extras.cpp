@@ -299,6 +299,7 @@ static void calm_begin() {
     }, 0);
     shell_full_screen();
 }
+void calm_start() { if (!calm_on) calm_begin(); }
 void calm_end() {
     if (!calm_on) return;
     calm_on = false;
