@@ -414,8 +414,13 @@ struct Settings : Window, Rows {
             wstring f;
             if (ask_file(h, L"MP4, MOV, WMV, MKV\0*.mp4;*.m4v;*.mov;*.wmv;*.mkv;*.avi;*.webm\0", f)) use(L"vid:" + f), thumbs_asked = false;
         });
+        y += 46, button(id("wdeep"), {x, y, 300, 38}, 0xE81E, T(L"My picture, with depth", L"صورتي، مع عمق"), [this, use] {
+            wstring f;
+            if (ask_file(h, L"JPG, PNG, BMP, WEBP, HEIC\0*.jpg;*.jpeg;*.png;*.bmp;*.webp;*.heic;*.jxl;*.tif\0", f)) use(L"pic:" + f), thumbs_asked = false;
+        });
+        text(T(L"It moves a little with the mouse", L"بتتحرك شوي مع الماوس"), {x + 312, y, w - 316, 38}, 12.5f, th.dim), y -= 46;
         if (!demo && wall_had(at_mon)) button(id("wold"), {x + 462, y, std::min(200.f, w - 462), 38}, 0xE7A7, T(L"The one from before", L"رجّع القديمة"), [this, use] { use(L""), wall_back(at_mon); });
-        y += 48;
+        y += 94;
         if (bad_pic) text(T(L"This file can not be read as a picture.", L"هاد الملف ما قدرت أقرأه كصورة."), {x + 4, y, w, 24}, 13, rgb(0xff6b6b)), y += 28;
         pick(T(L"My picture on the screen", L"الصورة على الشاشة"), L"", "wall.fit", L"fill", {{L"fill", T(L"Fill", L"تعبّي")}, {L"fit", T(L"Whole", L"كاملة")}, {L"stretch", T(L"Stretch", L"تنمط")}, {L"center", T(L"Middle", L"بالنص")}});
         head(T(L"Through the day", L"على مدار اليوم"));
@@ -444,6 +449,7 @@ struct Settings : Window, Rows {
         sw(T(L"Moving wallpapers", L"تشغيل الخلفيات المتحركة"), T(L"Off: the picture of Windows is back at once, and no memory is used", L"إذا طفيتها بترجع خلفية الويندوز فوراً وما بتاخذ رام"), "live.on", true);
         pick(T(L"Smoothness", L"نعومة الحركة"), T(L"Smoother needs more of the processor", L"كل ما زادت أخذت من المعالج أكثر"), "live.fps", L"15", {{L"8", T(L"Light", L"خفيفة")}, {L"15", T(L"Normal", L"عادية")}, {L"24", T(L"Smooth", L"ناعمة")}});
         sw(T(L"They notice the mouse", L"بينتبهوا للماوس"), T(L"Eyes follow it, fish swim away", L"العيون بتلحقه، والسمك بيهرب منه"), "live.mouse", true);
+        sw(T(L"Depth", L"عمق"), T(L"The drawn ones move in layers with the mouse, and a soft light goes with it", L"الخلفيات المرسومة بتتحرك طبقات مع الماوس، وضو خفيف بيلحقه"), "live.depth", false);
         sw(T(L"Rest on battery", L"توقف على البطارية"), L"", "live.bat", true);
         if (static wstring fit; !demo) { wstring f = cfg.s("wall.fit", L"fill"); if (!fit.empty() && f != fit) wall_set(nullptr, L""); fit = f; }
         text(T(L"A film needs the most, about as much as watching it. Its sound stays off.\nThey stand still by themselves while windows cover the screen, in a game, and when the PC is locked.", L"الفيديو أكثر واحد بياخذ من الجهاز، تقريباً زي ما تحضره. وصوته مطفي.\nبتوقف لحالها لما النوافذ تغطي الشاشة، ووقت اللعب، ولما الجهاز يكون مقفول."), {x + 4, y, w - 8, 40}, 12.5f, th.dim, LEFT, 400, TF_WRAP), y += 44;

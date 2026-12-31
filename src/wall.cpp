@@ -142,7 +142,7 @@ void wall_load() {
         wchar_t app[MAX_PATH]{};
         SHGetFolderPathW(nullptr, CSIDL_APPDATA, nullptr, 0, app);
         wstring live = live_of(m); // what moves there is what shines through the glass
-        if (live.rfind(L"gif:", 0) == 0 ? picture_read(live.substr(4), w, h, px) : live.rfind(L"vid:", 0) == 0 ? film_still(live.substr(4), w, h, px) : !live.empty()) {
+        if (live.rfind(L"gif:", 0) == 0 || live.rfind(L"pic:", 0) == 0 ? picture_read(live.substr(4), w, h, px) : live.rfind(L"vid:", 0) == 0 ? film_still(live.substr(4), w, h, px) : !live.empty()) {
             if (px.empty()) {
                 px = pic_pixels(w, h, [&](Pic& p) { scene_still(p, live, w, h); });
                 for (auto& p : px) p |= 0xff000000;

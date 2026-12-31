@@ -106,6 +106,7 @@ struct Zombies : Scene {
         crack(w * .24f, h * .47f, 120 * k), crack(w * .71f, h * .4f, 150 * k); // somebody has been at it already
         for (auto& b : bits) box(b), b.was = b.box;
     }
+    P2 near_(const Bit& b) const override { return b.n >= 100 ? P2{-1, -1} : P2{z[b.n].back > 0 ? .3f : .8f, 0}; } // the cracks are in the pane, that does not move
     static void hands(Z& a) { a.rest[0] = {rnd(-165, -120), rnd(-20, 90)}, a.rest[1] = {rnd(120, 165), rnd(-20, 90)}; }
     void crack(float x, float y, float r) {
         Crack& c = cr[next_crack];
@@ -404,7 +405,9 @@ struct Zombies : Scene {
 
 // ================================================================ eyes
 struct Eyes : Scene {
-    struct E { float x, y, r, gap; Col c; int kind; float t, open = 1; P2 look; bool awake = true; };
+    P2 near_(const Bit& b) const override { float q = e[b.n].r / (62 * k); return {q, q}; }
+    Col lamp() const override { return rgb(0xbfd0ff, .10f); }
+    struct E { float x, y, r, gap; Col c; int kind; float t, open = 1; P2 look; bool awake = true; P2 seen{9, 9}; }; // seen: where it looks in the picture that is there
     vector<E> e;
     Eyes(float w, float h) : Scene(w, h) {
         const unsigned cs[] = {0xffd75a, 0x9dff7a, 0xff7a5a, 0x7ad7ff, 0xf6f2d0, 0xffa8e0, 0xc6a0ff};
@@ -421,13 +424,13 @@ struct Eyes : Scene {
             E& a = e[i];
             a.t += dt;
             float dx = m.x - a.x, dy = m.y - a.y, d = std::max(1.f, sqrtf(dx * dx + dy * dy)), f = std::min(1.f, d / (a.r * 3));
-            P2 to{dx / d * f, dy / d * f}, was = a.look;
+            P2 to{dx / d * f, dy / d * f};
             a.look.x += (to.x - a.look.x) * std::min(1.f, dt * 8), a.look.y += (to.y - a.look.y) * std::min(1.f, dt * 8);
             float cyc = fmodf(a.t + i * 1.7f, 6.5f + i % 4), want = cyc < .13f || (cyc > .3f && cyc < .4f && i % 3 == 0) ? 0.f : 1.f;
             if (d < a.r * 2.4f) want = .0f; // too close: they shut
             float o = a.open;
             a.open += (want - a.open) * std::min(1.f, dt * 22);
-            if (std::abs(a.look.x - was.x) + std::abs(a.look.y - was.y) > .004f || std::abs(o - a.open) > .004f) bits[i].dirty = true;
+            if ((std::abs(a.look.x - a.seen.x) + std::abs(a.look.y - a.seen.y)) * a.r > 1.6f || std::abs(o - a.open) > .004f) bits[i].dirty = true, a.seen = a.look; // less than a dot is not worth painting
         }
     }
     void draw(Pic& p, Bit& b) override {
@@ -472,6 +475,8 @@ struct Sea : Scene {
         jelly = {w * .2f, h * .4f}, bits.push_back({{}, {}, true, 300});
         boxes();
     }
+    P2 near_(const Bit& q) const override { float d = q.n < 100 ? f[q.n].size / k * .8f : q.n < 200 ? 1.f : q.n == 300 ? .4f : 0; return {d, d}; }
+    Col lamp() const override { return rgb(0xd6fbff, .16f); } // a light under water
     float weed_x(int i) const { const float x[] = {.09f, .15f, .47f, .83f, .9f}; return W * x[i]; }
     void boxes() {
         for (auto& q : bits) {
@@ -559,7 +564,9 @@ struct Space : Scene {
     struct S { float x, y, r, t, v; };
     vector<S> s;
     float t = 0, shot = 2;
-    P2 star, dir, man;
+    P2 star, dir, man, pull;
+    P2 near_(const Bit& b) const override { return b.n < 100 ? P2{-.35f, -.35f} : b.n == 101 ? P2{1, 1} : P2{}; }
+    Col lamp() const override { return rgb(0x9a86ff, .15f); }
     unsigned n = 0;
     Space(float w, float h) : Scene(w, h) {
         for (int i = 0; i < 22; ++i) s.push_back({rnd(.02f, .98f) * w, rnd(.03f, .9f) * h, rnd(2, 4.6f) * k, rnd(0, 9), rnd(.6f, 1.7f)}), bits.push_back({{s[i].x - s[i].r * 4, s[i].y - s[i].r * 4, s[i].r * 8, s[i].r * 8}, {}, true, i});
@@ -571,12 +578,16 @@ struct Space : Scene {
         bits[22].box = {std::min(star.x, star.x - dir.x * 190 * k) - 8, std::min(star.y, star.y - dir.y * 190 * k) - 8, std::abs(dir.x) * 190 * k + 16, std::abs(dir.y) * 190 * k + 16};
         bits[23].box = {man.x - r, man.y - r, 2 * r, 2 * r};
     }
-    void step(float dt, P2) override {
+    void step(float dt, P2 m) override {
         ++n, t += dt, shot -= dt;
-        for (size_t i = 0; i < s.size(); ++i) s[i].t += dt * s[i].v, bits[i].dirty = (n + i) % 4 == 0;
+        if (deep) for (int i = 0; i < 2; ++i) { float& q = i ? pull.y : pull.x; q += (std::clamp((i ? m.y - man.y : m.x - man.x) * .22f, -150 * k, 150 * k) - q) * std::min(1.f, dt * .5f); } // he drifts to where somebody is
+        for (size_t i = 0; i < s.size(); ++i) {
+            float c = deep ? std::max(0.f, 1 - (std::abs(s[i].x - m.x) + std::abs(s[i].y - m.y)) / (260 * k)) : 0; // near ones twinkle
+            s[i].t += dt * s[i].v * (1 + 4 * c), bits[i].dirty = c > 0 || (n + i) % 4 == 0;
+        }
         if (shot < -1.1f) shot = rnd(4, 13), star = {rnd(.1f, .7f) * W, rnd(.02f, .3f) * H}, dir = {rnd(.75f, .95f), rnd(.25f, .5f)};
         if (shot < 0 && dir.x) star.x += dir.x * 1150 * k * dt, star.y += dir.y * 1150 * k * dt, bits[22].dirty = true;
-        man.x = W * .3f + sinf(t * .13f) * 130 * k, man.y = H * .48f + sinf(t * .21f) * 70 * k, bits[23].dirty = n % 2 == 0;
+        man.x = W * .3f + sinf(t * .13f) * 130 * k + pull.x, man.y = H * .48f + sinf(t * .21f) * 70 * k + pull.y, bits[23].dirty = n % 2 == 0;
         boxes();
     }
     void draw(Pic& p, Bit& b) override {
@@ -632,18 +643,21 @@ struct Rain : Scene {
     struct L { float x, y, w, h; Col c; bool on; };
     vector<L> lights;
     unsigned n = 0;
+    P2 near_(const Bit& b) const override { return b.n < 100 ? P2{-1, -1} : P2{}; } // the drops are on the pane, the town is behind it
+    Col lamp() const override { return rgb(0xffd2a0, .13f); }
     Rain(float w, float h) : Scene(w, h) {
         for (int i = 0; i < 40; ++i) d.push_back({rnd(0, w), rnd(-.1f, 1) * h, rnd(5, 13) * k, 0, rnd(0, 14)}), bits.push_back({{}, {}, true, i});
         for (int i = 0; i < 8; ++i) lights.push_back({rnd(.05f, .95f) * w, rnd(.52f, .72f) * h, 11 * k, 15 * k, rgb(0xffd98a), true}), bits.insert(bits.begin(), {{lights[i].x - 3, lights[i].y - 3, lights[i].w + 6, lights[i].h + 6}, {}, true, 100 + i});
         boxes();
     }
     void boxes() { for (auto& b : bits) if (b.n < 100) { D& a = d[b.n]; float tail = std::min(70.f * k, a.v * .28f); b.box = {a.x - a.r - 3, a.y - a.r * 1.5f - tail - 3, 2 * a.r + 6, a.r * 2.7f + tail + 6}; } }
-    void step(float dt, P2) override {
+    void step(float dt, P2 m) override {
         ++n;
         for (auto& b : bits) {
             if (b.n >= 100) { L& l = lights[b.n - 100]; if (rnd() < dt * .12f) l.on = !l.on, b.dirty = true; continue; }
             D& a = d[b.n];
             a.wait -= dt;
+            if (deep && a.wait > 0 && std::abs(a.x - m.x) + std::abs(a.y - m.y) < 70 * k) a.wait = 0; // a warm finger on the pane
             if (a.wait > 0) { if ((n + b.n) % 9 == 0) a.r = std::min(15 * k, a.r + .5f * k * dt * 9), b.dirty = true; continue; } // it grows until it is too heavy
             a.v += ((sinf(a.y * .02f / k + b.n) > -.2f ? 420 : 60) * k - a.v) * std::min(1.f, dt * 3), a.y += a.v * dt, a.x += sinf(a.y * .035f / k + b.n) * 16 * k * dt, a.r = std::max(5 * k, a.r - dt * 1.6f * k), b.dirty = true;
             if (a.y > H + 90 * k) a = {rnd(0, W), rnd(-.05f, .8f) * H, rnd(4, 9) * k, 0, rnd(2, 15)};
@@ -683,8 +697,11 @@ struct Valley : Scene {
     struct Bird { float x, y, v, t; };
     vector<Bird> birds;
     P2 mill;
-    float turn = 0, wait = 0;
+    float turn = 0, wait = 0, gust = 0, dusk = 0;
+    P2 hand{-1, -1}; // where the mouse was
     int now = 0, fixed = 0; // fixed: always this minute of the day
+    P2 near_(const Bit& b) const override { return b.n ? P2{.7f, .7f} : P2{}; }
+    Col lamp() const override { return rgb(0xffd98a, .20f * dusk); }
     Valley(float w, float h, int fixed_ = 0) : Scene(w, h), fixed(fixed_) {
         mill = {W * .235f, H * .6f};
         bits.push_back({{mill.x - 118 * k, mill.y - 118 * k, 236 * k, 236 * k}, {}, true, 0});
@@ -721,11 +738,17 @@ struct Valley : Scene {
         Col d = rgb(c), n{d.r * l.tint.r, d.g * l.tint.g, d.b * l.tint.b, 1};
         return mix(mix(n, fade(l.tint, 1), .12f), l.low, far_);
     }
-    void step(float dt, P2) override {
+    void step(float dt, P2 q) override {
         int m = minute();
         if (std::abs(m - now) >= 4) now = m, stale = true; // every few minutes is enough
-        turn += dt * 26, bits[0].dirty = true;
-        bool day = light_at(now).light > .3f;
+        if (deep) { // a quick hand makes some wind for the mill
+            if (hand.x >= 0) gust = std::min(150.f, gust + (std::abs(q.x - hand.x) + std::abs(q.y - hand.y)) / k * .06f);
+            hand = q, gust -= gust * std::min(1.f, dt * .6f);
+        }
+        turn += dt * (26 + gust), bits[0].dirty = true;
+        float light = light_at(now).light;
+        bool day = light > .3f;
+        dusk = 1 - std::min(1.f, light * 2.4f);
         if (wait > 0) { wait -= dt; return; }
         bool any = false;
         for (size_t i = 0; i < birds.size(); ++i) {
@@ -891,12 +914,13 @@ void scene_still(Pic& p, const wstring& kind, int w, int h) {
 }
 bool selftest_scenes() { // what a step moves stays inside the box that is painted again
     bool ok = scene_kinds.size() == 7;
-    for (auto& k : scene_kinds) {
+    for (int deep = 0; deep < 2; ++deep) for (auto& k : scene_kinds) {
         auto s = scene_make(k.id, 480, 270);
         if (!s) return false;
+        s->deep = deep;
         vector<uint32_t> back = pic_pixels(480, 270, [&](Pic& p) { s->back(p); });
         for (int i = 0; i < 45; ++i) {
-            s->step(.066f, {200, 90});
+            s->step(.066f, {200 + (deep ? i * 4.f : 0), 90});
             if (i % 15) continue;
             for (auto& b : s->bits) {
                 auto one = pic_pixels(480, 270, [&](Pic& p) { s->back(p), s->draw(p, b); });

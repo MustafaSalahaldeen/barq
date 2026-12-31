@@ -533,6 +533,9 @@ struct Scene { // a still picture, and the bits on it that move
     virtual void step(float dt, P2 mouse) = 0; // marks what has to be painted again
     bool live = false;                     // on a screen, not a little picture of it
     bool stale = false;                    // the still picture has to be painted anew as well
+    bool deep = false;                     // the mouse moves the view: it is painted a little larger than the screen
+    virtual P2 near_(const Bit&) const { return {}; } // how much more than the back this one moves then
+    virtual Col lamp() const { return {0, 0, 0, 0}; } // a light that goes with the mouse
 };
 struct SceneKind { const wchar_t *id, *en, *arb; };
 extern const vector<SceneKind> scene_kinds;
