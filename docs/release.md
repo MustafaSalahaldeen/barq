@@ -1,3 +1,33 @@
+## 0.7.0
+
+**Arrange by dragging**
+- "Arrange by dragging" in the settings of the bar, the dock and the cards: take anything with the mouse and drop it where it belongs, throw it out, or pull in new things. With a step back. Programs in the dock change places by dragging at any time.
+
+**Several screens**
+- The mouse crosses from screen to screen at the same real height, to the pixel, even when they differ in size. Drag the drawing of your screens until it is like your desk (off until you switch it on: Settings, Windows).
+- Virtual desktops as dots in the bar, to add there: click or turn the wheel.
+
+**Faster**
+- Shortcuts of your own, up to 25: any keys open a program, a folder, a website or something of Barq.
+- A quick wheel at the mouse: hold Ctrl+Alt+Q, move towards one of eight places, let go.
+- Commands in Start, in English and Arabic: "shut down in an hour", "volume 30", "timer 10". Shut down, restart and sign out need Enter twice.
+
+**Clock and days**
+- Five large clocks for the desktop, one of them in Arabic words. A countdown to an occasion with its own sign and colour, every year if you like.
+- Several timers with names, a stopwatch with laps, and the time in about 70 cities. A running timer survives a restart of Barq.
+- Voice notes: one click records, and the island stays red until you stop.
+- Your week beside the week before, also as a picture.
+
+**Sound**, all off until you want it
+- Waves in the island that move with the music, Barq in the colours of the song, and five soft sounds.
+
+**Safer**
+- Check a file before you open it: who signed it, where it came from, and what Defender says. "Nothing found" is not a promise that a file is harmless, and Barq says so.
+- Barq tells you when a program adds itself to what starts with Windows. Scheduled tasks and apps of the Store are not covered.
+- A note when a program keeps eating the PC (off until you want it).
+
+ترتيب بالسحب للبار والدوك والكروت: امسك أي إشي وحطه وين ما بدك. الماوس بيقطع بين الشاشات على نفس الارتفاع بالبكسل، وأسطح المكتب نقاط بالبار. اختصارات من عندك، عجلة سريعة Ctrl+Alt+Q، وأوامر بقائمة ابدأ (طفّي بعد ساعة، اكتم). ساعات كبيرة لسطح المكتب، عد تنازلي للمناسبات، مؤقتات وساعة توقيف وأوقات المدن، ملاحظات صوتية، وتقرير الأسبوع. موجات بالجزيرة مع الأغنية، وألوان من الأغنية، وأصوات ناعمة، وكلها مطفية لحد ما تشغّلها. وفحص الملف قبل ما تفتحه، وتنبيه لما برنامج يضيف حاله على بدء التشغيل. و"ما لقينا إشي" مش ضمان إن الملف سليم.
+
 ## 0.6.0
 
 **Fixed**
