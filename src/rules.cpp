@@ -6,7 +6,7 @@
 #include <powrprof.h>
 #include <set>
 
-struct Load { DWORD pid; ULONGLONG born, time; double mem; wstring image; }; // tasks.cpp
+namespace { struct Load { DWORD pid; ULONGLONG born, time; double mem; wstring image; }; } // tasks.cpp
 bool loads_now(vector<Load>& v);
 
 namespace {

@@ -3,6 +3,7 @@
 #include "core.h"
 
 struct Proc { DWORD pid = 0; ULONGLONG born = 0; wstring image, path, name; float cpu = 0; double mem = 0, io = 0; };
+namespace {
 struct Group {
     wstring key, name, path;
     vector<Proc> p;
@@ -11,6 +12,7 @@ struct Group {
     double mem = 0, io = 0;
     bool hung = false, sys = false, self = false;
 };
+}
 
 // ---------------------------------------------------------------- asking Windows
 struct NtProc { // SYSTEM_PROCESS_INFORMATION, the header of Windows shows only half of it
@@ -135,7 +137,7 @@ static bool of_windows(const wstring& image, const wstring& path) {
     return false;
 }
 // the short version, for heavy.cpp
-struct Load { DWORD pid; ULONGLONG born, time; double mem; wstring image; };
+namespace { struct Load { DWORD pid; ULONGLONG born, time; double mem; wstring image; }; }
 bool loads_now(vector<Load>& v) {
     vector<BYTE> b;
     if (!all_procs(b)) return false;

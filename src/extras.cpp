@@ -440,7 +440,7 @@ void banner_show(const wchar_t* emo, const wstring& title, const wstring& sub, i
 // ================================================================ glass behind other programs
 // The window becomes a little see-through, and right below it lies a sheet with the blurred
 // wallpaper. Nothing is loaded into the other program, and all of it is undone at the end.
-struct Sheet { HWND win, sheet; HWINEVENTHOOK hook; HMONITOR mon; };
+namespace { struct Sheet { HWND win, sheet; HWINEVENTHOOK hook; HMONITOR mon; }; }
 static vector<Sheet> sheets;
 vector<HWND> glass_windows() {
     vector<HWND> v;

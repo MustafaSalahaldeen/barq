@@ -762,6 +762,8 @@ struct Settings : Window, Rows {
             button(id("tsd"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Change", L"تغيير"), [this] { shot_dir_ask(h); }, true);
             button(id("tso"), {r.r() - 248, r.cy() - 18, 114, 36}, 0, T(L"Show", L"ورجيني"), [d] { run(PathFileExistsW(d.c_str()) ? d : d.substr(0, d.find_last_of(L'\\'))); });
         }
+        float_rows(*this, *this);
+        head(T(L"Drawing and recording", L"رسم وتسجيل"));
         go_row(T(L"Draw on the screen", L"الرسم على الشاشة"), T(L"Pen, marker, arrows and boxes over everything. Esc leaves.", L"قلم وفسفوري وأسهم ومربعات فوق كل إشي. وEsc للخروج."), 0xEDC6, id("tdraw"), T(L"Open", L"افتح"), [] { fun_soon(0); });
         sw(T(L"With Ctrl+Alt+X", L"مع Ctrl+Alt+X"), fun_key_free[0] ? L"" : T(L"Another program has it already", L"برنامج ثاني ماخذ هالاختصار"), "ink.key", true);
         sw(T(L"Drawings fade by themselves", L"الرسم بيختفي لحاله"), T(L"Good for explaining something", L"منيح لما تشرح إشي لحدا"), "ink.fade", false);
@@ -774,6 +776,7 @@ struct Settings : Window, Rows {
         pick(T(L"Size", L"الحجم"), T(L"Of the longer side, in dots", L"للضلع الأطول، بالنقاط"), "gif.size", L"1000", {{L"640", L"640"}, {L"1000", L"1000"}, {L"1600", L"1600"}, {L"0", T(L"As it is", L"زي ما هو")}}, 360);
         sw(T(L"Show the mouse in it", L"يبين الماوس فيه"), L"", "gif.mouse", true);
         go_row(T(L"Copy text from the screen", L"نسخ نص من الشاشة"), fmt(T(L"Pictures and videos too. Read by Windows, without internet: %s", L"حتى من الصور والفيديو. ويندوز بيقرأه بدون نت: %s"), read_languages().c_str()), 0xE8D2, id("t0"), T(L"Open", L"افتح"), [] { lens_open(0); });
+        go_row(T(L"Read a QR code", L"اقرأ رمز QR"), T(L"From the screen, on this PC. It only shows what is in it, nothing opens by itself.", L"من الشاشة وعلى الجهاز نفسه. بس بيعرضلك شو فيه، وما بيفتح إشي لحاله."), 0xED14, id("t0qr"), T(L"Open", L"افتح"), [] { readqr_soon(); });
         go_row(T(L"Pick a colour", L"لاقط ألوان"), T(L"Click any point of the screen, the code is copied", L"اكبس على أي نقطة بالشاشة، والكود بينتسخ"), 0xEF3C, id("t1"), T(L"Open", L"افتح"), [] { lens_open(1); });
         pick(T(L"Colour code", L"كود اللون"), L"", "pick.form", L"hex", {{L"hex", L"\u200E#3FA2C8"}, {L"rgb", L"\u200Ergb()\u200E"}, {L"hsl", L"\u200Ehsl()\u200E"}}, 270);
         sw(T(L"Volume of each program", L"صوت لكل برنامج"), T(L"In the quick settings", L"بالإعدادات السريعة"), "quick.apps", true);
@@ -1034,6 +1037,7 @@ struct Settings : Window, Rows {
         sw(T(L"Play mode", L"وضع اللعب"), T(L"While a game is in front, Barq updates only every ten seconds", L"طول ما اللعبة قدامك، برق بيحدّث حاله كل عشر ثواني بس"), "game.on", true);
         sw(T(L"Write down how long I play", L"سجّل كم بلعب"), T(L"In your settings folder only", L"بمجلد إعداداتك بس"), "game.log", true);
         if (cfg.b("game.log", true)) sw(T(L"Tell me afterwards", L"احكيلي بعد ما أخلص"), T(L"From five minutes on", L"إذا لعبت أكثر من خمس دقايق"), "game.say", true);
+        plays_rows(*this, *this);
         games_rows(*this, *this), help_rows(*this, *this), ping_rows(*this, *this);
         auto pl = played_list();
         if (!pl.empty()) {
@@ -1156,6 +1160,7 @@ struct Settings : Window, Rows {
             r = row(fmt(T(L"The one before: %s", L"اللي قبله: %s"), b.c_str()), T(L"Still here, if the new one does not suit you", L"لسا موجود، إذا الجديد ما عجبك"), 58, 170, 0xE7A7);
             button(id("undo"), {r.r() - 156, r.cy() - 18, 144, 36}, 0, T(L"Go back to it", L"ارجع عليه"), [] { update_undo(); });
         }
+        arc_rows(*this, *this);
         y += 8;
         button(id("reset"), {x, y, 260, 40}, 0xE7A7, sure ? T(L"Really start over?", L"أكيد بدك ترجّع كل إشي؟") : T(L"All settings back to default", L"رجّع كل الإعدادات للأصل"), [this] { if (!sure) { sure = 1; return; } sure = 0, cfg.erase(""), pins_load(), shell_update(true); });
         button(id("fold"), {x + 270, y, 190, 40}, 0xE8B7, T(L"Settings folder", L"مجلد الإعدادات"), [] { run(L"explorer.exe", L"\"" + data_dir() + L"\""); });

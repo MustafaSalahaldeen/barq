@@ -540,6 +540,14 @@ static int selftest() {
     check(selftest_leave(), "removing programs: what belongs to them, what never, keys that come back");
     extern bool selftest_online();
     check(selftest_online(), "the first time online: what counts as internet, updates, learning, not too many notes");
+    extern bool selftest_arc();
+    check(selftest_arc(), "backup: no secrets, no paths, nothing runs unasked, and back to before");
+    extern bool selftest_readqr();
+    check(selftest_readqr(), "reading QR codes: turned, blurred, scratched, rubbish");
+    extern bool selftest_floats();
+    check(selftest_floats(), "floating pictures stay on their screen, broken files");
+    extern bool selftest_plays();
+    check(selftest_plays(), "game sessions, old lines, and the word after a long time");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");
@@ -626,6 +634,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     }
 #endif
 
+    if (!has(L"--quit") && arc_start(arg(L"--after"))) cfg.load(), shelf_load(), language(); // a backup was restored
     if (HWND other = FindWindowW(L"BarqHost", nullptr)) { // already running
         if (has(L"--quit")) { PostMessageW(other, WM_CLOSE, 0, 0); return 0; }
         wstring p = has(L"--settings") ? arg(L"--settings") : L"look";

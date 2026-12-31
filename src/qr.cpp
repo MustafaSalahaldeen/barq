@@ -2,7 +2,7 @@
 #include "core.h"
 
 struct Qr {
-    int ver = 0, n = 0, mask = 0; // n: how many squares are in a row
+    int ver = 0, n = 0, mask = 0, level = 1; // level: 0 L, 1 M, 2 Q, 3 H; n: how many squares are in a row
     vector<uint8_t> m;            // 1 dark
     vector<uint8_t> fixed;        // the patterns every code of this size has
     bool at(int x, int y) const { return m[(size_t)y * n + x]; }
@@ -10,12 +10,22 @@ struct Qr {
 // Error correction M, by version: how many extra bytes a block has, and how many blocks there are
 static const uint8_t extra_[41] = {0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28};
 static const uint8_t blocks_[41] = {0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49};
+// The other three, for the reader (qrread.cpp) and to test it: L, Q, H
+static const uint8_t extra_o[3][41] = {
+    {0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30},
+    {0, 13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30},
+    {0, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30}};
+static const uint8_t blocks_o[3][41] = {
+    {0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25},
+    {0, 1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68},
+    {0, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81}};
+void qr_blocks(int v, int level, int& extra, int& blocks) { int i = level == 0 ? 0 : level - 1; extra = level == 1 ? extra_[v] : extra_o[i][v], blocks = level == 1 ? blocks_[v] : blocks_o[i][v]; }
 static int bytes_of(int v) { // all bytes of this size, data and correction
     int r = (16 * v + 128) * v + 64;
     if (v >= 2) { int a = v / 7 + 2; r -= (25 * a - 10) * a - 55; if (v >= 7) r -= 36; }
     return r / 8;
 }
-static int data_of(int v) { return bytes_of(v) - extra_[v] * blocks_[v]; }
+static int data_of(int v, int level = 1) { int e, b; qr_blocks(v, level, e, b); return bytes_of(v) - e * b; }
 
 // ---------------------------------------------------------------- Reed and Solomon
 static uint8_t mul(int a, int b) { int z = 0; for (int i = 7; i >= 0; --i) z = (z << 1) ^ ((z >> 7) * 0x11d), z ^= (b >> i & 1) * a; return (uint8_t)z; }
@@ -49,8 +59,8 @@ static vector<int> marks_at(int v) { // the middles of the small squares
     o.insert(o.begin(), 6);
     return o;
 }
-static int format_bits(int mask) { // M is 00
-    int d = mask, r = d;
+static int format_bits(int mask, int level = 1) {
+    int d = (level == 0 ? 1 : level == 1 ? 0 : level == 2 ? 3 : 2) << 3 | mask, r = d;
     for (int i = 0; i < 10; ++i) r = (r << 1) ^ ((r >> 9) * 0x537);
     return (d << 10 | r) ^ 0x5412;
 }
@@ -61,7 +71,7 @@ static int version_bits(int v) {
 }
 static void put(Qr& q, int x, int y, bool dark) { q.m[(size_t)y * q.n + x] = dark, q.fixed[(size_t)y * q.n + x] = 1; }
 static void format_put(Qr& q, int mask) {
-    int b = format_bits(mask), n = q.n;
+    int b = format_bits(mask, q.level), n = q.n;
     auto bit = [&](int i) { return (b >> i & 1) != 0; };
     for (int i = 0; i <= 5; ++i) put(q, 8, i, bit(i));
     put(q, 8, 7, bit(6)), put(q, 8, 8, bit(7)), put(q, 7, 8, bit(8));
@@ -119,16 +129,17 @@ static int penalty(const Qr& q) { // how hard it is to read
     int all = n * n, k = (std::abs(dark * 20 - all * 10) + all - 1) / all - 1;
     return sum + std::max(0, k) * 10;
 }
-static Qr qr_make(const string& t, int force = -1) { // force: this mask
+static Qr qr_make(const string& t, int force = -1, int level = 1) { // force: this mask
     Qr q;
+    q.level = level;
     int v = 1;
     auto bits_for = [&](int v) { return 4 + (v < 10 ? 8 : 16) + (int)t.size() * 8; };
-    while (v <= 40 && bits_for(v) > data_of(v) * 8) ++v;
+    while (v <= 40 && bits_for(v) > data_of(v, level) * 8) ++v;
     if (v > 40 || t.empty()) return q;
     q.ver = v, q.n = 17 + 4 * v, q.m.assign((size_t)q.n * q.n, 0), q.fixed = q.m;
     vector<bool> bits;
     auto add = [&](int x, int n) { for (int i = n - 1; i >= 0; --i) bits.push_back(x >> i & 1); };
-    int all = data_of(v) * 8;
+    int all = data_of(v, level) * 8;
     add(4, 4), add((int)t.size(), v < 10 ? 8 : 16);
     for (char c : t) add((uint8_t)c, 8);
     add(0, std::min(4, all - (int)bits.size())), add(0, (8 - (int)bits.size() % 8) % 8);
@@ -136,7 +147,9 @@ static Qr qr_make(const string& t, int force = -1) { // force: this mask
     vector<uint8_t> d(all / 8);
     for (size_t i = 0; i < bits.size(); ++i) d[i / 8] |= bits[i] << (7 - i % 8);
     // blocks, each with its correction, mixed so that a scratch does not hit one alone
-    int nb = blocks_[v], e = extra_[v], raw = bytes_of(v), shorter = nb - raw % nb, len = raw / nb;
+    int nb, e, raw = bytes_of(v);
+    qr_blocks(v, level, e, nb);
+    int shorter = nb - raw % nb, len = raw / nb;
     vector<vector<uint8_t>> b, c;
     for (int i = 0, k = 0; i < nb; ++i) { int l = len - e + (i >= shorter); b.push_back({d.begin() + k, d.begin() + k + l}), c.push_back(correct(b.back(), e)), k += l; }
     vector<uint8_t> o;
@@ -189,6 +202,14 @@ static string qr_read(const vector<uint8_t>& m, int n) { // reads one again, onl
     while (count-- && p + 8 <= d.size() * 8) s += (char)take(8);
     return s;
 }
+
+// for the reader (qrread.cpp)
+int qr_bytes(int v) { return bytes_of(v); }
+vector<int> qr_marks(int v) { return marks_at(v); }
+bool qr_flips(int mask, int x, int y) { return flips(mask, x, y); }
+int qr_format_bits(int mask, int level) { return format_bits(mask, level); }
+void qr_fixed(int v, vector<uint8_t>& dark, vector<uint8_t>& fixed) { Qr q; q.ver = v, q.n = 17 + 4 * v, q.m.assign((size_t)q.n * q.n, 0), q.fixed = q.m, fixed_put(q), dark = std::move(q.m), fixed = std::move(q.fixed); }
+bool qr_squares(const string& t, int level, int mask, vector<uint8_t>& m, int& n) { Qr q = qr_make(t, mask, level); m = std::move(q.m), n = q.n; return n > 0; }
 
 static void plate(Surface& u, Rc c, const Qr& q) {
     u.fill(c, 14, rgb(0xffffff));

@@ -8,7 +8,7 @@ struct Game {
     long long last = 0; // when it was played, seconds since 1970
     bool fav = false;
 };
-struct Mark { bool fav = false; long long last = 0; };
+namespace { struct Mark { bool fav = false; long long last = 0; }; }
 }
 static vector<Game> games;
 static ULONGLONG looked = 0;
@@ -247,7 +247,7 @@ vector<GameHit> games_find(const wstring& q, const std::function<int(const wstri
     if (cfg.b("games.find", true) && !q.empty()) for (auto& g : games) if (score(g.name) > 12) { wstring t = L"barq:game:" + g.id; v.push_back({g.name, g.id, g.from, {g.name, t, L"", t, L""}}); }
     return v;
 }
-static wstring same(const wstring& s) { wstring o; for (wchar_t c : lower(s)) if (iswalnum(c)) o += c; return o; }
+static wstring same(const wstring& s) { return plays_key(s); }
 
 // ---------------------------------------------------------------- the window
 namespace {
@@ -257,13 +257,16 @@ struct GamesWin : WinFrame {
     std::map<wstring, ComPtr<ID2D1Bitmap>> covers;
     std::map<wstring, bool> asked;
     std::map<wstring, int> week; // seconds, by name
+    vector<PlaySum> plays; // how it was played
     GamesWin() : WinFrame(0xE7FC, T(L"Games", L"الألعاب")) {
         by = std::clamp((int)cfg.f("games.sort", 0), 0, 2);
         q.changed = [this] { scroll = 0; };
         for (auto& p : played_list()) week[same(p.name)] += p.week;
+        plays = plays_all();
     }
     void closed() override;
     int played(const Game& g) { auto i = week.find(same(g.name)); return i == week.end() ? 0 : i->second; }
+    const PlaySum* sum(const Game& g) { wstring k = same(g.name); for (auto& p : plays) if (same(p.name) == k) return &p; return nullptr; }
     ID2D1Bitmap* cover(const Game& g, int w, int h_) {
         auto i = covers.find(g.id);
         if (i != covers.end()) return i->second.Get();
@@ -278,7 +281,12 @@ struct GamesWin : WinFrame {
     }
     static bool still(GamesWin* w);
     void menu(const Game& g, POINT p) {
-        int c = popup(h, p, {{1, T(L"Play", L"العبها")}, {2, g.fav ? T(L"No longer a favourite", L"شيلها من المفضلة") : T(L"Favourite", L"مفضلة")}, {3, T(L"Open its folder", L"افتح مجلدها")}});
+        vector<std::pair<int, wstring>> m{{1, T(L"Play", L"العبها")}, {2, g.fav ? T(L"No longer a favourite", L"شيلها من المفضلة") : T(L"Favourite", L"مفضلة")}, {3, T(L"Open its folder", L"افتح مجلدها")}};
+        auto* had = sum(g);
+        if (had) m.push_back({4, T(L"How I played it", L"كيف لعبتها")});
+        wstring exe = had ? had->exe : L"";
+        int c = popup(h, p, m);
+        if (c == 4) plays_open(exe);
         if (c == 1) game_start(g.id);
         if (c == 2) mark(g.id, [](Mark& m) { m.fav = !m.fav; });
         if (c == 3 && here(g.dir)) run(L"explorer.exe", L"\"" + g.dir + L"\"");
@@ -287,7 +295,21 @@ struct GamesWin : WinFrame {
         Rc r = frame_();
         field(id("q"), {r.x, r.y - 2, r.w - 412, 40}, q, T(L"Search", L"ابحث"), 0xE721);
         segs(id("by"), {r.r() - 400, r.y - 2, 400, 40}, {T(L"Last played", L"آخر لعب"), T(L"Most this week", L"الأكثر هالأسبوع"), T(L"A to Z", L"أبجدي")}, by, [this](int i) { by = i, scroll = 0, cfg.keep("games.sort", fmt(L"%d", i)); });
-        Rc list{r.x, r.y + 52, r.w, r.h - 52};
+        float strip = plays.empty() ? 0.f : 70.f;
+        Rc list{r.x, r.y + 52, r.w, r.h - 52 - strip};
+        if (strip) { // the last weeks
+            Rc c{r.x, r.b() - 58, r.w, 58};
+            uint64_t k = id("gweeks");
+            int all = 0, n = 0;
+            for (auto& p : plays) all += p.weeks, n += p.weeks > 0;
+            fill(c, 16 * th.radius, mix(th.fill, th.fill2, hov(k)));
+            glyph(0xE916, {c.x + 16, c.y, 24, c.h}, 17, th.accent);
+            text(T(L"Last four weeks", L"آخر أربع أسابيع"), {c.x + 54, c.y + 9, 260, 20}, 14, th.text, LEFT, 650);
+            text(all >= 60 ? span_text(all - 59) + (n == 1 ? T(L", one game", L"، بلعبة وحدة") : n == 2 && ar ? L"، بلعبتين" : fmt(T(L", %d games", L"، بـ %d ألعاب"), n)) : wstring(T(L"Nothing played", L"ما لعبت إشي")), {c.x + 54, c.y + 30, 260, 18}, 12, th.dim);
+            plays_bars(*this, {c.x + 330, c.y + 12, c.w - 390, 34}, plays, L"", false);
+            glyph(rtl ? 0xE76B : 0xE76C, {c.r() - 40, c.y, 24, c.h}, 12, th.dim);
+            hit(k, c, [](const Ev&) { plays_open(); }, CLICK, T(L"Sessions, the longest one, the last one", L"الجلسات، وأطول وحدة، وآخر وحدة"));
+        }
         vector<const Game*> v;
         wstring find = lower(trim(q.t));
         for (auto& g : games) if (find.empty() || lower(g.name).find(find) != wstring::npos) v.push_back(&g);
@@ -317,7 +339,9 @@ struct GamesWin : WinFrame {
                 else glyph(0xE7FC, ic, 34, th.dim);
                 text(g.name, {c.x + 10, c.cy() + 26, c.w - 20, 40}, 13, th.text, CENTER, 600, TF_WRAP | TF_TOP);
             }
-            hit(k, {c.x, c.y, c.w, ph + 44}, [this, g](const Ev& e) { e.kind == RCLICK ? menu(g, e.screen) : game_start(g.id); }, CLICK | RCLICK, tw(g.name, 13, 650) > cw - 8 ? g.name : L"");
+            wstring tip = tw(g.name, 13, 650) > cw - 8 ? g.name : L"";
+            if (auto* p = sum(g)) tip += (tip.empty() ? L"" : L"  ·  ") + plays_words(*p);
+            hit(k, {c.x, c.y, c.w, ph + 44}, [this, g](const Ev& e) { e.kind == RCLICK ? menu(g, e.screen) : game_start(g.id); }, CLICK | RCLICK, tip);
             if (g.fav || o > .05f) {
                 Rc f{p.r() - 38, p.y + 8, 30, 30};
                 fill(f, 15, rgb(0x101014, .55f * (g.fav ? 1 : o))), glyph(g.fav ? 0xE735 : 0xE734, f, 14, rgb(g.fav ? 0xffc53d : 0xffffff, g.fav ? 1 : o));

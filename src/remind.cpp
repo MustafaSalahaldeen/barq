@@ -56,7 +56,7 @@ static double number(const wstring& n) { // -1: it is none
     return -1;
 }
 static double part(const wstring& n) { return in(n, {L"half", L"نص", L"نصف"}) ? .5 : in(n, {L"quarter", L"ربع"}) ? .25 : in(n, {L"third", L"ثلث", L"تلت"}) ? 1. / 3 : 0; }
-struct Unit { double sec = 0; int days = 0, months = 0; bool many = false; };
+namespace { struct Unit { double sec = 0; int days = 0, months = 0; bool many = false; }; }
 static bool unit(const wstring& n, Unit& u, bool after_number) {
     if (in(n, {L"second", L"sec", L"ثانيه"})) return u = {1}, true;
     if (in(n, {L"seconds", L"secs", L"ثواني"})) return u = {1, 0, 0, true}, true;

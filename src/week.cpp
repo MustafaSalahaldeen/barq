@@ -62,7 +62,7 @@ static Report make(const SYSTEMTIME& end, const wstring& use, const wstring& pla
         std::map<wstring, std::pair<wstring, double>> m;
         for (auto& raw : split(all, L'\n')) {
             auto f = split(trim(raw), L'|');
-            if (f.size() != 4) continue;
+            if (f.size() < 4) continue; // games have more to say about it
             if (double s = _wtof(f[3].c_str()); add(p, f[0], s)) { auto& x = m[lower(f[1])]; x.first = f[2], x.second += s; }
         }
         for (auto& [k, x] : m) top.push_back(x);
