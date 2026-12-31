@@ -270,7 +270,7 @@ struct Start : Panel {
         if (auto o = std::find_if(res.begin(), res.end(), [](auto& r) { return is_order(r.a); }); o != res.end() && armed != 9) { // a file with exactly this name goes before a command
             wstring n = norm(trim(q.t));
             auto same = files;
-            std::erase_if(same, [&](auto& f) { wstring x = norm(f.name); return x != n && x.substr(0, x.find_last_of(L'.')) != n; });
+            std::erase_if(same, [&](auto& f) { wstring x = norm(f.name); return x != n && x != n + L".lnk" && x != n + L".exe" && x != n + L".url"; }); // not every restart.png
             if (!same.empty()) files = same, at = o - res.begin();
         }
         if (sel > (int)at) sel = std::max((int)at, sel - (int)was) + (int)files.size();
@@ -365,9 +365,9 @@ struct Start : Panel {
                 Rc ic{c.x + 16, c.y + 8, 30, 30};
                 if (x.icon) glyph(x.icon, ic, 17, x.sc == 1000 ? th.accent : th.dim);
                 else if (auto* bm = icon(x.a.target)) img(bm, ic);
-                float sw = std::min(x.file ? 190.f : 330.f, tw(x.sub, 12)), end = x.file ? 38.f : 0.f;
-                text(ltr(x.a.name), {c.x + 60, c.y, c.w - sw - 90 - end, c.h - 1}, x.sc == 1000 ? 18.f : 14.f, th.text, LEFT, i == sel ? 600 : 400);
                 bool ask = armed == 9 && is_order(x.a);
+                float sw = std::min(x.file ? 190.f : 330.f, tw(x.sub, 12, ask ? 650 : 400)), end = x.file ? 38.f : 0.f;
+                text(ltr(x.a.name), {c.x + 60, c.y, c.w - sw - 90 - end, c.h - 1}, x.sc == 1000 ? 18.f : 14.f, th.text, LEFT, i == sel ? 600 : 400);
                 text(x.sub, {c.r() - sw - 16 - end, c.y, sw + 2, c.h}, 12, ask ? rgb(th.light ? 0xc93636 : 0xff7b7b) : th.dim, RIGHT, ask ? 650 : 400);
                 if (x.file) {
                     hit(k, c, [this, p = x.a.target](const Ev& e) {

@@ -195,6 +195,8 @@ struct Surface {
 
     virtual ~Surface();
     virtual void paint() = 0;
+    virtual void painted() {}               // the picture is there: raw() may be drawn into before it is shown
+    unsigned* raw();                        // its pixels, pw in a row; nullptr: there are none yet
     virtual bool key(WPARAM) { return false; }
     virtual void wheel(int) {}
     virtual void left() {}
@@ -207,7 +209,7 @@ struct Surface {
     void hide(bool animated = false);
     void touch() { dirty = true; }
     void render();
-    void push();
+    void push(const RECT* part = nullptr);  // part: only this has changed since the last time
     bool step(float dt); // true while it wants more frames
     void event(int kind, int wheel_ = 0);
 
@@ -1005,11 +1007,13 @@ void order_go(const wstring& q);
 
 bool song_like(const Media& m, ULONGLONG now); // rt.cpp: a song, not a clip somebody flicks through
 float waves_room();                        // how wide they are in the resting island, 0: there are none
-void waves_paint(Surface& u, float x, float cy, float h, Col c);
+void waves_paint(Surface& u, float x, float cy, float h, Col c); // says where they are; they are drawn over the finished picture
+void waves_over(Surface& u, bool again);   // again: only the bars, over what was there without them
+void waves_gone(Surface* u);
 void waves_rows(Surface& u, Rows& s);
 void waves_end();
 extern bool waves_hold;                    // the PC is locked
-bool islands_wave(bool touch);             // shell.cpp: an island shows a song now; touch: paint it again
+bool islands_wave(bool draw);              // shell.cpp: an island shows a song now; draw: its bars again
 void song_theme();                         // in theme_update: the accent of the cover, while there is one
 void song_tick();
 void song_rows(Surface& u, Rows& s);

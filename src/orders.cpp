@@ -130,7 +130,10 @@ static bool order_now(const wstring& q, Order& o) {
 static wstring span_text(double sec) {
     int s = (int)std::lround(sec), h = s / 3600, m = s / 60 % 60;
     if (s < 60 || (s % 60 && !h)) return s < 60 ? fmt(T(L"%d s", L"%d ثانية"), s) : fmt(T(L"%d:%02d min", L"%d:%02d دقيقة"), s / 60, s % 60);
-    return h && m ? fmt(T(L"%d h %d min", L"%d ساعة و%d دقيقة"), h, m) : h ? fmt(T(L"%d h", L"%d ساعة"), h) : fmt(T(L"%d min", L"%d دقيقة"), m);
+    if (!ar) return h && m ? fmt(L"%d h %d min", h, m) : h ? fmt(L"%d h", h) : fmt(L"%d min", m);
+    auto many = [](int n, const wchar_t* one, const wchar_t* two, const wchar_t* few) { return n == 1 ? wstring(one) : n == 2 ? wstring(two) : std::to_wstring(n) + L" " + (n < 11 ? few : one); };
+    wstring a = h ? many(h, L"ساعة", L"ساعتين", L"ساعات") : L"", b = m ? many(m, L"دقيقة", L"دقيقتين", L"دقايق") : L"";
+    return h && m ? a + L" و" + b : a + b;
 }
 bool order_typed(const wstring& q, wstring& name, wstring& sub, wchar_t& ic, bool& sure) {
     Order o;

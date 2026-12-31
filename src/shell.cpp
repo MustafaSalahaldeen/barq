@@ -273,7 +273,7 @@ static void vol_row(Surface* u, uint64_t k, const wstring& path, Rc r, float a, 
 struct Island : Surface {
     int state = -1, force = -1;
     enum { VOL, TRACK, TIMER, LANG, COPY, NOTE, REST = 10, MUSIC, DAY, APP, FILES };
-    ~Island() { shelf_close_for(this); }
+    ~Island() { shelf_close_for(this), waves_gone(this); }
     int want() {
         if (force >= 0) return force;
         if (shelf_over && shelf_over == mon) return FILES;
@@ -287,6 +287,7 @@ struct Island : Surface {
         GetLocaleInfoEx(lang_now.c_str(), LOCALE_SNATIVELANGUAGENAME, b, 64);
         return b;
     }
+    void painted() override { waves_over(*this, false); }
     void paint() override {
         int st = want();
         if (st != state) {
@@ -875,9 +876,9 @@ void shell_full_screen() {
             if (x) f ? x->hide() : x->show();
     }
 }
-bool islands_wave(bool touch) {
+bool islands_wave(bool draw) {
     bool any = false;
-    for (auto& s : screens) if (s.isl && !s.full && s.isl->shown && !s.isl->closing && (s.isl->state == Island::REST || s.isl->state == Island::MUSIC || s.isl->state == Island::TRACK)) { any = true; if (touch) s.isl->touch(); }
+    for (auto& s : screens) if (s.isl && !s.full && s.isl->shown && !s.isl->closing && (s.isl->state == Island::REST || s.isl->state == Island::MUSIC || s.isl->state == Island::TRACK)) { any = true; if (draw) waves_over(*s.isl, true); }
     return any;
 }
 void island_touch() { for (auto& s : screens) if (s.isl && s.isl->state != Island::REST) s.isl->touch(); }

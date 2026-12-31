@@ -20,7 +20,7 @@ static bool waves_step(Waves& w, float level, float dt) { // false: they lie sti
     bool any = false;
     for (int i = 0; i < BARS; ++i) {
         w.turn[i] = std::fmod(w.turn[i] + dt * pace[i] * (.55f + .6f * x), 6.2831853f);
-        float to = level ? std::clamp(x * part_[i] * (.34f + .46f * (.5f + .5f * sinf(w.turn[i]))) + beat, .06f, 1.f) : 0;
+        float to = level ? std::clamp(part_[i] * (x * (.26f + .60f * (.5f + .5f * sinf(w.turn[i]))) + beat * .8f), .06f, 1.f) : 0;
         w.h[i] += (to - w.h[i]) * std::min(1.f, dt * (to > w.h[i] ? 26 : level ? 11 : 18));
         if (w.h[i] < .02f && !level) w.h[i] = 0;
         any |= w.h[i] > 0;
@@ -44,12 +44,44 @@ float test_loud = 0;
 static unsigned painted = 0, looked = 0;
 #endif
 float waves_room() { return cfg.b("island.waves", false) && cfg.b("look.motion", true) && song_like(media, GetTickCount64()) ? BARS * BAR + (BARS - 1) * GAP + 9 : 0; }
+// Painting the whole island for a few bars would be a waste many times a second. So its picture is kept without
+// them where they stand, and they alone are drawn over that.
+struct Spot { float x, cy, h; Col c; bool now = false, there = false; RECT r{}; vector<unsigned> below; };
+static std::map<Surface*, Spot> spots;
 void waves_paint(Surface& u, float x, float cy, float h, Col c) {
     if (demo) for (int i = 0; i < BARS; ++i) waves.h[i] = std::initializer_list<float>{.45f, .8f, 1, .6f, .35f}.begin()[i];
-    for (int i = 0; i < BARS; ++i) {
-        float z = BAR + (h - BAR) * waves.h[i];
-        u.fill({x + i * (BAR + GAP), cy - z / 2, BAR, z}, BAR / 2, mix(fade(c, .55f), c, std::min(1.f, waves.h[i] * 3)));
+    auto& p = spots[&u];
+    p.x = u.rtl ? u.W() - x - (BARS * BAR + (BARS - 1) * GAP) : x, p.cy = cy, p.h = h, p.c = c, p.now = true;
+}
+void waves_over(Surface& u, bool again) {
+    auto e = spots.find(&u);
+    if (e == spots.end()) return;
+    auto& p = e->second;
+    if (!again) p.there = p.now, p.now = false;
+    if (!p.there || (again && (u.dirty || u.moving))) return; // it is painted anyway in a moment
+    unsigned* px = u.raw();
+    if (!px) return;
+    const float s = u.s;
+    if (!again) {
+        p.r = {std::clamp((LONG)std::floor(p.x * s) - 1, 0l, (LONG)u.pw), std::clamp((LONG)std::floor((p.cy - p.h / 2) * s) - 1, 0l, (LONG)u.ph), std::clamp((LONG)std::ceil((p.x + BARS * BAR + (BARS - 1) * GAP) * s) + 1, 0l, (LONG)u.pw), std::clamp((LONG)std::ceil((p.cy + p.h / 2) * s) + 1, 0l, (LONG)u.ph)};
+        p.below.clear();
+        for (LONG y = p.r.top; y < p.r.bottom; ++y) p.below.insert(p.below.end(), px + y * u.pw + p.r.left, px + y * u.pw + p.r.right);
     }
+    const unsigned* b = p.below.data();
+    for (LONG y = p.r.top; y < p.r.bottom; ++y) for (LONG x = p.r.left; x < p.r.right; ++x) {
+        unsigned q = *b++;
+        float fx = (x + .5f) / s - p.x;
+        int i = std::clamp((int)std::floor((fx + GAP / 2) / (BAR + GAP)), 0, BARS - 1);
+        float z = BAR + (p.h - BAR) * waves.h[i], dx = fx - i * (BAR + GAP) - BAR / 2, dy = std::max(0.f, std::abs((y + .5f) / s - p.cy) - (z - BAR) / 2);
+        float k = std::clamp((BAR / 2 - std::sqrt(dx * dx + dy * dy)) * s + .5f, 0.f, 1.f) * p.c.a * (.55f + .45f * std::min(1.f, waves.h[i] * 3)); // how much of this pixel is bar
+        if (k > 0) {
+            float a = (q >> 24) / 255.f; // beside the island there is nothing to stand on
+            auto ch = [&](int sh, float v) { return (unsigned)std::lround((q >> sh & 255) * (1 - k) + v * 255 * a * k) << sh; };
+            q = (q & 0xff000000) | ch(16, p.c.r) | ch(8, p.c.g) | ch(0, p.c.b);
+        }
+        px[y * u.pw + x] = q;
+    }
+    if (again) u.push(&p.r);
 }
 static void CALLBACK wave_beat(HWND, UINT, UINT_PTR, DWORD) {
     if (!waves_room() || waves_hold || play.on || calm_on || !islands_wave(false)) { // nobody sees them
@@ -134,6 +166,7 @@ void song_tick() {
 void song_rows(Surface&, Rows& s) {
     s.sw(T(L"Colours from the song", L"ألوان من الأغنية"), T(L"While music plays, Barq takes the colour of its cover. Yours comes back afterwards.", L"وقت الأغنية برق بياخذ لون صورتها، وبعدها بيرجع لونك."), "look.song", false);
 }
+void waves_gone(Surface* u) { spots.erase(u); }
 void waves_end() { KillTimer(host, T_WAVES), KillTimer(host, T_SONG); }
 
 bool selftest_waves() {
