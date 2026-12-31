@@ -123,7 +123,7 @@ static void tick() {
     }
     if (timer_.on && !timer_.paused && timer_.now() <= 0) {
         timer_.on = false;
-        MessageBeep(MB_ICONASTERISK);
+        if (!tone(TONE_TIMER)) MessageBeep(MB_ICONASTERISK);
         if (!focus_over()) island_say(2);
         panels_touch();
     }
@@ -200,7 +200,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w >= 120 && w < 130) own_key((int)w - 120);
         if (w == 100) shot_open();
         if (w == 210 || w == 211) fun_key((int)w - 210);
-        if (w >= 220 && w < 230) more_key((int)w);
+        if ((w >= 220 && w < 230) || (w >= 240 && w < 270)) more_key((int)w);
         if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
 #ifdef BARQ_PROF
@@ -414,6 +414,12 @@ bool selftest_spaces();
 bool selftest_check();
 bool selftest_newcomers();
 bool selftest_heavy();
+bool selftest_keys();
+bool selftest_wheel();
+bool selftest_orders();
+bool selftest_waves();
+bool selftest_song();
+bool selftest_tones();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -463,6 +469,12 @@ static int selftest() {
     check(selftest_check(), "who signed a file, where it came from, and no promises");
     check(selftest_newcomers(), "a program that adds itself to the start is told about once");
     check(selftest_heavy(), "a program that keeps eating the PC, and one that only works hard for a moment");
+    check(selftest_keys(), "shortcuts that take no typing away");
+    check(selftest_wheel(), "the wheel stays on the screen, every direction is a place");
+    check(selftest_orders(), "commands in plain words, and sentences that are none");
+    check(selftest_waves(), "sound waves live while there is sound, and rest without it");
+    check(selftest_song(), "colours of a song can be read in every style");
+    check(selftest_tones(), "soft sounds begin and end without a click");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");

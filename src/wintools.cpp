@@ -187,7 +187,7 @@ static void CALLBACK drag_event(HWINEVENTHOOK, DWORD ev, HWND h, LONG obj, LONG,
 
 // ================================================================ corners of the screen
 const char* const corner_keys[4] = {"corner.tl", "corner.tr", "corner.bl", "corner.br"};
-static void do_corner(const wstring& k);
+void corner_go(const wstring& k);
 struct Corner : Surface {
     int which = 0;
     bool fired = false;
@@ -205,7 +205,7 @@ struct Corner : Surface {
             GetCursorPos(&p);
             for (auto* s : surfaces) if (auto* c = dynamic_cast<Corner*>(s)) {
                 if (p.x < c->px || p.y < c->py || p.x >= c->px + c->pw || p.y >= c->py + c->ph) { c->fired = false; continue; }
-                if (GetAsyncKeyState(VK_LBUTTON) >= 0 && !full_screen(c->mon) && !play.on) do_corner(cfg.s(corner_keys[c->which], L"none"));
+                if (GetAsyncKeyState(VK_LBUTTON) >= 0 && !full_screen(c->mon) && !play.on) corner_go(cfg.s(corner_keys[c->which], L"none"));
                 return;
             }
         });
@@ -413,7 +413,7 @@ void hide_all() {
 }
 
 // ================================================================ all of it
-static void do_corner(const wstring& k) {
+void corner_go(const wstring& k) {
     if (k == L"desktop") send_keys({VK_LWIN, 'D'});
     else if (k == L"windows") tabs_open(true);
     else if (k == L"lock") power(0);

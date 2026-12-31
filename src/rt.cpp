@@ -104,6 +104,7 @@ static bool from_web(const wstring& app) {
     wstring a = lower(app);
     return std::any_of(std::begin(w), std::end(w), [&](auto* x) { return a.find(x) != wstring::npos; });
 }
+bool song_like(const Media& m, ULONGLONG now) { return m.any && m.playing && (!from_web(m.app) || (!m.quick && m.dur >= 100 && now - m.since > 4000)); }
 struct Herald {
     struct Last { ULONGLONG at = 0; bool quick = false; };
     std::map<wstring, Last> last; // when each program came with its latest title

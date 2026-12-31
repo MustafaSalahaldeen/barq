@@ -180,6 +180,7 @@ struct Settings : Window, Rows {
             if (now == cs[i]) stroke(c.in(-4), 17, th.text, 2);
             hit(k, c, [v = wstring(cs[i])](const Ev&) { cfg.set("look.accent", v); });
         }
+        song_rows(*this, *this);
         num(T(L"See-through", L"الشفافية"), T(L"How much of the wallpaper shines through", L"قديش بتبين الخلفية"), "look.glass", 0, 1, .5f, L"%.0f%%", .05f, 100);
         num(T(L"Blur", L"قوة البلور"), L"", "look.blur", .1f, 1, .5f, L"%.0f%%", .1f, 100);
         num(T(L"Round corners", L"تدوير الزوايا"), L"", "look.radius", 0, 1, 1, L"%.0f%%", .1f, 100);
@@ -268,6 +269,7 @@ struct Settings : Window, Rows {
         sw(T(L"Scroll between sounds", L"سكرول بين الأصوات"), T(L"When several things play. The wheel with Ctrl still changes the volume.", L"لما يكون أكثر من إشي شغّال. ومع Ctrl السكرول بيضل يغيّر الصوت."), "island.scroll", true);
         if (cfg.b("island.scroll", true)) sw(T(L"Calls and games as well", L"المكالمات والألعاب كمان"), T(L"Programs without a song: name, volume and mute", L"البرامج اللي ما إلها أغنية: الاسم والصوت والكتم"), "island.apps", true);
         sw(T(L"Springy", L"حركة مرنة"), L"", "island.bounce", true);
+        waves_rows(*this, *this);
         sw(T(L"Date beside the clock", L"التاريخ جنب الساعة"), L"", "island.date", true);
         sw(T(L"Shelf for files", L"رف للملفات"), T(L"Drop files onto the island and take them out later. They stay where they are.", L"ارمي ملفات على الجزيرة وخذها بعدين. الملفات نفسها بتضل مكانها."), "shelf.on", true);
         if (cfg.b("shelf.on", true)) sw(T(L"Off the shelf once dropped somewhere", L"تنشال عن الرف لما ترميها بمكان"), L"", "shelf.clear", true);
@@ -279,6 +281,7 @@ struct Settings : Window, Rows {
         sw(T(L"Keyboard language", L"لغة الكيبورد"), T(L"Arabic or English, the moment you switch", L"عربي أو إنجليزي، لحظة ما تبدّل"), "island.lang", true);
         sw(T(L"Copied", L"تم النسخ"), L"", "island.copy", true);
         sw(T(L"Timer is over", L"انتهاء المؤقت"), L"", "island.timer", true);
+        tones_rows(*this, *this);
         head(T(L"Notifications of Windows", L"إشعارات الويندوز"));
         sw(T(L"Show them in the island", L"تظهر بالجزيرة"), T(L"Barq shows them and forgets them. Windows asks for your permission once.", L"برق بيعرضها وبينساها، وما بيحفظ إشي منها. والويندوز بيسألك الإذن مرة."), "news.on", false);
         if (cfg.b("news.on", false)) {
@@ -324,12 +327,14 @@ struct Settings : Window, Rows {
         pick(T(L"Unit", L"الوحدة"), L"", "weather.unit", L"c", {{L"c", L"°C"}, {L"f", L"°F"}});
         head(T(L"Keys", L"الأزرار"));
         sw(T(L"The Windows key opens Barq's Start", L"زر الويندوز بيفتح قائمة برق"), T(L"Win+V opens Barq's clipboard. All other shortcuts stay as they are.", L"و Win+V بيفتح حافظة برق. باقي الاختصارات زي ما هي."), "keys.win", true);
+        keys_rows(*this, *this), wheel_rows(*this, *this);
         head(T(L"Clipboard", L"الحافظة"));
         sw(T(L"Remember what I copy", L"تذكّر اللي بنسخه"), T(L"In memory only. Passwords from password managers are left out.", L"بالذاكرة بس. وكلمات السر من برامج كلمات السر ما بتنحفظ."), "clip.on", true);
         sw(T(L"Paste with one click", L"لصق بكبسة وحدة"), T(L"Into the window you were in", L"بالنافذة اللي كنت فيها"), "clip.paste", true);
         num(T(L"How many", L"كم عنصر"), L"", "clip.max", 5, 100, 25, L"%.0f", 5);
         plain_rows(*this, *this);
         head(T(L"Search and calendar", L"البحث والتقويم"));
+        sw(T(L"Commands in Start", L"أوامر بقائمة ابدأ"), T(L"\"shut down in an hour\", \"volume 30\", \"timer 10\", \"mute\"", L"\"طفّي بعد ساعة\"، \"الصوت 30\"، \"مؤقت 10\"، \"اكتم\""), "start.orders", true);
         sw(T(L"Files in Start's search", L"ملفات ببحث قائمة ابدأ"), T(L"From the index Windows keeps anyway. Nothing leaves this PC.", L"من فهرس ويندوز الموجود أصلاً. وما بيطلع إشي من جهازك."), "start.files", true);
         pick(T(L"Search the web with", L"محرك البحث"), L"", "start.web", L"https://www.google.com/search?q=", {{L"https://www.google.com/search?q=", L"Google"}, {L"https://duckduckgo.com/?q=", L"DuckDuckGo"}, {L"https://www.bing.com/search?q=", L"Bing"}}, 320);
         sw(T(L"The week begins on Sunday", L"الأسبوع بيبدأ الأحد"), L"", "general.sunday", true);

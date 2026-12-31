@@ -45,9 +45,9 @@ int off_left() { return off_at ? std::max(0, (int)(((long long)off_at - (long lo
 static const wchar_t* off_name() { return off_what == 1 ? T(L"Sleep", L"سكون") : off_what == 2 ? T(L"Restart", L"إعادة تشغيل") : T(L"Switch off", L"إطفاء"); }
 wstring off_words() { int s = off_left(); return !off_at ? L"" : wstring(off_name()) + fmt(s >= 3600 ? T(L" in %d:%02d h", L" بعد %d:%02d ساعة") : T(L" in %d:%02d min", L" بعد %d:%02d دقيقة"), s >= 3600 ? s / 3600 : s / 60, s >= 3600 ? s / 60 % 60 : s % 60); }
 void off_cancel() { if (off_at) off_at = 0, note_say({L"", 0xE73E, T(L"The PC stays on", L"الجهاز بضل شغّال"), L"", {0, 0, 0, 0}, true}, 2500, true), settings_touch(); }
-void off_in(int minutes) {
+void off_in(int minutes, int what) {
     if (minutes <= 0) return off_cancel();
-    off_what = std::clamp((int)cfg.f("off.what", 3), 1, 3), off_at = GetTickCount64() + minutes * 60000ull, off_told = minutes > 5 ? 0 : minutes > 1 ? 1 : 2;
+    off_what = what ? what : std::clamp((int)cfg.f("off.what", 3), 1, 3), off_at = GetTickCount64() + minutes * 60000ull, off_told = minutes > 5 ? 0 : minutes > 1 ? 1 : 2;
     note_say({L"", 0xE7E8, off_words(), T(L"You can call it off any time", L"وبتقدر تلغيه بأي وقت"), {0, 0, 0, 0}, true}, 4000), settings_touch();
 }
 static void off_tick() {
