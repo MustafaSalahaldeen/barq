@@ -1012,6 +1012,7 @@ struct Settings : Window, Rows {
                 y += 46;
             }
         }
+        groups_rows(*this, *this);
         head(L"Alt+Tab");
         sw(T(L"In the look of Barq", L"بشكل برق"), T(L"With live pictures. While playing, the one of Windows stays.", L"مع صور حيّة. ووقت اللعب بيضل تبع الويندوز."), "keys.tabs", false);
         head(T(L"Always in front", L"فوق الكل"));
