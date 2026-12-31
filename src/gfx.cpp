@@ -53,6 +53,7 @@ void theme_update() {
     if (th.light && lum(th.accent) > .45f) th.accent = mix(th.accent, rgb(0), .35f);
     if (!th.light && lum(th.accent) < .22f) th.accent = mix(th.accent, rgb(0xffffff), .3f);
     th.on_accent = lum(th.accent) > .42f ? rgb(0x0c0c12) : rgb(0xffffff);
+    song_theme();
     th.radius = cfg.f("look.radius", 1);
     float g = cfg.f("look.glass", .5f); // how much shines through
     if (th.light) {

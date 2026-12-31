@@ -393,6 +393,14 @@ static When read(const wstring& s, Sec now, Sec base, const int m[6]) {
     }
     return o;
 }
+// for the commands in Start
+vector<wstring> words_of(const wstring& s) { vector<wstring> o; for (auto& t : toks(s)) o.push_back(t.n); return o; }
+double word_number(const wstring& w) { return number(w); }
+long long clock_now() { return now_(); }
+bool words_when(const wstring& s, long long now, const int m[6], long long& at) {
+    When w = read(L"remind me " + s, now, 0, m);
+    return w.ok && w.t.empty() && !w.rep && (at = w.at, true);
+}
 static When read_now(const wstring& s, Sec base = 0) {
     int m[6];
     sun_times(m);
@@ -705,7 +713,7 @@ static void ring_show(int ms, bool first) {
         note_ask({L"\U000023F0", 0, t, sub}, ms, {{T(L"Show them", L"اعرضهم"), [=] { for (int i : all) if (Rem* r = find(i)) r->said = 3; save(), stop(), remind_open(L""); }, true}, {T(L"All done", L"كلهم تم"), [=] { stop(); for (int i : all) finish(i); }}, {T(L"In an hour", L"بعد ساعة"), [=] { stop(); for (int i : all) put_off(i, 60); }}}, [] { remind_open(L""); });
         if (first) banner_show(L"\U000023F0", t, sub.substr(0, 60), 9000, !cfg.b("island.on", true));
     }
-    if (first && cfg.b("remind.sound", true)) MessageBeep(MB_ICONASTERISK);
+    if (first && cfg.b("remind.sound", true) && !tone(TONE_REMIND)) MessageBeep(MB_ICONASTERISK);
 }
 void remind_tick(bool busy) { // busy: a game, or a locked screen
     static ULONGLONG since = 0, until = 0;

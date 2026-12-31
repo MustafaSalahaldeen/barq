@@ -39,12 +39,14 @@ wstring who_icon(const wstring& who) {
 
 void more_init() {
     if (demo) return;
-    lock_init(), uses_sync(), plain_sync();
+    lock_init(), uses_sync(), plain_sync(), ways_init();
 }
 void more_tick(bool locked) {
     if (demo) return;
     lock_tick(locked), ping_tick(); // also while the PC is locked: they stop by themselves then
+    waves_hold = locked;
     if (locked) return;
+    ways_tick();
     uses_tick(), help_tick();
 }
 void more_changed(const string& k) {
@@ -52,11 +54,12 @@ void more_changed(const string& k) {
     if (is("lock.")) lock_windows();
     if (is("uses.")) uses_sync();
     if (is("plain.")) plain_sync();
+    ways_changed(k);
     if (is("ping.") || is("bar.") || is("overlay.")) ping_tick();
 }
 void more_windows() { lock_windows(); }
-void more_key(int n) { if (n == 220) plain_key(); }
-void more_end() { lock_end(), ping_end(), help_end(), plain_end(); }
+void more_key(int n) { if (n == 220) plain_key(); if (n >= 240) ways_key(n); }
+void more_end() { ways_end(), lock_end(), ping_end(), help_end(), plain_end(); }
 bool more_go(const wstring& w) {
     if (w == L"games") games_open();
     else if (w == L"ping") ping_open();
@@ -70,6 +73,12 @@ bool more_go(const wstring& w) {
 bool more_test(WPARAM, LPARAM) { return false; }
 #else
 bool more_test(WPARAM w, LPARAM l) { // 220 and up
+    extern void test_keys(int), test_wheel(WPARAM, LPARAM), test_waves(int), test_tones(int), test_orders(int);
+    if (w == 250) return test_keys((int)l), true;
+    if (w == 251) return test_waves((int)l), true;
+    if (w == 252) return test_tones((int)l), true;
+    if (w == 253) return test_orders((int)l), true;
+    if (w >= 254 && w < 260) return test_wheel(w - 254, l), true; // the mouse, keys down, open, click, Esc, the state as a file
     extern void test_outs(int), test_plain(int), test_help(int), test_uses(int), test_lock(int), test_themes(int), test_conns(), test_games();
     if (w == 220) test_outs((int)l);
     else if (w == 221) test_plain((int)l);

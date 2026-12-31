@@ -127,6 +127,7 @@ static const Page pages[] = {
     {L"ms-settings:about", L"About this PC", L"حول هذا الجهاز"}, {L"ms-settings:printers", L"Printers", L"الطابعات"},
     {L"ms-settings:privacy", L"Privacy", L"الخصوصية"}, {L"control", L"Control Panel", L"لوحة التحكم"},
 };
+vector<Kind> barq_pages() { vector<Kind> v; for (auto& p : pages) if (!wcsncmp(p.uri, L"barq:", 5)) v.push_back({p.uri, p.en, p.arb, 0}); return v; }
 static std::unordered_map<wstring, int> used;
 static void used_load() {
     if (!used.empty() || demo) return;
@@ -229,7 +230,25 @@ struct Start : Panel {
     void wheel(int d) override { went = 0, Panel::wheel(d); }
     ~Start() { files_stop(), ui([] { icons_trim(); }); }
     SIZE size() override { return {640, 600}; }
+    static bool is_order(const App& a) { return a.target.rfind(L"barq:order:", 0) == 0; }
+    LRESULT message(UINT m, WPARAM w, LPARAM l, bool& done) override { // Enter that is held down is not a second Enter
+        if (m == WM_KEYDOWN && w == VK_RETURN && (l & 0x40000000)) done = true;
+        return 0;
+    }
+    void order(const wstring& t) {
+        wstring n, at;
+        wchar_t ic;
+        bool sure;
+        if (!order_typed(t, n, at, ic, sure)) return;
+        if (sure && armed != 9) {
+            armed = 9, touch();
+            for (auto& r : res) if (is_order(r.a)) r.sub = T(L"Sure? Enter once more", L"أكيد؟ اكبس Enter كمان مرة");
+            return;
+        }
+        panels_close(), order_go(t);
+    }
     void go(const App& a, bool admin = false) {
+        if (is_order(a)) return order(wstring(a.target.substr(11)));
         if (a.target == L"barq:tasks") tasks_open();
         else if (day_go(a.target)) {}
         else if (a.target.rfind(L"barq:", 0) == 0) { panels_close(), barq_go(a.target.substr(5)); return; }
@@ -247,12 +266,19 @@ struct Start : Panel {
         size_t was = std::erase_if(res, [](auto& r) { return r.file; });
         if (!files.empty() && sel == 0) std::erase_if(res, [](auto& r) { return r.sc && r.sc < 38; }); // a file that is called so is worth more than a program with the same letters somewhere
         size_t at = res.size() - std::min<size_t>(2, res.size());
+        auto files = this->files;
+        if (auto o = std::find_if(res.begin(), res.end(), [](auto& r) { return is_order(r.a); }); o != res.end() && armed != 9) { // a file with exactly this name goes before a command
+            wstring n = norm(trim(q.t));
+            auto same = files;
+            std::erase_if(same, [&](auto& f) { wstring x = norm(f.name); return x != n && x.substr(0, x.find_last_of(L'.')) != n; });
+            if (!same.empty()) files = same, at = o - res.begin();
+        }
         if (sel > (int)at) sel = std::max((int)at, sel - (int)was) + (int)files.size();
         for (auto& f : files) res.insert(res.begin() + at++, {{f.name, f.path, L"", L"file", L""}, f.dir, 0, 0, true});
         sel = std::clamp(sel, 0, std::max(0, (int)res.size() - 1));
     }
     void find() {
-        res.clear(), sel = 0, scroll = 0;
+        res.clear(), sel = 0, scroll = 0, armed = 0;
         wstring s_ = norm(trim(q.t));
         if (s_.empty()) { files.clear(), files_stop(); return; }
         double v;
@@ -277,6 +303,10 @@ struct Start : Panel {
             if (std::none_of(res.begin(), res.end(), [&](auto& r) { return norm(r.a.name) == norm(g.name); })) res.push_back({g.app, T(L"Game", L"لعبة") + (L"  ·  " + g.from), 0xE7FC, score(g.name, s_)});
         std::stable_sort(res.begin(), res.end(), [](auto& a, auto& b) { return a.sc > b.sc; });
         if (res.size() > 8) res.resize(8);
+        if (wstring n, at; [&] { wchar_t ic = 0; bool sure; if (!order_typed(q.t, n, at, ic, sure)) return false; // a command: after what is called exactly so
+                size_t i = 0;
+                while (i < res.size() && res[i].sc < 1000 && norm(res[i].a.name) == s_) ++i;
+                return res.insert(res.begin() + i, {{n, L"barq:order:" + q.t, L"", L"", L""}, at, ic, 1000}), true; }()) {}
         res.push_back({{q.t, L"search-ms:query=" + url_encode(q.t), L"", L"files", L""}, T(L"Search in files", L"ابحث بالملفات"), 0xE8B7});
         res.push_back({{q.t, cfg.s("start.web", L"https://www.google.com/search?q=") + url_encode(q.t), L"", L"web", L""}, T(L"Search the web", L"ابحث بالإنترنت"), 0xE774});
         std::erase_if(files, [&](auto& f) { return !file_fits(f.name, q.t); }), show_files();
@@ -337,7 +367,8 @@ struct Start : Panel {
                 else if (auto* bm = icon(x.a.target)) img(bm, ic);
                 float sw = std::min(x.file ? 190.f : 330.f, tw(x.sub, 12)), end = x.file ? 38.f : 0.f;
                 text(ltr(x.a.name), {c.x + 60, c.y, c.w - sw - 90 - end, c.h - 1}, x.sc == 1000 ? 18.f : 14.f, th.text, LEFT, i == sel ? 600 : 400);
-                text(x.sub, {c.r() - sw - 16 - end, c.y, sw + 2, c.h}, 12, th.dim, RIGHT);
+                bool ask = armed == 9 && is_order(x.a);
+                text(x.sub, {c.r() - sw - 16 - end, c.y, sw + 2, c.h}, 12, ask ? rgb(th.light ? 0xc93636 : 0xff7b7b) : th.dim, RIGHT, ask ? 650 : 400);
                 if (x.file) {
                     hit(k, c, [this, p = x.a.target](const Ev& e) {
                         int r = e.kind == CLICK ? 1 : popup(h, e.screen, {{1, T(L"Open", L"فتح")}, {2, T(L"Show in its folder", L"ورجيني إياه بمجلده")}, {3, T(L"Copy its path", L"نسخ المسار")}});
@@ -842,7 +873,7 @@ void panel_open(const wchar_t* which, RECT anchor, HMONITOR m) {
     p->create(true);
     p->put();
     if (demo) return;
-    p->show(true);
+    p->show(true), tone(TONE_PANEL);
     activate(p->h);
 }
 void panel_toggle_key(const wchar_t* which) {

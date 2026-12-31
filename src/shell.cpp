@@ -310,6 +310,7 @@ struct Island : Surface {
         if (fast) small_ = fast_words(fa), watch = true;
         wstring load = watch ? L"" : down_line(); // so does something that is being downloaded
         if (!load.empty()) small_ = load;
+        float ww = art ? waves_room() : 0; // sound waves beside the cover
         float dw = small_.empty() ? 0 : !load.empty() ? std::min(300.f, std::ceil((tw(small_, 13) + 34) / 20) * 20) : tw(small_, 13, watch ? 600 : 400) + (watch ? 34 : 8); // in steps, or every digit would move it
         switch (st) {
         case VOL: w = 270; break;
@@ -321,7 +322,7 @@ struct Island : Surface {
         case MUSIC: case APP: w = 390, h = 124; break;
         case DAY: w = 340, h = 84; break;
         case FILES: w = 390, h = 104; break;
-        default: w = tw_ + dw + 36 + uses_mark(nullptr, 0, 0, 0) + (art ? 28 : 0) + lw + fw + (mic ? 34 : 0);
+        default: w = tw_ + dw + 36 + uses_mark(nullptr, 0, 0, 0) + (art ? 28 : 0) + ww + lw + fw + (mic ? 34 : 0);
         }
         float z = cfg.b("island.bounce", true) ? .72f : 1;
         w = to(id("w"), w, 17, z), h = to(id("h"), h, 17, z);
@@ -357,8 +358,10 @@ struct Island : Surface {
         } else if (st == TRACK) {
             const Media& m = tune_said.any ? tune_said : media;
             img(m.art.Get(), {r.x + 9, r.y + 9, 46, 46}, 13 * th.radius, a);
-            text(m.title, {r.x + 66, r.y + 11, r.w - 90, 22}, 14, t, LEFT, 650);
-            text(m.artist, {r.x + 66, r.y + 31, r.w - 90, 20}, 12.5f, d);
+            float ww_ = waves_room();
+            text(m.title, {r.x + 66, r.y + 11, r.w - 90 - ww_, 22}, 14, t, LEFT, 650);
+            text(m.artist, {r.x + 66, r.y + 31, r.w - 90 - ww_, 20}, 12.5f, d);
+            if (ww_) waves_paint(*this, r.r() - ww_ - 14, r.cy(), 26, c);
         } else if (st == TIMER) {
             glyph(0xE73E, {r.x + 14, r.y, 24, r.h}, 18, c);
             text(timer_.focus ? T(L"Focus is over. Well done!", L"خلص وقت التركيز، عاش!") : T(L"Time is up", L"خلص الوقت"), {r.x + 48, r.y, r.w - 60, r.h}, 14, t, LEFT, 600);
@@ -393,6 +396,7 @@ struct Island : Surface {
             text(media.title, {r.x + 92, r.y + 15, r.w - 200, 22}, 15, t, LEFT, 650);
             text(media.artist, {r.x + 92, r.y + 36, r.w - 200, 20}, 13, d);
             text(now, {r.r() - 90, r.y + 14, 74, 22}, 14, t, RIGHT, 700);
+            if (ww && !fw) waves_paint(*this, r.r() - ww - 11, r.y + 47, 20, c);
             if (fw) { // the shelf is there as well
                 Rc b{r.r() - fw - 14, r.y + 36, fw, 22};
                 fill(b, 11, fade(th.fill2, a * (.6f + .4f * hov(id("islheld"))))), glyph(0xE838, {b.x + 7, b.y, 14, 22}, 11, c), text(held_, {b.x + 23, b.y, fw - 26, 21}, 12, t, LEFT, 600);
@@ -462,6 +466,7 @@ struct Island : Surface {
                 img(media.art.Get(), {x, cy - q, 2 * q, 2 * q}, q, a);
                 ring(x + q, cy, q + 1.6f, 2, f, c, fade(th.fill2, a));
                 x += 2 * q + 12;
+                if (ww) waves_paint(*this, x - 1, cy, bh * .5f, c), x += ww;
             }
             text(now, {x, r.y, tw_ + 2, r.h - 1}, 14, t, LEFT, 700), x += tw_ + 8;
             if (watch) {
@@ -870,6 +875,11 @@ void shell_full_screen() {
             if (x) f ? x->hide() : x->show();
     }
 }
+bool islands_wave(bool touch) {
+    bool any = false;
+    for (auto& s : screens) if (s.isl && !s.full && s.isl->shown && !s.isl->closing && (s.isl->state == Island::REST || s.isl->state == Island::MUSIC || s.isl->state == Island::TRACK)) { any = true; if (touch) s.isl->touch(); }
+    return any;
+}
 void island_touch() { for (auto& s : screens) if (s.isl && s.isl->state != Island::REST) s.isl->touch(); }
 static void page_turn(int by) {
     static ULONGLONG last;
@@ -909,6 +919,7 @@ void note_say(const Note& n, int ms, bool all) {
     POINT p;
     GetCursorPos(&p);
     note_acts.clear(), note_body = nullptr;
+    tone(TONE_NOTE);
     note_now = n, note_until = GetTickCount64() + ms, note_on = all ? nullptr : MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST);
     say_until = 0;
     for (auto& s : screens) if (s.isl) s.isl->touch();

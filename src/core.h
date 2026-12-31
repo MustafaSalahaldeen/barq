@@ -753,7 +753,7 @@ bool swap_in(const wstring& from, const wstring& to, const wstring& before); // 
 void focus_start();
 bool focus_over();
 int focus_round();                         // which one it is, 0: none runs
-void off_in(int minutes);
+void off_in(int minutes, int what = 0);    // what: as power(), 0: the one of the settings
 void off_cancel();
 int off_left();                            // seconds
 wstring off_words();
@@ -958,3 +958,63 @@ void plain_sync();
 void plain_rows(Surface& u, Rows& s);
 void plain_end();
 extern bool plain_key_free;
+
+// ---------------------------------------------------------------- shortcuts of their own, the quick wheel, commands in Start, sound waves, colours from the song, soft sounds
+// (keys, wheel, orders, waves, tones .cpp; more.cpp calls them)
+struct Combo { UINT mods = 0, vk = 0; bool operator==(const Combo&) const = default; }; // MOD_CONTROL and so on
+Combo combo_read(const wstring& s);        // "CA:75"
+wstring combo_write(const Combo& c);
+wstring combo_text(const Combo& c);        // "Ctrl+Alt+K"
+float combo_caps(Surface& u, float x, float cy, const Combo& c, float size, float a = 1, bool paint = true); // as keys, returns how wide
+enum { COMBO_OK, COMBO_NONE, COMBO_TYPING, COMBO_EDIT, COMBO_BARQ, COMBO_WINDOWS };
+int combo_bad(const Combo& c);             // why it can not be taken
+bool combo_free(const Combo& c);           // nobody else has it
+const wchar_t* combo_why(int bad);
+bool keys_ours();                          // shortcuts are taken only by the one Barq that is not a trial beside it
+wstring apps_write(const vector<App>& v);  // programs, folders, links and actions as one setting
+vector<App> apps_read(const wstring& s);
+vector<Kind> barq_pages();                 // panels.cpp: what Start finds with "barq:"
+vector<App> acts_all();                    // everything Barq can do, and the modes
+wstring act_name(const App& a);            // in the language of now
+void act_icon(Surface& u, const App& a, Rc r, Col c, float al = 1);
+void act_go(const App& a);
+enum { ASK_KEYS = 1, ASK_WHAT = 2 };
+void act_ask(int what, const wstring& title, const Combo& c, const App& a, std::function<void(const Combo&, const App&)> done);
+bool only_said(const wstring& what);       // in test builds: written down instead of done
+void corner_go(const wstring& what);       // wintools.cpp
+void ways_init();
+void ways_tick();                          // once a second
+void ways_changed(const string& key);
+void ways_key(int n);                      // 240 to 269
+void ways_end();
+void keys_rows(Surface& u, Rows& s);
+
+void wheel_open(bool held);                // held: letting go of the shortcut chooses
+void wheel_keys();
+void wheel_esc();
+bool wheel_key_free();
+void wheel_rows(Surface& u, Rows& s);
+vector<App> wheel_items();
+
+vector<wstring> words_of(const wstring& s); // remind.cpp: small letters, and what people write in different ways the same
+double word_number(const wstring& w);      // -1: it is none
+bool words_when(const wstring& s, long long now, const int m[6], long long& at); // "in an hour", "الساعة 11"; nothing else may be in it
+long long clock_now();
+bool order_typed(const wstring& q, wstring& name, wstring& sub, wchar_t& ic, bool& sure); // sure: it wants a second Enter
+void order_go(const wstring& q);
+
+bool song_like(const Media& m, ULONGLONG now); // rt.cpp: a song, not a clip somebody flicks through
+float waves_room();                        // how wide they are in the resting island, 0: there are none
+void waves_paint(Surface& u, float x, float cy, float h, Col c);
+void waves_rows(Surface& u, Rows& s);
+void waves_end();
+extern bool waves_hold;                    // the PC is locked
+bool islands_wave(bool touch);             // shell.cpp: an island shows a song now; touch: paint it again
+void song_theme();                         // in theme_update: the accent of the cover, while there is one
+void song_tick();
+void song_rows(Surface& u, Rows& s);
+
+enum { TONE_WHEEL, TONE_PANEL, TONE_NOTE, TONE_REMIND, TONE_TIMER, TONES }; // the later one goes first
+bool tone(int which);                      // false: it is switched off
+void tones_rows(Surface& u, Rows& s);
+void tones_end();
