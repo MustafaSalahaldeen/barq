@@ -8,6 +8,7 @@ const vector<Kind> card_kinds = {
     {L"pray", L"Prayer times", L"مواقيت الصلاة", 0xE823}, {L"zikr", L"Remembrance and beads", L"أذكار ومسبحة", 0xE734}, {L"soon", L"Days that are coming", L"مناسبات جاية", 0xE787},
     {L"note", L"Note", L"ورقة ملاحظات", 0xE70B}, {L"hours", L"Weather hour by hour", L"الطقس ساعة بساعة", 0xE706},
     {L"habit", L"Habits", L"عادات", 0xE73E}, {L"quran", L"Daily portion of the Quran", L"وِرد القرآن", 0xE736},
+    {L"photo", L"Photos", L"صور", 0xEB9F},
 };
 
 // ================================================================ cards
@@ -26,7 +27,7 @@ struct Card : Surface {
     wstring number; // of a note
     Edit note;
     static SIZE base(const wstring& k) {
-        if (SIZE z; daily_size(k, z)) return z;
+        if (SIZE z; daily_size(k, z) || photo_size(k, z)) return z;
         if (k == L"clock") return {340, 170};
         if (k == L"date") return {190, 190};
         if (k == L"weather") return {340, 190};
@@ -78,11 +79,11 @@ struct Card : Surface {
                 else if (kind == L"pray" || kind == L"soon") settings_open(L"pray");
                 else if (kind == L"zikr") zikr_next();
                 else if (kind == L"note" || kind == L"todo") focus = &note;
-                else if (daily_click(kind)) {}
+                else if (daily_click(kind) || photo_click(kind)) {}
                 else panel_open(L"home", {px, py, px + pw, py + ph}, mon);
             }
         }, CLICK | RCLICK | DOWN | DRAG | UP | WHEEL);
-        if (daily_card(*this, kind, r)) {
+        if (daily_card(*this, kind, r) || photo_card(*this, kind, r)) {
             SIZE now = base(kind);
             if (std::abs(now.cy * s - ph) > 2) ui([this] { if (std::find(surfaces.begin(), surfaces.end(), this) != surfaces.end()) place(px, py, pw, (int)(base(kind).cy * s)); }); // one line more or less
         } else if (kind == L"clock") {
@@ -213,6 +214,7 @@ void cards_build() {
     notes_save();
     for (auto* c : cards) c->hide(), c->dead = true;
     cards.clear();
+    if (!cfg.b("cards.on", true) || cfg.s("cards").find(L"photo:") == wstring::npos) photo_gone();
     if (!cfg.b("cards.on", true)) return;
     int n = 0;
     for (auto& e : cfg.list("cards", L"", L';')) {

@@ -207,13 +207,17 @@ void shot_dir_ask(HWND h) {
     if (SUCCEEDED(d->Show(h)) && SUCCEEDED(d->GetResult(&i)) && SUCCEEDED(i->GetDisplayName(SIGDN_FILESYSPATH, &p))) cfg.set("shot.dir", wstring(p));
     CoTaskMemFree(p);
 }
-static wstring keep_file(const string& png) { // the name of the new file, or nothing
+static wstring new_name(const wchar_t* ext) { // of a file that is not there yet
     wstring d = shot_dir();
     SYSTEMTIME t;
     GetLocalTime(&t);
     SHCreateDirectoryExW(nullptr, d.c_str(), nullptr);
-    wstring n = d + fmt(L"\\Barq %04d-%02d-%02d %02d.%02d.%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond), f = n + L".png";
-    for (int i = 2; PathFileExistsW(f.c_str()) && i < 100; ++i) f = n + fmt(L" (%d).png", i);
+    wstring n = d + fmt(L"\\Barq %04d-%02d-%02d %02d.%02d.%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond), f = n + ext;
+    for (int i = 2; PathFileExistsW(f.c_str()) && i < 100; ++i) f = n + fmt(L" (%d)", i) + ext;
+    return f;
+}
+static wstring keep_file(const string& png) { // the name of the new file, or nothing
+    wstring f = new_name(L".png");
     return !png.empty() && write_file(f, png) ? f : L"";
 }
 static void finish(vector<uint32_t> px, int w, int h, bool save) {
@@ -288,10 +292,12 @@ struct Shot {
         if (std::abs(p.y - sel.top) <= d) e |= 2; else if (std::abs(p.y - sel.bottom) <= d) e |= 8;
         return e;
     }
+    static bool picked(RECT r);
     void choose(RECT r) {
         IntersectRect(&sel, &r, &(const RECT&)RECT{0, 0, raw.w, raw.h});
         RECT o = on_screen();
         k = dpi_of(MonitorFromRect(&o, MONITOR_DEFAULTTONEAREST));
+        if (picked(o)) return; // this window is gone now
         chosen = true, compose(), InvalidateRect(h, nullptr, FALSE), show_bar();
     }
     void show_bar();
@@ -305,6 +311,8 @@ struct Shot {
     }
 };
 static Shot* shot = nullptr;
+static std::function<void(RECT)> pick; // somebody else only wants to know which part (gif.cpp)
+static wstring pick_hint;
 static void shot_close();
 static void shot_out(bool save) {
     if (!shot || !shot->chosen) return;
@@ -385,10 +393,17 @@ static void shot_close() {
     if (!shot) return;
     Shot* s = shot;
     shot = nullptr; // first of all: destroying the window comes back here
+    pick = nullptr;
     tip_hide();
     if (s->bar) SetWindowLongPtrW(s->bar->h, GWLP_HWNDPARENT, 0), s->bar->hide(false);
     DestroyWindow(s->h);
     delete s;
+}
+bool Shot::picked(RECT r) {
+    if (!pick) return false;
+    auto f = std::move(pick);
+    shot_close(), f(r);
+    return true;
 }
 static void tag(HDC dc, RECT r, const wstring& t, int size) {
     HBRUSH b = CreateSolidBrush(RGB(20, 20, 26));
@@ -441,7 +456,7 @@ void Shot::paint(HDC dc, RECT d) {
             auto& q = *(Q*)p;
             float k = dpi_of(m);
             int cx = (r->left + r->right) / 2 - q.s->v.left, y = r->top - q.s->v.top + (int)(40 * k), w = std::min((int)(250 * k), (int)(r->right - r->left) / 2 - 4);
-            tag(q.m, {cx - w, y, cx + w, y + (int)(38 * k)}, T(L"Drag over a part  ·  Click: the whole screen  ·  Esc to cancel", L"اسحب فوق الجزء  ·  كبسة: الشاشة كلها  ·  Esc للإلغاء"), (int)(14 * k));
+            tag(q.m, {cx - w, y, cx + w, y + (int)(38 * k)}, pick ? pick_hint : wstring(T(L"Drag over a part  ·  Click: the whole screen  ·  Esc to cancel", L"اسحب فوق الجزء  ·  كبسة: الشاشة كلها  ·  Esc للإلغاء")), (int)(14 * k));
             return TRUE;
         }, (LPARAM)&q);
     }
@@ -675,3 +690,14 @@ bool selftest_shot() {
     ok &= png.size() > 100 && png.compare(1, 3, "PNG") == 0;
     return ok;
 }
+
+// ================================================================ for others: drawing on the screen, the GIF recorder, the QR window (ink.cpp, gif.cpp, qr.cpp)
+void mark_draw(Pic& p, int kind, const vector<P2>& at, Col c, float w) { draw(p, {kind, at, c, w}); }
+RECT mark_box(int kind, const vector<P2>& at, float w) { return box_of({kind, at, {}, w}); }
+void shot_pick(const wstring& hint, std::function<void(RECT)> done) { // only which part of the screen
+    if (!shot) shot_open();
+    if (shot) pick_hint = hint, pick = std::move(done), InvalidateRect(shot->h, nullptr, FALSE);
+}
+string png_bytes(const vector<uint32_t>& px, int w, int h) { return png_of(px, w, h); }
+bool picture_copy(const vector<uint32_t>& px, int w, int h, const string& png) { return to_clipboard(px, w, h, png); }
+wstring shot_name(const wchar_t* ext) { return new_name(ext); }

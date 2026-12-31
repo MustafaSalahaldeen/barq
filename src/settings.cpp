@@ -486,6 +486,20 @@ struct Settings : Window {
         pick(T(L"Screens", L"الشاشات"), T(L"You can also carry one to another screen", L"وبتقدر تحملها بإيدك لشاشة ثانية"), "pet.screen", L"main", where());
         sw(T(L"Climb on windows", L"بيطلعوا على النوافذ"), T(L"They jump up and walk along the top edge", L"بينطّوا لفوق وبيمشوا على حافتها"), "pet.climb", true);
         sw(T(L"Run after the mouse", L"بيلحقوا الماوس"), L"", "pet.follow", false);
+        sw(T(L"Play together", L"بيلعبوا مع بعض"), T(L"When two of them meet: they greet, chase each other, play ball or sit side by side", L"لما يلتقوا اثنين: بيسلّموا، بيركضوا ورا بعض، بيلعبوا طابة أو بيقعدوا جنب بعض"), "pet.play", false);
+        sw(T(L"Say something now and then", L"بيحكوا كلمة من وقت لوقت"), T(L"A small bubble that suits the moment. Never in games or full screen, or while focusing.", L"فقاعة صغيرة بتناسب اللحظة. أبداً مش بالألعاب ولا بملء الشاشة ولا وقت التركيز."), "pet.talk", false);
+        if (cfg.b("pet.talk", false)) pick(T(L"How often", L"كل قديش"), L"", "pet.often", L"some", {{L"rare", T(L"Rarely", L"نادراً")}, {L"some", T(L"Now and then", L"أحياناً")}, {L"often", T(L"More often", L"أكثر شوي")}}, 330);
+        head(T(L"Snow and rain", L"ثلج ومطر"));
+        sw(T(L"Let it fall over the screen", L"خليه ينزل على الشاشة"), T(L"Clicks pass through. It rests in games and full screen.", L"الكبسات بتمر من خلاله. وبيوقف بالألعاب وبملء الشاشة."), "snow.on", false);
+        if (cfg.b("snow.on", false)) {
+            bool same = cfg.s("snow.what", L"snow") == L"auto";
+            pick(T(L"What falls", L"شو بينزل"), same ? T(L"Only when it snows or rains where you are", L"بس لما تكون عم تثلج أو تشتي عندك") : L"", "snow.what", L"snow", {{L"snow", T(L"Snow", L"ثلج")}, {L"rain", T(L"Rain", L"مطر")}, {L"auto", T(L"As outside", L"زي برّا")}}, 330);
+            if (!same) num(T(L"How much", L"قديش"), L"", "snow.much", 1, 3, 2, L"%.0f", 1);
+            num(T(L"Wind", L"الهوا"), T(L"To the left or to the right", L"لليسار أو لليمين"), "snow.wind", -1, 1, .15f, L"%.0f", .05f, 100);
+            pick(T(L"Screens", L"الشاشات"), L"", "snow.screen", L"main", where());
+            sw(T(L"Snow settles on the dock", L"الثلج بيتجمع على الدوك"), T(L"A thin layer that grows slowly", L"طبقة خفيفة بتكبر شوي شوي"), "snow.pile", true);
+            sw(T(L"Rest on battery", L"يوقف على البطارية"), L"", "snow.bat", true);
+        }
         sw(T(L"In front of windows", L"قدّام النوافذ"), T(L"Off: they stay on the desktop, behind everything", L"إذا طفيتها بيضلوا على سطح المكتب ورا كل إشي"), "pet.top", true);
         text(T(L"They fall asleep when you are away, and hide while you play or watch in full screen.", L"بيناموا لما تبعد عن الجهاز، وبيتخبّوا وقت اللعب والأفلام."), {x + 4, y, w, 24}, 12.5f, th.dim), y += 30;
     }
@@ -523,6 +537,16 @@ struct Settings : Window {
             v.push_back(e), cfg.setlist("cards", v, L';');
         }});
         chips(c, 200);
+        head(T(L"Photos", L"الصور"));
+        {
+            wstring p = cfg.s("photo.path");
+            Rc r = row(p.empty() ? T(L"A photo, or a folder of photos", L"صورة، أو مجلد صور") : T(L"On the card", L"على الكرت"), p.empty() ? L"" : L"\u200E" + p + L"\u200E", 58, 270, 0xEB9F);
+            button(id("phf"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Folder", L"مجلد"), [this] { photo_ask(h, true); }, true);
+            button(id("php"), {r.r() - 248, r.cy() - 18, 114, 36}, 0, T(L"One photo", L"صورة"), [this] { photo_ask(h, false); });
+        }
+        pick(T(L"Shape", L"الشكل"), L"", "photo.shape", L"wide", {{L"wide", T(L"Wide", L"عريض")}, {L"square", T(L"Square", L"مربع")}, {L"tall", T(L"Tall", L"طويل")}}, 300);
+        pick(T(L"Another one every", L"غيّر الصورة كل"), T(L"Of a folder. A click on the card changes it too.", L"إذا اخترت مجلد. وكبسة على الكرت كمان بتغيّرها."), "photo.every", L"30", {{L"5", T(L"5 min", L"5 دقايق")}, {L"30", T(L"30 min", L"30 دقيقة")}, {L"240", T(L"4 hours", L"4 ساعات")}, {L"1440", T(L"Day", L"يوم")}, {L"0", T(L"Never", L"أبداً")}}, 430);
+        sw(T(L"In a mixed order", L"بدون ترتيب"), L"", "photo.mix", true);
         head(T(L"Habits", L"العادات"));
         auto hs = habit_names();
         for (size_t i = 0; i < hs.size(); ++i) drop_row(id("hab", (int)i), hs[i], L"", 0xE73E, [i] { habit_drop(i); });
@@ -701,6 +725,16 @@ struct Settings : Window {
             button(id("tsd"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Change", L"تغيير"), [this] { shot_dir_ask(h); }, true);
             button(id("tso"), {r.r() - 248, r.cy() - 18, 114, 36}, 0, T(L"Show", L"ورجيني"), [d] { run(PathFileExistsW(d.c_str()) ? d : d.substr(0, d.find_last_of(L'\\'))); });
         }
+        go_row(T(L"Draw on the screen", L"الرسم على الشاشة"), T(L"Pen, marker, arrows and boxes over everything. Esc leaves.", L"قلم وفسفوري وأسهم ومربعات فوق كل إشي. وEsc للخروج."), 0xEDC6, id("tdraw"), T(L"Open", L"افتح"), [] { fun_soon(0); });
+        sw(T(L"With Ctrl+Alt+X", L"مع Ctrl+Alt+X"), fun_key_free[0] ? L"" : T(L"Another program has it already", L"برنامج ثاني ماخذ هالاختصار"), "ink.key", true);
+        sw(T(L"Drawings fade by themselves", L"الرسم بيختفي لحاله"), T(L"Good for explaining something", L"منيح لما تشرح إشي لحدا"), "ink.fade", false);
+        if (cfg.b("ink.fade", false)) num(T(L"After", L"بعد"), T(L"Seconds", L"ثواني"), "ink.secs", 1, 20, 4, L"%.0f", 1);
+        go_row(T(L"Record a GIF", L"تسجيل GIF"), T(L"A part of the screen, up to 15 seconds, without sound", L"جزء من الشاشة، لحد 15 ثانية، بدون صوت"), 0xE8B2, id("tgif"), T(L"Open", L"افتح"), [] { fun_soon(1); });
+        sw(T(L"With Ctrl+Alt+G", L"مع Ctrl+Alt+G"), fun_key_free[1] ? T(L"Once more stops it", L"وكمان مرة بتوقّفه") : T(L"Another program has it already", L"برنامج ثاني ماخذ هالاختصار"), "gif.key", true);
+        num(T(L"At most", L"أطول إشي"), T(L"Seconds", L"ثواني"), "gif.secs", 3, 15, 15, L"%.0f", 1);
+        pick(T(L"Pictures a second", L"كم صورة بالثانية"), T(L"More is smoother, and a larger file", L"الأكثر أنعم، بس الملف أكبر"), "gif.fps", L"12", {{L"10", L"10"}, {L"12", L"12"}, {L"15", L"15"}}, 240);
+        pick(T(L"Size", L"الحجم"), T(L"Of the longer side, in dots", L"للضلع الأطول، بالنقاط"), "gif.size", L"1000", {{L"640", L"640"}, {L"1000", L"1000"}, {L"1600", L"1600"}, {L"0", T(L"As it is", L"زي ما هو")}}, 360);
+        sw(T(L"Show the mouse in it", L"يبين الماوس فيه"), L"", "gif.mouse", true);
         go_row(T(L"Copy text from the screen", L"نسخ نص من الشاشة"), fmt(T(L"Pictures and videos too. Read by Windows, without internet: %s", L"حتى من الصور والفيديو. ويندوز بيقرأه بدون نت: %s"), read_languages().c_str()), 0xE8D2, id("t0"), T(L"Open", L"افتح"), [] { lens_open(0); });
         go_row(T(L"Pick a colour", L"لاقط ألوان"), T(L"Click any point of the screen, the code is copied", L"اكبس على أي نقطة بالشاشة، والكود بينتسخ"), 0xEF3C, id("t1"), T(L"Open", L"افتح"), [] { lens_open(1); });
         pick(T(L"Colour code", L"كود اللون"), L"", "pick.form", L"hex", {{L"hex", L"\u200E#3FA2C8"}, {L"rgb", L"\u200Ergb()\u200E"}, {L"hsl", L"\u200Ehsl()\u200E"}}, 270);

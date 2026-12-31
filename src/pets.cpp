@@ -2,7 +2,8 @@
 // the upper edges of windows, can be picked up and thrown, and cost next to nothing while they rest.
 #include "core.h"
 
-const vector<PetKind> pet_kinds = {{L"cat", L"Cat", L"قطة"}, {L"dog", L"Dog", L"كلب"}, {L"chick", L"Chick", L"صوص"}, {L"man", L"Little guy", L"زلمة صغير"}, {L"robot", L"Toy robot", L"روبوت لعبة"}, {L"zombie", L"Little zombie", L"زومبي صغير"}};
+const vector<PetKind> pet_kinds = {{L"cat", L"Cat", L"قطة"}, {L"dog", L"Dog", L"كلب"}, {L"chick", L"Chick", L"صوص"}, {L"man", L"Little guy", L"زلمة صغير"}, {L"robot", L"Toy robot", L"روبوت لعبة"}, {L"zombie", L"Little zombie", L"زومبي صغير"},
+    {L"dino", L"Little dinosaur", L"ديناصور صغير"}, {L"penguin", L"Penguin", L"بطريق"}, {L"ninja", L"Ninja", L"نينجا"}, {L"ghost", L"Friendly ghost", L"شبح لطيف"}}; // these four: pals.cpp
 
 static const float PI = 3.14159265f;
 static float rnd(float a = 0, float b = 1) {
@@ -12,7 +13,12 @@ static float rnd(float a = 0, float b = 1) {
 }
 
 // ================================================================ how they look, 120 units wide, the feet at 114
-static void eye(Pic& p, float x, float y, float r, const Pose& o, Col c = rgb(0x1b1820)) {
+void pet_dino(Pic& p, const Pose& o);
+void pet_penguin(Pic& p, const Pose& o);
+void pet_ghost(Pic& p, const Pose& o);
+void pet_ninja_back(Pic& p, const Pose& o, float y);
+void pet_ninja_head(Pic& p, const Pose& o);
+void pet_eye(Pic& p, float x, float y, float r, const Pose& o, Col c) {
     if (o.st == PET_SLEEP || (o.blink && !o.happy)) p.curve({{x - r, y}, {x, y + r * .7f}, {x + r, y}}, 2, c);
     else if (o.happy) p.curve({{x - r, y + r * .5f}, {x, y - r * .7f}, {x + r, y + r * .5f}}, 2.4f, c);
     else {
@@ -20,12 +26,14 @@ static void eye(Pic& p, float x, float y, float r, const Pose& o, Col c = rgb(0x
         p.ell(x, y, r * z, r * 1.15f * z, c), p.ell(x + r * .3f, y - r * .4f, r * .36f, r * .36f, rgb(0xffffff));
     }
 }
-static P2 limb(Pic& p, float x, float y, float deg, float len, float w, Col c) { // 0: straight down, more: forward
+static void eye(Pic& p, float x, float y, float r, const Pose& o) { pet_eye(p, x, y, r, o, rgb(0x1b1820)); }
+P2 pet_limb(Pic& p, float x, float y, float deg, float len, float w, Col c) { // 0: straight down, more: forward
     float a = deg * PI / 180;
     P2 e{x + sinf(a) * len, y + cosf(a) * len};
     p.line(x, y, e.x, e.y, w, c);
     return e;
 }
+static P2 limb(Pic& p, float x, float y, float deg, float len, float w, Col c) { return pet_limb(p, x, y, deg, len, w, c); }
 static bool goes(const Pose& o) { return o.st == PET_WALK || o.st == PET_RUN; }
 
 // ---------------------------------------------------------------- cat and dog
@@ -111,8 +119,8 @@ static void chick(Pic& p, const Pose& o) {
 }
 
 // ---------------------------------------------------------------- who walks on two legs
-static void biped(Pic& p, const Pose& o, int who) { // 0 little guy, 1 robot, 2 zombie
-    static const struct { unsigned skin, top, top2, legs, shoes; } look[] = {{0xf3c29b, 0x4a7dff, 0x365fd0, 0x2e3a5c, 0xf4f4f8}, {0xc3ccd9, 0xe9edf4, 0xb3bdcc, 0x8a95a8, 0x5c677a}, {0x9cc27c, 0x6d5487, 0x4f3c66, 0x4d5a4a, 0x33291f}};
+static void biped(Pic& p, const Pose& o, int who) { // 0 little guy, 1 robot, 2 zombie, 3 ninja
+    static const struct { unsigned skin, top, top2, legs, shoes; } look[] = {{0xf3c29b, 0x4a7dff, 0x365fd0, 0x2e3a5c, 0xf4f4f8}, {0xc3ccd9, 0xe9edf4, 0xb3bdcc, 0x8a95a8, 0x5c677a}, {0x9cc27c, 0x6d5487, 0x4f3c66, 0x4d5a4a, 0x33291f}, {0xf3c29b, 0x2b2e40, 0x222434, 0x2b2e40, 0x15161f}};
     auto& l = look[who];
     Col skin = rgb(l.skin), top = rgb(l.top), top2 = rgb(l.top2), legs = rgb(l.legs), shoes = rgb(l.shoes), ink = rgb(0x1b1820);
     float b = sinf(o.t * 2.1f);
@@ -126,6 +134,7 @@ static void biped(Pic& p, const Pose& o, int who) { // 0 little guy, 1 robot, 2 
         foot(limb(p, x, 88 + y, deg, 22, who == 1 ? 7.f : 10.f, c));
     };
     float dangle = o.st == PET_HELD ? sinf(o.t * 5) * 16 : o.st == PET_FALL ? 20.f : 0;
+    if (who == 3) pet_ninja_back(p, o, y);
     leg(54, o.st == PET_HELD ? dangle : -sw - (o.st == PET_FALL ? 20 : 0), true), leg(66, o.st == PET_HELD ? dangle * .7f : sw + (o.st == PET_FALL ? 20 : 0), false);
     // arms: behind, body, in front
     float a1 = sw, a2 = -sw;
@@ -146,7 +155,8 @@ static void biped(Pic& p, const Pose& o, int who) { // 0 little guy, 1 robot, 2 
         p.rect({49, 75 + y, 23, 8}, rgb(0x55d6c2), 3), p.rect({54, 50 + y, 12, 10}, rgb(0x8a95a8), 3);
     } else {
         p.rect({44, 57 + y, 32, 34}, top, 12);
-        if (!who) p.curve({{56, 60 + y}, {62, 70 + y}, {70, 60 + y}}, 3, top2), p.line(63, 71 + y, 63, 78 + y, 2, rgb(0xffffff, .7f));
+        if (who == 3) p.curve({{53, 58 + y}, {62, 70 + y}, {71, 58 + y}}, 2.6f, rgb(0x474c68)), p.rect({44, 79 + y, 32, 6}, rgb(0xe8505b), 2), p.shape({{66, 82 + y}, {74, 85 + y}, {72, 93 + y}, {65, 91 + y}}, rgb(0xb8323e), false);
+        else if (!who) p.curve({{56, 60 + y}, {62, 70 + y}, {70, 60 + y}}, 3, top2), p.line(63, 71 + y, 63, 78 + y, 2, rgb(0xffffff, .7f));
         else p.shape({{44, 84 + y}, {50, 92 + y}, {55, 85 + y}, {61, 94 + y}, {67, 86 + y}, {76, 92 + y}, {75, 78 + y}, {45, 78 + y}}, top, false), p.shape({{55, 68 + y}, {66, 72 + y}, {58, 79 + y}}, mix(skin, ink, .3f), false);
     }
     // head
@@ -161,7 +171,8 @@ static void biped(Pic& p, const Pose& o, int who) { // 0 little guy, 1 robot, 2 
             else p.rect({x - 3.4f, -6, 6.8f, o.st == PET_HELD || o.st == PET_FALL ? 11.f : 8.f}, e, 3);
         }
         if (o.happy) p.curve({{-1, 5}, {4, 8}, {9, 5}}, 2, e);
-    } else {
+    } else if (who == 3) pet_ninja_head(p, o);
+    else {
         p.ell(-7, 3, 5, 6, mix(skin, ink, .18f)), p.ell(0, 0, 23, 22, skin);
         if (!who) {
             Col hair = rgb(0x4a2f22);
@@ -193,6 +204,10 @@ void pet_draw(Pic& p, const wstring& kind, const Pose& o) {
     else if (kind == L"man") biped(p, o, 0);
     else if (kind == L"robot") biped(p, o, 1);
     else if (kind == L"zombie") biped(p, o, 2);
+    else if (kind == L"ninja") biped(p, o, 3);
+    else if (kind == L"dino") pet_dino(p, o);
+    else if (kind == L"penguin") pet_penguin(p, o);
+    else if (kind == L"ghost") pet_ghost(p, o);
     else beast(p, o, false);
     p.pop(), p.pop();
 }
@@ -228,13 +243,15 @@ wstring pet_file(const wstring& kind) { return kind.rfind(L"own:", 0) == 0 ? dat
 bool pets_now = false;
 struct Ledge { HWND h; RECT r; };
 static vector<Ledge> ledges; // windows somebody can stand on
+static ULONGLONG game_next = 0; // when two of them may play again
+static float flat = 0;          // for the self-check: one floor everywhere
 static bool resting = false, away = false; // away: nobody has touched the PC for some minutes
 static RECT frame_of(HWND h) {
     RECT r{};
     if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(h, &r);
     return r;
 }
-static HWND dock_of(HMONITOR m, RECT* r) { // our dock says where its upper edge is
+HWND dock_of(HMONITOR m, RECT* r) { // our dock says where its upper edge is
     for (HWND h = nullptr; (h = FindWindowExW(nullptr, h, L"BarqSurface", L"Barq dock"));) {
         if (!IsWindowVisible(h) || MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) != m) continue;
         auto get = [&](const wchar_t* n) { return (int)(INT_PTR)GetPropW(h, n) - 100000; };
@@ -254,7 +271,7 @@ struct Pet : Surface {
     float x = 0, y = 0, vx = 0, vy = 0, goal = 0, left = 1, tilt = 0, happy = 0;
     HWND on = nullptr;
     RECT on_r{};
-    bool grabbed = false;
+    bool grabbed = false, busy = false; // busy: plays with somebody
     POINT from{}, was{};
     MONITORINFO mi{sizeof mi};
 
@@ -265,6 +282,7 @@ struct Pet : Surface {
 
     // ------------------------------------------------------------ the ground
     float ground(float at_) const {
+        if (flat) return flat;
         RECT d;
         if (HWND h_ = dock_of(mon, &d)) {
             if (d.top < mi.rcMonitor.bottom - 8 && at_ > d.left - 6 && at_ < d.right + 6) return (float)d.top;
@@ -277,6 +295,7 @@ struct Pet : Surface {
         vy = -sqrtf(2 * g * up), vx = (tx - x) / t, on = nullptr, act(PET_FALL, 9);
         if (std::abs(vx) > 5) dir = vx > 0 ? 1 : -1;
     }
+    float friend_at() const; // where somebody stands who could play too, or 0
     void choose() {
         float lo = (on ? on_r.left : mi.rcMonitor.left) + 36 * k(), hi = (on ? on_r.right : mi.rcMonitor.right) - 36 * k(), r = rnd();
         auto walk = [&](float to, int st) { goal = std::clamp(to, lo, std::max(lo, hi)), dir = goal > x ? 1 : -1, act(st, 40); };
@@ -288,6 +307,7 @@ struct Pet : Surface {
             if (!on && MonitorFromPoint(c, MONITOR_DEFAULTTONEAREST) == mon && std::abs(d) > 150 * k()) return walk(c.x - (d > 0 ? 60 : -60) * k(), std::abs(d) > 520 * k() ? PET_RUN : PET_WALK);
             return act(r < .5f ? PET_SIT : PET_IDLE, rnd(1.5f, 4));
         }
+        if (float f = friend_at(); f && rnd() < .45f) return walk(f + (f > x ? -52 : 52) * k(), PET_WALK);
         if (r < .12f && cfg.b("pet.climb", true)) { // up to a window, or down again
             if (on) return leap(x + rnd(-120, 120) * k(), y);
             vector<Ledge> v;
@@ -350,7 +370,7 @@ struct Pet : Surface {
             bool runs = o.st == PET_RUN;
             float v = (runs ? 170.f : 52.f) * speed;
             x += dir * v * d, o.phase += d * (runs ? 15.f : 8.5f) * cfg.f("pet.speed", 1);
-            if ((goal - x) * dir <= 0 || left <= 0) x = (goal - x) * dir <= 0 ? goal : x, act(rnd() < .4f ? PET_SIT : PET_IDLE, rnd(1.5f, 7));
+            if ((goal - x) * dir <= 0 || left <= 0) x = (goal - x) * dir <= 0 ? goal : x, act(!busy && rnd() < .4f ? PET_SIT : PET_IDLE, rnd(1.5f, 7));
             else if (!on) { // the dock begins or ends here
                 float g = ground(x + dir * 8 * k());
                 if (g < y - 3) leap(x + dir * 46 * k(), g);
@@ -359,7 +379,7 @@ struct Pet : Surface {
             return runs ? 30 : 40;
         }
         if (away && o.st != PET_SLEEP) act(PET_SLEEP, 30);
-        if (left <= 0) choose();
+        if (left <= 0) { if (busy) left = 1; else choose(); }
         if (o.squash > 0 || o.happy) return 30;
         int ms = o.st == PET_SLEEP ? 420 : o.st == PET_SIT ? 190 : goes(o) ? 30 : 130;
         return on ? std::min(ms, 90) : ms;
@@ -445,7 +465,176 @@ struct Pet : Surface {
 };
 static vector<Pet*> pets;
 
+// ================================================================ two of them meet
+// One game at a time is enough: they greet, run after each other, play with a ball or sit side by side.
+struct Ball : Surface {
+    float turn = 0;
+    void paint() override {
+        pic({0, 0, W(), H()}, 30, [&](Pic& p) {
+            p.push(15, 15, 1, 1, turn);
+            p.ell(0, 0, 13, 13, rgb(0xf4f5fb)), p.ell(-3, 4, 11, 9.5f, rgb(0xe2e5f2)), p.ell(0, 0, 11, 11, rgb(0xf4f5fb));
+            for (int i = 0; i < 3; ++i) { float a = i * 2.0944f; p.shape({{0, 0}, {sinf(a) * 12.8f, cosf(a) * 12.8f}, {sinf(a + .52f) * 14.4f, cosf(a + .52f) * 14.4f}, {sinf(a + 1.04f) * 12.8f, cosf(a + 1.04f) * 12.8f}}, rgb(i == 0 ? 0xe8505b : i == 1 ? 0x4a7dff : 0xffc53d), false); }
+            p.ell(0, 0, 3.4f, 3.4f, rgb(0xffffff)), p.pop();
+        });
+    }
+};
+enum { GREET, CHASE, BALL, SIDE, GAMES };
+struct Game {
+    Pet *a = nullptr, *b = nullptr;
+    int what = 0, stage = 0, kicks = 0;
+    float t = 0, x0 = 0, x1 = 0; // since this stage began; the ball flies from x0 to x1
+    Ball* ball = nullptr;
+    ULONGLONG at = 0, due = 0;
+};
+static Game game;
+static bool may_play(const Pet* p) { return (p->shown || flat) && !p->on && !p->grabbed && !p->busy && p->happy <= 0 && (p->o.st == PET_IDLE || p->o.st == PET_WALK || p->o.st == PET_SIT); }
+float Pet::friend_at() const {
+    if (!cfg.b("pet.play", false) || game.a || on || GetTickCount64() < game_next) return 0;
+    for (auto* p : pets) if (p != this && p->mon == mon && std::abs(p->y - y) < 4 && may_play(p)) return p->x;
+    return 0;
+}
+static void game_end() {
+    if (!game.a) return;
+    for (auto* p : {game.a, game.b}) if (p->busy = false, p->o.st == PET_IDLE || p->o.st == PET_SIT) p->left = rnd(.5f, 3);
+    delete game.ball;
+    game = {}, game_next = GetTickCount64() + (ULONGLONG)rnd(45000, 120000);
+}
+static void look_at(Pet* p, Pet* q) { p->dir = q->x > p->x ? 1 : -1; }
+static void go_to(Pet* p, float x, int st) {
+    float lo = p->mi.rcMonitor.left + 36 * p->k(), hi = p->mi.rcMonitor.right - 36 * p->k();
+    p->goal = std::clamp(x, lo, hi), p->dir = p->goal > p->x ? 1 : -1, p->act(st, 12), p->due = 0;
+}
+static void game_start(Pet* a, Pet* b, int what) {
+    if (a->x > b->x) std::swap(a, b);
+    game.a = a, game.b = b, game.what = what, a->busy = b->busy = true;
+    for (auto* p : {a, b}) p->act(PET_IDLE, 3), p->due = 0;
+    look_at(a, b), look_at(b, a);
+}
+static void game_step(float d) {
+    auto &g = game;
+    Pet *a = g.a, *b = g.b;
+    auto still = [](Pet* p) { return p->o.st == PET_IDLE || p->o.st == PET_SIT; };
+    auto next = [&] { ++g.stage, g.t = 0; };
+    for (auto* p : {a, b}) if (away || p->grabbed || p->o.st == PET_HELD || p->o.st == PET_SLEEP || p->on || !(p->shown || flat) || (p->o.st == PET_FALL && g.what != CHASE)) return game_end();
+    g.t += d;
+    float k = a->k();
+    if (g.what == GREET) {
+        if (!g.stage) a->happy = 2, next();
+        else if (g.stage == 1 && g.t > .7f) b->happy = 2, b->due = 0, b->o.squash = .7f, next();
+        else if (g.stage == 2 && g.t > 2.4f) game_end();
+    } else if (g.what == CHASE) { // there, and back with the other one in front
+        bool back = g.stage > 2;
+        if (g.stage == 0 || g.stage == 3) {
+            auto& r = a->mi.rcMonitor;
+            bool right = back ? g.x1 < g.x0 : (a->x + b->x) / 2 < (r.left + r.right) / 2;
+            Pet* front = (a->x > b->x) == right ? a : b;
+            g.x0 = front->x, g.x1 = front->x + (right ? 1 : -1) * rnd(380, 640) * k, go_to(front, g.x1, PET_RUN), g.kicks = front == a, next();
+        } else if ((g.stage == 1 || g.stage == 4) && g.t > .35f) {
+            Pet* chaser = g.kicks ? b : a;
+            go_to(chaser, g.x1 + (g.x1 > g.x0 ? -62 : 62) * k, PET_RUN), next();
+        } else if (g.stage == 2 || g.stage == 5) {
+            if (still(a) && still(b)) { if (back) a->happy = b->happy = 1.4f, look_at(a, b), look_at(b, a), g.stage = 6, g.t = 0; else if (g.t > .4f) next(); }
+        } else if (g.stage == 6 && g.t > 1.5f) game_end();
+        if (g.t > 9) game_end();
+    } else if (g.what == BALL) {
+        if (!g.stage) {
+            float c = (a->x + b->x) / 2, lo = a->mi.rcMonitor.left + 150 * k, hi = a->mi.rcMonitor.right - 150 * k;
+            c = std::clamp(c, lo, hi), go_to(a, c - 112 * k, PET_WALK), go_to(b, c + 112 * k, PET_WALK), next();
+        } else if (g.stage == 1) {
+            if (g.t > 8 || std::abs(a->y - b->y) > 3) return game_end(); // one of them went down from the dock
+            if (!still(a) || !still(b)) return;
+            a->act(PET_IDLE, 60), b->act(PET_IDLE, 60), look_at(a, b), look_at(b, a), a->due = b->due = 0;
+            g.ball = new Ball, g.ball->through = true, g.ball->mon = a->mon, g.ball->s = a->s, g.ball->create(cfg.b("pet.top", true));
+            g.kicks = 5 + (int)rnd(0, 3.9f), g.x0 = a->x + 26 * k, g.x1 = b->x - 26 * k, next();
+        } else if (g.stage == 2) {
+            float f = std::min(1.f, g.t / .85f), z = 30 * k, x = g.x0 + (g.x1 - g.x0) * f, y = a->y - 14 * k - 86 * k * 4 * f * (1 - f);
+            g.ball->turn += (g.x1 > g.x0 ? 1 : -1) * d * 420, g.ball->dirty = true;
+            g.ball->place((int)std::lround(x - z / 2), (int)std::lround(y - z / 2), (int)z, (int)z);
+            if (!g.ball->shown && !flat) g.ball->show();
+            if (f < 1) return;
+            Pet* p = g.x1 > g.x0 ? b : a;
+            p->o.squash = .8f, p->due = 0, std::swap(g.x0, g.x1), g.t = 0;
+            if (--g.kicks <= 0) a->happy = b->happy = 1.6f, a->due = b->due = 0, next();
+        } else if (g.t > 1.7f) game_end();
+    } else {
+        if (!g.stage) go_to(b, a->x + 58 * k, PET_WALK), next();
+        else if (g.stage == 1) { if (still(b)) { float secs = rnd(9, 16); for (auto* p : {a, b}) p->dir = 1, p->act(PET_SIT, secs), p->happy = 1.6f, p->due = 0; g.x0 = secs, next(); } else if (g.t > 8) game_end(); }
+        else if (g.t > g.x0) game_end();
+    }
+}
+static UINT game_tick(ULONGLONG now) { // in how many ms it wants to be asked again; 0: nobody plays
+    if (!cfg.b("pet.play", false)) { game_end(); return 0; }
+    if (!game.a) {
+        if (now < game_next || pets.size() < 2 || away) return 0;
+        for (size_t i = 0; i < pets.size(); ++i) for (size_t j = i + 1; j < pets.size(); ++j) {
+            Pet *a = pets[i], *b = pets[j];
+            if (a->mon != b->mon || std::abs(a->y - b->y) > 3 || std::abs(a->x - b->x) > 120 * a->k() || std::abs(a->ground((a->x + b->x) / 2) - a->y) > 3 || !may_play(a) || !may_play(b)) continue;
+            return game_start(a, b, (int)rnd(0, GAMES - .01f)), game.at = now, 1;
+        }
+        return 0;
+    }
+    if (now >= game.due) {
+        game_step(std::min(.1f, (now - game.at) / 1000.f)), game.at = now;
+        game.due = now + (game.ball ? 30 : 120);
+    }
+    return game.a ? (UINT)std::max<LONGLONG>(1, (LONGLONG)game.due - (LONGLONG)now) : 0;
+}
+
+// ================================================================ what one of them says
+struct Bubble : Surface {
+    static constexpr float TAIL = 11, E = 5;
+    wstring t;
+    Pet* who = nullptr;
+    ULONGLONG until = 0;
+    float tail = 0;
+    void paint() override { // light, whatever is behind it
+        Rc r{E, E, W() - 2 * E, H() - 2 * E - TAIL};
+        for (int i = 3; i > 0; --i) fill(r.in(-(float)i), 15 + i, rgb(0x10131f, .07f));
+        pic({0, 0, W(), H()}, W(), [&](Pic& p) { p.shape({{tail - 8, r.b() - 2}, {tail + 8, r.b() - 2}, {tail + (who && who->dir < 0 ? 5 : -5), r.b() + TAIL}}, rgb(0xfdfdff), false); });
+        fill(r, 15, rgb(0xfdfdff));
+        text(t, r.in(11, 5), 13.5f, rgb(0x1e2233), CENTER, 600, TF_WRAP);
+    }
+    void follow() {
+        float k = who->k(), need = tw(t, 13.5f, 600) + 6, w = std::min(214.f, need), lines = std::ceil(need / 200);
+        if (need <= 214) lines = 1;
+        int pw_ = (int)((w + 22 + 2 * E) * s), ph_ = (int)((lines * 19 + 15 + 2 * E + TAIL) * s);
+        auto& m = who->mi.rcMonitor;
+        int x = std::clamp((int)std::lround(who->x + who->dir * 12 * k) - pw_ / 2, (int)m.left + 4, (int)m.right - pw_ - 4), y = std::max((int)m.top + 4, (int)(who->y - 112 * k) - ph_);
+        tail = std::clamp((who->x + who->dir * 14 * k - x) / s, 22.f, pw_ / s - 22);
+        place(x, y, pw_, ph_);
+    }
+};
+static Bubble* bubble = nullptr;
+static void bubble_end(bool softly) { if (bubble) bubble->who = nullptr, bubble->hide(softly); }
+wstring talk_text(int what, int n, unsigned pick); // talk.cpp
+void pets_say(int what, int n) {
+    vector<Pet*> v;
+    for (auto* p : pets) if (p->shown && !p->busy && !p->grabbed && (p->o.st == PET_IDLE || p->o.st == PET_WALK || p->o.st == PET_SIT)) v.push_back(p);
+    if (v.empty() || resting || away || (bubble && bubble->who)) return; // nobody is awake, then nobody talks
+    Pet* p = v[(size_t)rnd(0, v.size() - .01f)];
+    wstring t = talk_text(what, n, (unsigned)rnd(0, 60000));
+    if (t.empty()) return;
+    if (!bubble) bubble = new Bubble, bubble->through = true, bubble->rtl = ar, bubble->create(true);
+    bubble->t = t, bubble->rtl = ar, bubble->who = p, bubble->mon = p->mon, bubble->s = p->s * std::clamp(cfg.f("pet.size", 1), .85f, 1.25f);
+    int ms = 3200 + (int)t.size() * 70;
+    bubble->until = GetTickCount64() + ms;
+    p->act(p->o.st == PET_SIT ? PET_SIT : PET_IDLE, ms / 1000.f), p->due = 0, pets_now = true;
+    bubble->follow(), bubble->show(true);
+    SetWindowPos(bubble->h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+#ifdef BARQ_PROF
+void pets_test(int what) { // for tests: the first two of them stand next to each other and begin
+    game_end();
+    if (pets.size() < 2) return;
+    Pet *a = pets[0], *b = pets[1];
+    a->x = (a->mi.rcMonitor.left + a->mi.rcMonitor.right) / 2.f - 40 * a->k(), b->x = a->x + 80 * a->k();
+    for (auto* p : {a, b}) p->y = p->ground(p->x), p->on = nullptr, p->act(PET_IDLE, 5), p->o.squash = 0;
+    game_start(a, b, what), game.at = GetTickCount64(), pets_now = true;
+}
+#endif
+
 void pets_build() {
+    game_end(), bubble_end(false);
     vector<wstring> want = cfg.b("pet.on", false) ? cfg.list("pet.list", L"cat") : vector<wstring>{};
     if (want.size() > 8) want.resize(8);
     wstring where = cfg.s("pet.screen", L"main");
@@ -490,11 +679,13 @@ UINT pets_tick() {
             bool quick = goes(p->o) || p->o.st == PET_FALL || p->o.st == PET_HELD;
             p->due = now + p->step_on(std::min(d, quick ? .05f : 1.f));
             p->put();
+            if (bubble && bubble->who == p) { if (now > bubble->until || p->o.st == PET_FALL || p->o.st == PET_HELD) bubble_end(true); else bubble->follow(); }
         }
         if (!p->shown && !full_screen(p->mon)) p->show();
         next = std::min(next, (UINT)std::max<LONGLONG>(1, (LONGLONG)p->due - (LONGLONG)now));
         if (p->gif && p->gif->n > 1 && p->o.st != PET_SLEEP) next = std::min(next, (UINT)std::max<LONGLONG>(1, (LONGLONG)p->own_at - (LONGLONG)now));
     }
+    if (UINT ms = game_tick(now)) next = std::min(next, ms);
     return next;
 }
 void pets_slow(const vector<std::pair<HWND, RECT>>& open, bool rest) { // once a second
@@ -510,6 +701,7 @@ void pets_slow(const vector<std::pair<HWND, RECT>>& open, bool rest) { // once a
     for (auto* p : pets) {
         GetMonitorInfoW(p->mon, &p->mi);
         bool gone = rest || full_screen(p->mon); // a game or a film
+        if (gone && bubble && bubble->who == p) bubble_end(false);
         if (gone && p->shown) p->hide();
         else if (!gone && !p->shown && !rest) p->show(), p->put();
         if (p->shown && cfg.b("pet.top", true)) SetWindowPos(p->h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -534,5 +726,23 @@ bool selftest_pets() {
 #endif
         }
     }
+    // every game comes to its end, and leaves both of them alone again
+    bool was = demo;
+    auto keep = cfg.v;
+    demo = true, flat = 900, cfg.v["pet.play"] = L"1", cfg.v["pet.follow"] = L"0";
+    for (int g = 0; g < GAMES; ++g) {
+        Pet a, b;
+        for (auto* p : {&a, &b}) p->kind = L"cat", p->create(true), p->mi.rcMonitor = {0, 0, 1920, 1080}, p->y = flat, p->act(PET_IDLE, 2);
+        a.x = 900, b.x = 1020, game_start(&a, &b, g);
+        int n = 0;
+        bool moved = false;
+        for (; n < 1500 && game.a; ++n) a.step_on(.03f), b.step_on(.03f), game_step(.03f), moved |= std::abs(a.x - 900) > 20 || std::abs(b.x - 1020) > 20;
+        bool fine = !game.a && n > 60 && !a.busy && !b.busy && a.y == flat && (g == GREET || moved) && a.x > 0 && b.x < 1920;
+#ifdef BARQ_PROF
+        if (!fine) wprintf(L"  game %d: %d steps, a %.0f b %.0f\n", g, n, a.x, b.x);
+#endif
+        ok &= fine, game_end();
+    }
+    demo = was, flat = 0, cfg.v = keep, game_next = 0;
     return ok;
 }

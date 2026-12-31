@@ -55,6 +55,7 @@ void config_changed(const string& k) {
     if (is("mic.")) mic_init();
     if (is("mic.") || is("keys.modes") || is("mode.list")) own_keys();
     if (is("shot.key")) shot_keys();
+    fun_config(k);
     if (is("look.")) {
         if (is("look.blur")) SetTimer(host, T_WALL, 120, nullptr);
         theme_update();
@@ -96,7 +97,7 @@ static void tick() {
     live_tick(locked || calm_on || play.on), news_tick();
     usage_tick(locked);
     if (locked) return; // nobody is looking
-    update_tick(), daily_tick();
+    update_tick(), daily_tick(), fun_tick();
     bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
     if (two) play_tick();
     again_tick();
@@ -196,6 +197,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w >= 140 && w < 150) wintools_key((int)w);
         if (w >= 120 && w < 130) own_key((int)w - 120);
         if (w == 100) shot_open();
+        if (w == 210 || w == 211) fun_key((int)w - 210);
         if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
 #ifdef BARQ_PROF
@@ -373,6 +375,12 @@ bool selftest_night();
 bool selftest_units();
 bool selftest_files();
 bool selftest_shot();
+bool selftest_talk();
+bool selftest_snow();
+bool selftest_ink();
+bool selftest_gif();
+bool selftest_photo();
+bool selftest_qr();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -409,6 +417,12 @@ static int selftest() {
     check(selftest_units(), "units");
     check(selftest_files(), "questions to the file index");
     check(selftest_shot(), "drawing on a screenshot, nothing shines through what was blurred");
+    check(selftest_talk(), "characters speak rarely, and at the right moment");
+    check(selftest_snow(), "snow and rain leave nothing behind");
+    check(selftest_ink(), "drawing on the screen");
+    check(selftest_gif(), "a GIF holds what was seen, and only what has changed");
+    check(selftest_photo(), "photos fill the card, the right way up");
+    check(selftest_qr(), "QR codes read back, and are the same as those of others");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");
@@ -474,15 +488,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             auto px = pic_pixels(w, h, [&](Pic& p) { scene_still(p, k.id, w, h); });
             save_shot(d + k.id + (up ? L"-up.png" : L".png"), {}, w, h, &px);
         }
-        auto px = pic_pixels(1500, 1140, [&](Pic& p) {
-            p.rect({0, 0, 1500, 1140}, rgb(0x4a5a78));
+        const int H = 12 + 188 * (int)pet_kinds.size();
+        auto px = pic_pixels(1500, H, [&](Pic& p) {
+            p.rect({0, 0, 1500, (float)H}, rgb(0x4a5a78));
             for (int y = 0; y < (int)pet_kinds.size(); ++y) for (int x = 0; x < 8; ++x) {
                 Pose o;
                 o.st = x < 7 ? x : PET_SIT, o.happy = x == 7, o.t = 1.3f, o.phase = 1.1f;
                 p.push(20 + x * 186.f, 6 + y * 188.f, 1.5f, 1.5f), p.line(0, 114, 118, 114, 1, rgb(0xffffff, .3f)), pet_draw(p, pet_kinds[y].id, o), p.pop();
             }
         });
-        save_shot(d + L"pets.png", {}, 1500, 1140, &px);
+        save_shot(d + L"pets.png", {}, 1500, H, &px);
         return 0;
     }
 #endif
@@ -534,7 +549,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     WTSRegisterSessionNotification(host, NOTIFY_FOR_THIS_SESSION);
     RegisterHotKey(host, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'B');
     RegisterHotKey(host, 2, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'O');
-    tool_keys(), shot_keys();
+    tool_keys(), shot_keys(), fun_keys();
     if (!try_mode) keys_start();
     mic_init(), own_keys();
     media_init(), radios_get(), weather_load(), again_init();

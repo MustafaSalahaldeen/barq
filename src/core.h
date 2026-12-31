@@ -794,3 +794,38 @@ void files_stop();
 bool file_fits(const wstring& name, const wstring& q);
 struct UnitHit { wstring out, in; };
 vector<UnitHit> units_find(const wstring& q);
+
+// ---------------------------------------------------------------- characters that talk, snow and rain, drawing on the screen, GIF recording, photo card, QR
+// (fun.cpp, pals.cpp, snow.cpp, ink.cpp, gif.cpp, photo.cpp, qr.cpp)
+void fun_tick();                           // once a second
+void fun_keys();                           // takes the shortcuts, or gives them back
+void fun_key(int n);                       // 0: draw on the screen, 1: record a GIF
+extern bool fun_key_free[2];
+void fun_soon(int n);                      // the same, after the panel it was started from is gone
+bool fun_go(const wstring& what);          // "draw", "gif", "qr:https://...", from Start and the command line
+void fun_config(const string& key);
+void ink_open();                           // or away again
+void gif_open();                           // or stop
+void pets_say(int what, int n);            // in the process of the characters
+wstring snow_kind();                       // what falls now: "snow:2", "rain:1" or nothing
+void snow_build();
+void snow_slow(bool rest);                 // once a second
+ULONGLONG snow_run(ULONGLONG now);         // returns when it wants to go on
+void snow_end();
+bool photo_size(const wstring& kind, SIZE& z);
+bool photo_click(const wstring& kind);
+bool photo_card(Surface& u, const wstring& kind, Rc r);
+void photo_ask(HWND h, bool folder);
+void photo_again();
+void photo_gone();
+void photo_tick();
+void qr_open(const wstring& text);
+bool is_link(const wstring& s);
+bool qr_typed(const wstring& typed, wstring& what, bool& link); // "qr ..." or a link
+// from shot.cpp
+void mark_draw(Pic& p, int kind, const vector<P2>& at, Col c, float w); // 0 arrow, 1 box, 2 pen
+RECT mark_box(int kind, const vector<P2>& at, float w);
+void shot_pick(const wstring& hint, std::function<void(RECT)> done); // only which part of the screen
+string png_bytes(const vector<uint32_t>& px, int w, int h);
+bool picture_copy(const vector<uint32_t>& px, int w, int h, const string& png);
+wstring shot_name(const wchar_t* ext);     // of a new file in that folder

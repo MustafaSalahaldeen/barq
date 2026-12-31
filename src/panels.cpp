@@ -110,6 +110,7 @@ struct Page { const wchar_t *uri, *en, *arb; };
 static const Page pages[] = {
     {L"barq:tasks", L"Task Manager", L"مدير المهام"}, {L"barq:usage", L"Screen time", L"وقت الشاشة"}, {L"barq:mic", L"Mute the microphone", L"كتم المايك"}, {L"barq:back", L"Back from the mode", L"ارجع من الوضع"},
     {L"barq:reminders", L"Reminders", L"التذكيرات"}, {L"barq:adhkar", L"Adhkar", L"أذكار الصباح والمساء"},
+    {L"barq:draw", L"Draw on the screen", L"الرسم على الشاشة"}, {L"barq:gif", L"Record a GIF of the screen", L"تسجيل GIF من الشاشة"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -256,6 +257,11 @@ struct Start : Panel {
             res.push_back({{n, L"copy:" + n, L"", L"", L""}, T(L"Press Enter to copy", L"اكبس Enter للنسخ"), 0xE8EF, 1000});
         }
         if (wstring n, at; remind_typed(q.t, n, at)) res.push_back({{n, L"barq:remind:" + q.t, L"", L"", L""}, at, 0xEA8F, 1000});
+        wstring what;
+        if (bool link; qr_typed(q.t, what, link)) {
+            if (link) res.push_back({{what, what, L"", L"web", L""}, T(L"Open the link", L"افتح الرابط"), 0xE71B, 1002});
+            res.push_back({{L"QR  ·  " + what, L"barq:qr:" + what, L"", L"", L""}, T(L"Show it as a QR code, for a phone", L"ورجيه كرمز QR، ليقرأه الموبايل"), 0xED14, 1001});
+        }
         for (auto& u : units_find(s_)) res.push_back({{u.out, L"copy:" + u.out, L"", L"", L""}, ltr(u.in) + (res.empty() ? T(L"  ·  Enter copies", L"\u200F  ·  Enter للنسخ") : L""), 0xE8AB, 1000});
         for (auto& a : all_apps)
             if (int k = score(a.name, s_)) res.push_back({a, T(L"App", L"برنامج"), 0, k + std::min(25, used.count(a.key) ? used[a.key] * 3 : 0)});
@@ -519,7 +525,9 @@ struct Quick : Panel {
         footer_power(x + w + 2, y);
         iconbtn(id("set"), {x - 2, y, 34, 34}, 0xE713, [] { settings_open(), panels_close(); }, T(L"Barq settings", L"إعدادات برق"), 15);
         iconbtn(id("wset"), {x + 34, y, 34, 34}, 0xE770, [] { run(L"ms-settings:"), panels_close(); }, T(L"Windows settings", L"إعدادات ويندوز"), 15);
-        if (cfg.b("usage.on", false)) iconbtn(id("use"), {x + 70, y, 34, 34}, 0xE9D2, [] { usage_open(), panels_close(); }, T(L"Screen time", L"وقت الشاشة"), 15);
+        iconbtn(id("qdraw"), {x + 70, y, 34, 34}, 0xEDC6, [] { fun_soon(0); }, T(L"Draw on the screen", L"الرسم على الشاشة"), 15);
+        iconbtn(id("qgif"), {x + 106, y, 34, 34}, 0xE8B2, [] { fun_soon(1); }, T(L"Record a GIF", L"تسجيل GIF"), 15);
+        if (cfg.b("usage.on", false)) iconbtn(id("use"), {x + 142, y, 34, 34}, 0xE9D2, [] { usage_open(), panels_close(); }, T(L"Screen time", L"وقت الشاشة"), 15);
     }
 };
 
@@ -721,9 +729,13 @@ struct ClipPanel : Panel {
             t = trim(t);
             bool link = t.rfind(L"http", 0) == 0 && t.find(L' ') == wstring::npos;
             glyph(link ? 0xE71B : 0xE8E9, {q.x + 10, q.y, 24, q.h}, 14, c.pinned ? th.accent : th.dim);
-            text(t, {q.x + 42, q.y + 8, q.w - 54 - 66 * o, q.h - 16}, 13, th.text, LEFT, 400, TF_WRAP);
-            hit(k, q, [t2 = c.t](const Ev&) { panels_close(), clip_use(t2, cfg.b("clip.paste", true)); });
+            bool code = is_link(t);
+            uint64_t kq = id("cq", i);
+            if (code) o = std::max(o, hov(kq));
+            text(t, {q.x + 42, q.y + 8, q.w - 54 - (code ? 96 : 66) * o, q.h - 16}, 13, th.text, LEFT, 400, TF_WRAP);
+            hit(k, q, [t2 = c.t, code](const Ev& e) { if (e.kind == RCLICK) { if (code) ui([t2] { qr_open(t2); }); return; } panels_close(), clip_use(t2, cfg.b("clip.paste", true)); }, code ? CLICK | RCLICK : CLICK);
             if (o > .05f || c.pinned) {
+                if (code) iconbtn(kq, {q.r() - 96, q.y + 12, 30, 30}, 0xED14, [t2 = c.t] { ui([t2] { qr_open(t2); }); }, T(L"QR code, for a phone", L"رمز QR، ليقرأه الموبايل"), 13);
                 iconbtn(kp, {q.r() - 66, q.y + 12, 30, 30}, c.pinned ? 0xE77A : 0xE718, [i] { if (i < clips.size()) clips[i].pinned = !clips[i].pinned; }, L"", 12);
                 iconbtn(kd, {q.r() - 36, q.y + 12, 30, 30}, 0xE711, [i] { if (i < clips.size()) clips.erase(clips.begin() + i); }, L"", 11);
             }

@@ -389,23 +389,30 @@ static void slow() {
     static int tries = 0;
     if (lost || (desks.empty() && tries < 30 && std::any_of(cfg.v.begin(), cfg.v.end(), [](auto& e) { return e.first.rfind("live.at.", 0) == 0 && !e.second.empty(); }) && cfg.b("live.on", true))) { if (++tries % 3 == 0) desks_build(); }
     else tries = 0;
-    pets_slow(open_now, rest || dark);
+    pets_slow(open_now, rest || dark), snow_slow(rest || dark);
 }
 
 // ================================================================ the process
 void language(); // main.cpp
 static void live_load() {
     cfg.load(), language();
-    desks_build(), pets_build();
+    desks_build(), pets_build(), snow_build();
 }
+#ifdef BARQ_PROF
+void pets_test(int what);
+#endif
 static LRESULT CALLBACK live_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     static UINT explorer = RegisterWindowMessageW(L"TaskbarCreated");
     if (m == explorer || m == WM_DISPLAYCHANGE) { SetTimer(h, 2, m == explorer ? 2500 : 900, nullptr); return 0; }
     switch (m) {
     case WM_UICALL: { std::unique_ptr<std::function<void()>> f((std::function<void()>*)l); (*f)(); return 0; }
-    case WM_TIMER: KillTimer(h, w); if (w == 2) desks_build(), pets_build(); if (w == 3) HeapCompact(GetProcessHeap(), 0), SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1); return 0;
+    case WM_TIMER: KillTimer(h, w); if (w == 2) desks_build(), pets_build(), snow_build(); if (w == 3) HeapCompact(GetProcessHeap(), 0), SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1); return 0;
     case WM_APP + 61: live_load(), again = true, SetTimer(h, 3, 3000, nullptr); return 0;
     case WM_APP + 62: rest = w != 0, again = true; if (rest) SetTimer(h, 3, 500, nullptr); return 0;
+    case WM_APP + 63: pets_say((int)w, (int)l); return 0;
+#ifdef BARQ_PROF
+    case WM_APP + 64: pets_test((int)w); return 0; // for tests
+#endif
     case WM_POWERBROADCAST:
         if (w == PBT_POWERSETTINGCHANGE) if (auto* s = (POWERBROADCAST_SETTING*)l; s->PowerSetting == GUID_CONSOLE_DISPLAY_STATE) dark = !*(DWORD*)s->Data && !cfg.b("test.here", false), again = true;
         return TRUE;
@@ -462,11 +469,12 @@ int live_main(DWORD parent) {
         }
         if (pets_now || (pet_at && now >= pet_at)) { UINT ms = pets_tick(); pet_at = ms ? now + ms : 0; }
         if (pet_at) next = std::min(next, pet_at);
+        next = std::min(next, snow_run(now));
         if (frame()) next = std::min(next, now + 10);
         now = GetTickCount64();
         if (MsgWaitForMultipleObjects(1, &p, FALSE, next > now ? (DWORD)(next - now) : 1, QS_ALLINPUT) == WAIT_OBJECT_0) break; // Barq has gone
     }
-    desks.clear();
+    desks.clear(), snow_end();
     while (!surfaces.empty()) delete surfaces.back();
 #ifdef BARQ_PROF
     string o;
@@ -489,7 +497,9 @@ static HWND live_window() {
     }
     return nullptr;
 }
+void live_post(UINT m, WPARAM w, LPARAM l) { if (HWND h = child.hProcess ? live_window() : nullptr) PostMessageW(h, m, w, l); }
 static bool wanted_live() {
+    if (!snow_kind().empty()) return true;
     if (cfg.b("pet.on", false) && !cfg.list("pet.list", L"cat").empty()) return true;
     for (HMONITOR m : screens_all()) if (!live_of(m).empty()) return true;
     return false;
@@ -511,7 +521,7 @@ void live_sync() { // the file with the settings has just been written
     if (demo) return;
     if (!wanted_live()) return live_end();
     wstring now;
-    for (auto& [k, v] : cfg.v) if (k.rfind("live.", 0) == 0 || k.rfind("pet.", 0) == 0 || k == "general.lang") now += wide(k) + v + L"\n";
+    for (auto& [k, v] : cfg.v) if (k.rfind("live.", 0) == 0 || k.rfind("pet.", 0) == 0 || k.rfind("snow.", 0) == 0 || k == "general.lang") now += wide(k) + v + L"\n";
     bool runs = child.hProcess && WaitForSingleObject(child.hProcess, 0) == WAIT_TIMEOUT;
     if (!runs) live_start();
     else if (now != told) if (HWND h = live_window()) PostMessageW(h, WM_APP + 61, 0, 0);
