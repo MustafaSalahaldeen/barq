@@ -502,6 +502,8 @@ static int selftest() {
     check(selftest_gif(), "a GIF holds what was seen, and only what has changed");
     check(selftest_photo(), "photos fill the card, the right way up");
     check(selftest_qr(), "QR codes read back, and are the same as those of others");
+    extern bool selftest_often();
+    check(selftest_often(), "Start by the hour: habits, fading, broken files");
     extern bool selftest_seek();
     check(selftest_seek(), "text inside screenshots: kept, broken files, found in both languages");
     extern bool selftest_speak();

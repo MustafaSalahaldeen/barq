@@ -178,6 +178,8 @@ struct Start : Panel {
     vector<Res> res;
     vector<FileHit> files;
     int sel = 0;
+    vector<App> usual;   // what is usually opened at this hour: found once, or the list would jump
+    bool usual_done = false;
     Start() {
         which = L"start", focus = &q;
         q.changed = [this] { find(); };
@@ -329,18 +331,21 @@ struct Start : Panel {
         scroll = std::clamp(scroll, std::max(0.f, row_y(sel) + 46 - (H() - 2 * SH - 130)), sel ? row_y(sel) : 0.f); // what is chosen can be seen
         return true;
     }
-    void tile(const App& a, Rc c, uint64_t k) {
+    void tile(const App& a, Rc c, uint64_t k, bool guess = false) {
         float o = hov(k), z = 40 + 3 * o;
         fill(c.in(3), 13 * th.radius, fade(th.fill2, o));
         Rc i{c.cx() - z / 2, c.y + 32 - z / 2, z, z};
         if (auto* b = icon(a.target)) img(b, i);
         else fill(i, 11, th.fill), text(a.name.substr(0, 1), i, 17, th.dim, CENTER, 600);
         text(a.name, {c.x + 6, c.y + 57, c.w - 12, 20}, 11.5f, mix(th.dim, th.text, .5f + o / 2), CENTER);
-        hit(k, c, [this, a](const Ev& e) {
+        hit(k, c, [this, a, guess](const Ev& e) {
             if (e.kind == CLICK) return go(a);
             const App& p = a;
             bool on = pinned(p.key);
-            int r = popup(h, e.screen, {{1, T(L"Open", L"فتح")}, {2, T(L"Run as administrator", L"تشغيل كمسؤول")}, {0, L""}, {3, on ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")}, {4, T(L"Uninstall...", L"إزالة البرنامج...")}});
+            vector<std::pair<int, wstring>> m{{1, T(L"Open", L"فتح")}, {2, T(L"Run as administrator", L"تشغيل كمسؤول")}, {0, L""}, {3, on ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")}, {4, T(L"Uninstall...", L"إزالة البرنامج...")}};
+            if (guess) m.push_back({5, T(L"Never suggest this", L"لا تقترحه أبدًا")});
+            int r = popup(h, e.screen, m);
+            if (r == 5) often_never(a.key), std::erase_if(usual, [&](auto& x) { return x.key == a.key; }), touch();
             if (r == 1) go(a);
             if (r == 2) go(a, true);
             if (r == 3) pin(p, !on), shell_update(true);
@@ -399,6 +404,12 @@ struct Start : Panel {
                     ix += 28;
                 }
                 y += 60;
+            }
+            if (!usual_done && !all_apps.empty()) usual_done = true, usual = often_now(N);
+            if (!usual.empty()) {
+                head(T(L"Usual at this time", L"عادةً بهالوقت"), b.x + 8, y), y += 26;
+                for (int n = 0; n < (int)usual.size(); ++n) if (y > b.y - 82) tile(usual[n], {b.x + n * cw, y, cw, 82}, id("usual", n), true);
+                y += 92;
             }
             if (!pins.empty()) {
                 head(T(L"Pinned", L"المثبتة"), b.x + 8, y), y += 26;

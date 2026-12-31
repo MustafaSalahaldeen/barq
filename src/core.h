@@ -1190,6 +1190,11 @@ bool order_harmless(const wstring& q);     // it costs nobody their work
 wstring read_pixels(const vector<uint32_t>& px, int w, int h); // rt.cpp: the text in a picture; not on the UI thread
 int read_largest();                        // the longest side the reader takes
 struct SeekHit { wstring path, near_; };
+vector<App> often_now(size_t most);         // what is usually opened at this hour
+void often_never(const wstring& key);
+void often_tick(bool locked);
+void often_end();
+void often_rows(Surface& u, Rows& s);
 int seek_main();                           // the process that reads pictures
 void seek_sync();
 void seek_tick(bool locked);
