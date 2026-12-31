@@ -1,3 +1,25 @@
+## 0.9.1
+
+**Lighter.** Old and new side by side, on a Ryzen 5 3600 with three screens:
+
+| | 0.9.0 | 0.9.1 |
+|---|---|---|
+| Processor at rest | 0.07 to 0.12 % | 0.01 to 0.04 % |
+| Processor while the mouse runs over the bar | 2.6 to 3.4 % | 0.8 to 1.7 % |
+| Memory with Start open, after a few seconds | 37 MB | 6 MB |
+| Memory with the task manager open, after a few seconds | 54 MB | 24 MB |
+
+Memory is the private working set; what the program has reserved stayed about the same. Moving wallpapers cost what they did before.
+
+**New**
+- Fit your screens by eye (Settings, Windows, Set up the screens): drag two lines on each screen at the side until they go on straight from the main one, and the mouse crosses there. No need to know sizes.
+
+**Fixed**
+- Bar and dock could end up behind ordinary windows. Barq notices and brings them back.
+- A size in the settings file that is not a number could crash Barq. It now takes the default.
+
+أخف بكثير وقت الراحة ولما تمر بالماوس على البار، والرام بترجع وإنت لسا فاتح اللوحة. وصار فيك تزبّط الشاشات بعينك: اسحب خطين على كل شاشة جانبية لحد ما يكمّلوا دغري مع الرئيسية، والماوس بيقطع مزبوط. وتصليح: البار والدوك كانوا أحياناً بينزلوا ورا النوافذ.
+
 ## 0.9.0
 
 **Windows and pictures**

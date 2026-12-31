@@ -934,6 +934,28 @@ bool dock_spot(POINT p, wstring& before) {
     }
     return false;
 }
+// Windows sometimes leaves a window that belongs above all others below ordinary ones, although it still says it is on top.
+static HWND over_it(HWND h) { // the ordinary window that lies above it
+    static vector<HWND> always;                  // some of Windows' own are above everything; nothing helps against them
+    HWND who = nullptr;
+    auto look = [&] {
+        who = nullptr;
+        int n = 0;
+        for (HWND a = GetWindow(h, GW_HWNDPREV); a && n < 200 && !who; a = GetWindow(a, GW_HWNDPREV), ++n) {
+            DWORD cloaked = 0;
+            if (!IsWindowVisible(a) || GetWindowLongW(a, GWL_EXSTYLE) & WS_EX_TOPMOST || std::find(always.begin(), always.end(), a) != always.end()) continue;
+            if (FAILED(DwmGetWindowAttribute(a, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) || !cloaked) who = a;
+        }
+        return who != nullptr;
+    };
+    if (!look() && GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TOPMOST) return nullptr;
+    const UINT f = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, f);
+    if (look()) SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, f), SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, f);
+    if (look()) { if (always.size() > 40) always.clear(); always.push_back(who); }
+    return who;
+}
+static void rise(Surface* x) { if (x && x->shown && !x->closing && x->h) over_it(x->h); }
 void shell_full_screen() {
     bool join = cfg.b("bar.join", true);
     for (auto& s : screens) {
@@ -943,6 +965,7 @@ void shell_full_screen() {
         }
         if (s.dock) if (bool v = s.dock->covered(); v != s.dock->veil) s.dock->veil = v, s.dock->touch();
         bool f = calm_on || full_screen(s.m);
+        if (!f && !s.full) rise(s.bar), rise(s.isl), rise(s.dock);
         if (f == s.full) continue;
         s.full = f;
         for (Surface* x : {(Surface*)s.bar, (Surface*)s.isl, (Surface*)s.dock})

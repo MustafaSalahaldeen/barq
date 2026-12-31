@@ -71,6 +71,7 @@ void theme_update() {
 
 // ---------------------------------------------------------------- text
 static IDWriteTextFormat* format(float size, int weight, int align, bool rtl, int flags, int face) {
+    size = size >= 1 ? std::min(size, 2000.f) : 1; // also for one that is no number
     static std::unordered_map<uint64_t, ComPtr<IDWriteTextFormat>> cache;
     uint64_t k = (uint64_t)(size * 8) | (uint64_t)weight << 16 | (uint64_t)align << 28 | (uint64_t)rtl << 32 | (uint64_t)flags << 34 | (uint64_t)face << 40;
     auto& f = cache[k];
@@ -925,6 +926,7 @@ LRESULT CALLBACK Surface::proc(HWND h, UINT msg, WPARAM w, LPARAM l) {
         return 1;
     }
 #endif
+    if (msg >= WM_MOUSEFIRST && msg <= WM_MOUSELAST && !IsWindowEnabled(h)) return 0; // a dialog of Windows is open in front of it
     switch (msg) {
     case WM_MOUSEACTIVATE: return s->focusable ? MA_ACTIVATE : MA_NOACTIVATE;
     case WM_MOUSEMOVE: {

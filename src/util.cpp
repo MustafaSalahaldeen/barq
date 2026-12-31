@@ -119,7 +119,9 @@ bool Config::b(const char* k, bool def) const {
 }
 float Config::f(const char* k, float def) const {
     auto i = v.find(k);
-    return i == v.end() ? def : (float)_wtof(i->second.c_str());
+    if (i == v.end()) return def;
+    double x = _wtof(i->second.c_str());
+    return std::isfinite(x) && std::abs(x) < 1e9 ? (float)x : def; // somebody may have written "nan" there
 }
 vector<wstring> Config::list(const char* k, const wchar_t* def, wchar_t sep) const { return split(s(k, def), sep); }
 void Config::set(const char* k, const wstring& value) {

@@ -14,7 +14,7 @@
 | **Island** | The time in a pill that grows for a song, the volume, a timer, the keyboard language. When several things play, scroll on it to go from one to the next: songs with their buttons, calls and games with their own volume. Reels and short clips do not move it. Drop files onto it and drag them out later, and let it show the notifications of Windows, what is being downloaded, and who uses the camera or the microphone. |
 | **Panels** | Start with search for programs and files, a calculator that knows units (`5 kg`, `30 inch to cm`) and letters to jump to your programs, quick settings, a home panel with player, to-dos and calendar, and a clipboard history. |
 | **By hand** | Take a widget of the bar, a program in the dock or a card with the mouse and drop it where it belongs. Pull new ones in, throw old ones out, with a step back. |
-| **Several screens** | The mouse crosses at the same real height, to the pixel, even when the screens differ in size. Virtual desktops are dots in the bar: click, or turn the wheel. |
+| **Several screens** | The mouse crosses at the same real height, to the pixel, even when the screens differ in size. Fit them by eye with two lines on each. Virtual desktops are dots in the bar: click, or turn the wheel. |
 | **Fast ways** | Shortcuts of your own for programs, folders, websites and everything Barq does. A quick wheel at the mouse with eight places. Commands in Start: `shut down in an hour`, `volume 30`, `timer 10`; switching off asks once more. |
 | **Prayer** | The five times on a card, in the bar and in the home panel, worked out on your PC. A reminder before, how long is left, then a countdown to the iqamah with the minutes of your mosque. Music pauses when it is time, also shown over games. Hijri date, remembrance and beads, a countdown to Ramadan, both Eids and days of your own. In Ramadan the time until iftar and imsak, and the adhkar of morning and evening. |
 | **Your day** | Reminders typed in plain words (`remind me tomorrow at 5 meeting`), focus and rest in turns, a break for the eyes, warmer colours in the evening, habits, the daily portion of the Quran. Several timers with names, a stopwatch, the time in about 70 cities, voice notes, a countdown to a birthday or an exam, and your week beside the one before. |
@@ -63,11 +63,11 @@ Measured on a Ryzen 5 3600 with three screens, the bar and dock on all of them a
 |---|---|
 | Memory (private working set) | 7 to 11 MB, plus 0.1 MB for the guard |
 | Committed memory | 35 to 52 MB |
-| Processor | 0.08 to 0.15 % |
+| Processor | 0.02 to 0.1 % |
 | One character on the screen | 1.3 MB and 0.05 % more |
 | Program | about 6 MB, one file |
 
-That was in everyday use, with browser, chat and file windows open. An open panel takes it to about 37 MB, the task manager to about 60 MB, which is given back when it closes, and what else has gathered goes back every few minutes. While the mouse runs over the bar or the dock, or you move sliders, it works harder for that moment: up to about 8 % of the processor.
+That was in everyday use, with browser, chat and file windows open. Opening a panel takes it to about 37 MB, the task manager to about 60 MB, for a few seconds: most of it is given back while they are still open, and what else has gathered goes back every few minutes. While the mouse runs over the bar or the dock, or you move sliders, it works harder for that moment: up to about 8 % of the processor.
 
 It stays light because it only paints when something changes, lets the processor draw so that no graphics driver is loaded, and blurs the wallpaper once instead of all the time.
 
@@ -173,7 +173,7 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 ![الكروت](docs/cards-ar.png)
 
 - **ترتيب بالسحب:** من الإعدادات اكبس "تعديل بالسحب"، وامسك أي إشي بالبار أو الدوك أو الكروت وحطه وين ما بدك.
-- **أكثر من شاشة:** الماوس بيقطع على نفس الارتفاع الحقيقي بالبكسل، وأسطح المكتب نقاط بالبار.
+- **أكثر من شاشة:** الماوس بيقطع على نفس الارتفاع الحقيقي بالبكسل، وبتزبّطها بعينك بخطين على كل شاشة، وأسطح المكتب نقاط بالبار.
 - **أسرع:** اختصارات من عندك، عجلة سريعة <code dir="ltr">Ctrl+Alt+Q</code>، وأوامر بقائمة ابدأ زي "طفّي بعد ساعة" و"اكتم".
 - **الساعة:** ساعات كبيرة لسطح المكتب، مؤقتات، ساعة توقيف، أوقات المدن، وعد تنازلي لمناسباتك.
 - **ملاحظات صوتية** بكبسة، وتقرير لأسبوعك.
@@ -216,7 +216,7 @@ The idea came from [Windows All-in-One Utility](https://github.com/rafatahmed210
 
 ![الإعدادات](docs/settings-ar.png)
 
-- **خفيف:** 9 إلى 11 ميجا رام و 0.08 إلى 0.15% معالج، على 3 شاشات و 6 كروت ونوافذ مفتوحة. وبيزيد للحظات لما تفتح لوحة أو تمرّ بالماوس.
+- **خفيف:** 9 إلى 11 ميجا رام و 0.02 إلى 0.1% معالج، على 3 شاشات و 6 كروت ونوافذ مفتوحة. وبيزيد للحظات لما تفتح لوحة أو تمرّ بالماوس.
 - **التثبيت:** نزّل **Barq-Setup.exe** من [آخر إصدار](../../releases/latest) وافتحه. ما بده صلاحية مسؤول.
 - **بدك تجرّب بس؟** شغّل <code dir="ltr">Barq.exe --try</code>، بيشتغل جنب شريط الويندوز وما بخبي إشي.
 - **بدك ترجع لشريط الويندوز؟** <code dir="ltr">Ctrl+Alt+B</code> بأي وقت. ولو البرنامج وقع، في عملية صغيرة بترجّعه لحالها.
