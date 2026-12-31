@@ -1,3 +1,28 @@
+## 0.8.0
+
+**Phone and other PCs**, off until you switch them on, and only on a network Windows calls private
+- Your phone as a remote: scan a code, say yes on the PC, type six digits. Sound, songs and a few keys, no app needed. Touchpad with typing, and switching off, have switches of their own. The page goes over plain HTTP, so use it at home, not on a public Wi-Fi.
+- Send files straight to another PC with Barq. Encrypted, and the other side accepts every time.
+
+**By itself**
+- Rules: when a program starts, headphones connect, or a time comes, Barq does something. Switching off always waits a minute and can be stopped.
+- A time machine for windows: back to any of the last 30 arrangements (on; one switch turns it off and deletes them).
+- Start suggests what you usually open at this hour (off until you want it).
+
+**Finding and making**
+- Find a screenshot by the words in it, read on your PC (off until you want it).
+- Desktop cards of your own from text, clock, weather, prayer times, bars, pictures and buttons, shared as a small file. Buttons from other people do nothing until you allow them.
+- A whiteboard with pages that stay.
+- Voice commands, an experiment: hold a key or click the microphone and say "volume thirty" or "open Spotify". English only, without internet. Off until you want it.
+
+**For fun**, off until you want it
+- A character that grows from an egg with your focus and habits. It never shrinks and is never sad.
+- Wallpapers with depth that follow the mouse, also your own picture.
+- A good-morning card once a day, and decorations for Ramadan, both Eids, winter and spring.
+- Five small games (type "small games" in Start), and quiet badges.
+
+الموبايل صار ريموت بدون تطبيق: كود، وموافقة عالكمبيوتر، وست أرقام. وإرسال ملفات مشفّر لجهاز ثاني عليه برق. الاثنين مطفيين لحد ما تشغّلهم، وبيشتغلوا بس على شبكة الويندوز معتبرها خاصة، والريموت للبيت مش لواي فاي عام. قواعد (لما يصير هيك اعمل هيك)، آلة زمن بترجّع أماكن النوافذ، وقائمة ابدأ بتقترح حسب الساعة. بحث عن الكلام جوا اللقطات، كروت من تصميمك، لوح رسم، وأوامر بالصوت بالإنجليزي بس (تجربة). شخصية بتكبر معك، خلفيات فيها عمق، بطاقة صباح الخير، زينة رمضان والعيدين والشتا والربيع، خمس ألعاب صغيرة وشارات.
+
 ## 0.7.0
 
 **Arrange by dragging**
