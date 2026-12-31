@@ -427,6 +427,7 @@ bool selftest_timers();
 bool selftest_voice();
 bool selftest_week();
 bool selftest_deeds();
+bool selftest_morning();
 bool selftest_grow();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
@@ -489,6 +490,7 @@ static int selftest() {
     check(selftest_timers(), "timers and stopwatch over a restart");
     check(selftest_voice(), "a tone written as a voice note and read back");
     check(selftest_week(), "the report of the week from made-up files");
+    check(selftest_morning(), "when the good-morning card comes");
     check(selftest_deeds(), "what was done is counted once, and nothing of it gets lost");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");

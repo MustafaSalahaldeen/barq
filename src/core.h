@@ -1203,3 +1203,10 @@ void grow_touch();
 void grow_tick();
 void grow_open();
 void grow_rows(Surface& u, Rows& s);
+
+vector<std::pair<int, wstring>> remind_list(int y, int m, int d); // remind.cpp: minutes and texts of that day
+double focus_of(int back);                 // week.cpp: seconds of focus so many days ago
+void morning_init();
+void morning_tick(bool locked);
+void morning_open(bool by_hand);
+void morning_rows(Surface& u, Rows& s);

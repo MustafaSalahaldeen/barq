@@ -2,8 +2,9 @@
 // the small games and the badges.
 #include "core.h"
 
-void joy_init() {}
+void joy_init() { morning_init(); }
 void joy_tick(bool locked) {
+    morning_tick(locked);
     if (!locked) grow_tick();
 }
 void joy_changed(const string& k) {
@@ -13,6 +14,7 @@ void joy_deed() { grow_look(true); } // something was really done
 void joy_end() {}
 bool joy_go(const wstring& w) {
     if (w == L"grow") grow_open();
+    else if (w == L"morning") morning_open(true);
     else return false;
     return true;
 }
