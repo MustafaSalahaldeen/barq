@@ -979,3 +979,6 @@ void spaces_go(int i);
 void spaces_wheel(int d);
 void spaces_menu(POINT p);
 void spaces_paint(Surface& u, Rc r);
+
+void check_open(const wstring& file);      // empty: asks for one
+void check_rows(Surface& u, Rows& s);

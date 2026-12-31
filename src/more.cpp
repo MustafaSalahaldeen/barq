@@ -68,6 +68,7 @@ bool more_go(const wstring& w) {
     else if (w == L"helper") help_open();
     else if (w == L"lock") lock_all();
     else if (w == L"screens") across_open();
+    else if (w == L"check" || w.rfind(L"check:", 0) == 0) check_open(w.substr(std::min<size_t>(6, w.size())));
     else return game_go(w);
     return true;
 }
