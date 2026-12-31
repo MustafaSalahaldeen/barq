@@ -534,6 +534,8 @@ static int selftest() {
     check(selftest_seek(), "text inside screenshots: kept, broken files, found in both languages");
     extern bool selftest_speak();
     check(selftest_speak(), "voice commands: all that can be said is understood, what is dangerous asks");
+    extern bool selftest_hum();
+    check(selftest_hum(), "sounds to focus by: loudness, pitch, no loop, soft ends, manners");
     cfg.v = {{"a", L"مرحبا"}, {"b", L"1"}, {"c", L"0.25"}}, cfg.save(), cfg.v.clear(), cfg.load();
     check(cfg.s("a") == L"مرحبا" && cfg.b("b", false) && cfg.f("c", 0) == .25f, "settings survive");
     check(split(L"a,,b", L',').size() == 2 && split(L"", L',').empty(), "lists");

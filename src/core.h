@@ -1322,3 +1322,22 @@ void five_key(int n);                      // 340 to 359
 void five_end();
 bool five_go(const wstring& what);         // "barq:board" and so on
 bool five_test(int n, int l);              // for tests
+
+// ---------------------------------------------------------------- sounds to focus by, removing programs, who goes online for the first time
+// (trio.cpp calls them all; hum, leave, online .cpp)
+void trio_tick(bool locked);               // once a second
+void trio_changed(const string& key);
+void trio_end();
+bool trio_go(const wstring& what);         // "barq:sounds" and so on
+bool trio_test(int n, int l);              // for tests
+
+bool hum_on();
+void hum_play();                           // only ever from a click, or with the focus turns where that is wanted
+void hum_stop();
+void hum_open();
+void hum_tick();
+void hum_minute();
+void hum_changed(const string& key);
+void hum_end();
+float hum_mark(Surface* s, float right, float cy, float a); // the sign in the island, returns how wide it is
+void hum_rows(Surface& u, Rows& s);

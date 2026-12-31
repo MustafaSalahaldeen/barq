@@ -370,7 +370,7 @@ struct Island : Surface {
         case MUSIC: case APP: w = 390, h = 124; break;
         case DAY: w = 340, h = 84; break;
         case FILES: w = 390, h = 104; break;
-        default: w = tw_ + dw + 36 + uses_mark(nullptr, 0, 0, 0) + speak_mark(nullptr, 0, 0, 0) + near_mark(nullptr, 0, 0, 0) + (art ? 28 : 0) + ww + lw + fw + (mic ? 34 : 0);
+        default: w = tw_ + dw + 36 + uses_mark(nullptr, 0, 0, 0) + speak_mark(nullptr, 0, 0, 0) + near_mark(nullptr, 0, 0, 0) + hum_mark(nullptr, 0, 0, 0) + (art ? 28 : 0) + ww + lw + fw + (mic ? 34 : 0);
         }
         float z = cfg.b("island.bounce", true) ? .72f : 1;
         w = to(id("w"), w, 17, z), h = to(id("h"), h, 17, z);
@@ -527,7 +527,7 @@ struct Island : Surface {
             if (fw) glyph(0xE838, {x + 2, r.y, 16, r.h}, 12, c), text(held_, {x + 22, r.y, fw, r.h - 1}, 12.5f, t, LEFT, 600);
             if (mic) mic_mark(this, {r.r() - 40, r.cy() - 11, 32, 22}, a);
             float mr = r.r() - (mic ? 46 : 8);
-            mr -= speak_mark(this, mr, r.cy(), a), mr -= near_mark(this, mr, r.cy(), a), uses_mark(this, mr, r.cy(), a);
+            mr -= speak_mark(this, mr, r.cy(), a), mr -= near_mark(this, mr, r.cy(), a), mr -= hum_mark(this, mr, r.cy(), a), uses_mark(this, mr, r.cy(), a);
         }
         if (pg.size() > 1 && st != TRACK) {
             Rc q{r.r() - 13, r.y, 13, r.h};

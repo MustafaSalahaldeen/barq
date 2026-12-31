@@ -729,6 +729,7 @@ struct Settings : Window, Rows {
         num(T(L"Long rest", L"الراحة الطويلة"), T(L"Minutes", L"دقايق"), "focus.long", 5, 60, 15, L"%.0f", 5);
         sw(T(L"Barq keeps quiet while you focus", L"برق ما يزعجك وإنت مركّز"), L"", "focus.quiet", true);
         button(id("fgo"), {x, y + 4, 200, 38}, timer_.on && timer_.focus ? 0xE71A : 0xE7C8, timer_.on && timer_.focus ? T(L"Stop", L"وقّف") : T(L"Start now", L"ابدأ هسا"), [] { timer_.on && timer_.focus ? timer_start(0, false) : focus_start(); }, true), y += 54;
+        hum_rows(*this, *this);
         head(T(L"Rest for the eyes", L"راحة العيون"));
         sw(T(L"Remind me to look away", L"ذكّرني أريّح عيوني"), T(L"Not during games or full screen", L"مش وقت اللعب ولا ملء الشاشة"), "eyes.on", false);
         if (cfg.b("eyes.on", false)) num(T(L"Every", L"كل"), T(L"Minutes in front of the screen", L"دقايق قدام الشاشة"), "eyes.every", 10, 90, 20, L"%.0f", 5), num(T(L"For", L"لمدة"), T(L"Seconds", L"ثواني"), "eyes.secs", 10, 60, 20, L"%.0f", 5);
