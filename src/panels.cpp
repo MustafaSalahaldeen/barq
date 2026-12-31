@@ -679,6 +679,47 @@ struct ClipPanel : Panel {
     }
 };
 
+// ================================================================ the shelf
+struct ShelfPanel : Panel {
+    ShelfPanel() { which = L"shelf"; }
+    SIZE size() override { return {380, std::min(560, 126 + std::max(1, (int)shelf.size()) * 50)}; }
+    void paint() override {
+        grow();
+        Rc r = Rc{0, 0, W(), H()}.in(SH);
+        back(r);
+        text(T(L"Shelf", L"الرف"), {r.x + 20, r.y + 14, 200, 32}, 17, th.text, LEFT, 650);
+        if (!shelf.empty()) iconbtn(id("clr"), {r.r() - 48, r.y + 14, 32, 32}, 0xE74D, [] { shelf_remove(vector<wstring>(shelf)); }, T(L"Empty the shelf. The files stay where they are.", L"فضّي الرف. الملفات نفسها بتضل مكانها."));
+        Rc b{r.x + 12, r.y + 56, r.w - 24, r.h - 122};
+        if (shelf.empty()) {
+            text(T(L"Drag files onto the island and they wait here.", L"اسحب ملفات على الجزيرة وبيستنوك هون."), {r.x + 20, r.y + 56, r.w - 40, 48}, 13, th.dim, CENTER, 400, TF_WRAP);
+            return;
+        }
+        max_scroll = std::max(0.f, shelf.size() * 50.f - b.h);
+        clip(b);
+        size_t from = hits.size();
+        float y = b.y - to(id("scroll"), std::min(scroll, max_scroll), 24);
+        for (size_t i = shelf.size(); i-- > 0; y += 50) {
+            if (y > b.b() || y < b.y - 50) continue;
+            wstring f = shelf[i];
+            Rc q{b.x, y, b.w, 46};
+            uint64_t k = idw("shf", f), kx = k + 1;
+            float o = std::max(hov(k), hov(kx));
+            fill(q, 13 * th.radius, mix(th.fill, th.fill2, o));
+            if (auto* p = icon(f)) img(p, {q.x + 10, q.y + 9, 28, 28});
+            else glyph(0xE8A5, {q.x + 10, q.y, 28, q.h}, 18, th.dim);
+            text(shelf_name(f), {q.x + 48, q.y, q.w - 90, q.h - 1}, 13, th.text, LEFT, 500);
+            hit(k, q, [this, f](const Ev& e) { if (e.kind == DOWN) held = 0, shelf_pull(h, {f}); }, DOWN, f);
+            iconbtn(kx, {q.r() - 38, q.y + 8, 30, 30}, 0xE711, [f] { shelf_remove({f}); }, T(L"Take it off the shelf", L"شيله عن الرف"), 11);
+        }
+        unclip(), trim_hits(from, b);
+        Rc a{r.x + 12, r.b() - 56, r.w - 24, 42};
+        uint64_t k = id("shall");
+        fill(a, 14 * th.radius, mix(th.accent, th.text, hov(k) * .15f));
+        text(shelf.size() == 1 ? T(L"Hold and drag it out", L"امسكه واسحبه") : T(L"Hold here to drag all of them", L"امسك من هون واسحبهم كلهم"), a, 13.5f, th.on_accent, CENTER, 650);
+        hit(k, a, [this](const Ev& e) { if (e.kind == DOWN) held = 0, shelf_pull(h, vector<wstring>(shelf)); }, DOWN);
+    }
+};
+
 // ================================================================ background apps
 struct TrayPanel : Panel {
     TrayPanel() { which = L"tray", rtl = false; }
@@ -711,6 +752,7 @@ static Panel* make(const wstring& w) {
     if (w == L"quick") return new Quick;
     if (w == L"home") return new Home;
     if (w == L"clip") return new ClipPanel;
+    if (w == L"shelf") return new ShelfPanel;
     return new TrayPanel;
 }
 void panel_open(const wchar_t* which, RECT anchor, HMONITOR m) {

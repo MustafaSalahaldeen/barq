@@ -336,6 +336,7 @@ bool selftest_room();
 bool selftest_scenes();
 bool selftest_pets();
 bool selftest_live();
+bool selftest_shelf();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -351,6 +352,7 @@ static int selftest() {
     check(selftest_read(), "text in a picture");
     check(selftest_tunes(), "which of several songs is shown");
     check(selftest_clips(), "reels do not move the island, songs do");
+    check(selftest_shelf(), "files on the shelf");
     check(selftest_again(), "what was open the last time");
     check(selftest_tasks(), "the task manager reads what runs");
     check(selftest_room(), "the dock stands at the edge of the screen");
@@ -406,7 +408,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     (void)co;
     if (has(L"--selftest")) return selftest();
-    if (!has(L"--shots")) cfg.load();
+    if (!has(L"--shots")) cfg.load(), shelf_load();
     if (auto l = arg(L"--lang"); !l.empty()) cfg.v["general.lang"] = l;
     language();
     if (has(L"--restore")) { restore_everything(); return 0; }

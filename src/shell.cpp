@@ -260,12 +260,14 @@ static void vol_row(Surface* u, uint64_t k, const wstring& path, Rc r, float a, 
 }
 struct Island : Surface {
     int state = -1, force = -1;
-    enum { VOL, TRACK, TIMER, LANG, COPY, NOTE, REST = 10, MUSIC, DAY, APP };
+    enum { VOL, TRACK, TIMER, LANG, COPY, NOTE, REST = 10, MUSIC, DAY, APP, FILES };
+    ~Island() { shelf_close_for(this); }
     int want() {
         if (force >= 0) return force;
+        if (shelf_over && shelf_over == mon) return FILES;
         if (say_what >= 0 && GetTickCount64() < say_until && (say_on == mon || !say_on)) return say_what;
         if (GetTickCount64() < note_until && (note_on == mon || !note_on)) return NOTE;
-        if (hot && cfg.b("island.hover", true)) return !isl_app.empty() ? APP : media.any ? MUSIC : DAY;
+        if (hot && cfg.b("island.hover", true)) return !isl_app.empty() ? APP : media.any && media.playing ? MUSIC : !shelf.empty() && cfg.b("shelf.on", true) ? FILES : media.any ? MUSIC : DAY;
         return REST;
     }
     static wstring lang_long() {
@@ -284,6 +286,8 @@ struct Island : Surface {
         wstring now = time_text(), left_ = timer_.on ? mmss(timer_.now()) : L"", date = date_text(ar ? L"dddd، d MMMM" : L"dddd, d MMMM");
         bool art = media.any && media.playing;
         float tw_ = tw(now, 14, 700), lw = left_.empty() ? 0 : tw(left_, 13, 600) + 28;
+        wstring held_ = shelf.empty() || !cfg.b("shelf.on", true) ? L"" : std::to_wstring(shelf.size());
+        float fw = held_.empty() ? 0 : tw(held_, 12.5f, 600) + 30;
         wstring small_ = cfg.b("island.date", true) ? date_text(ar ? L"ddd d" : L"ddd d") : L"";
         if (hijri_on() && cfg.b("island.hijri", true)) small_ += (small_.empty() ? L"" : L"  ·  ") + hijri_text(false);
         PrayNow pr;
@@ -299,7 +303,8 @@ struct Island : Surface {
         case NOTE: w = std::clamp(std::max(tw(note_now.title, 15, 650), tw(note_now.sub, 12.5f)) + 86, 200.f, 440.f), h = 62; break;
         case MUSIC: case APP: w = 390, h = 124; break;
         case DAY: w = 340, h = 84; break;
-        default: w = tw_ + dw + 36 + (art ? 28 : 0) + lw;
+        case FILES: w = 390, h = 104; break;
+        default: w = tw_ + dw + 36 + (art ? 28 : 0) + lw + fw;
         }
         float z = cfg.b("island.bounce", true) ? .72f : 1;
         w = to(id("w"), w, 17, z), h = to(id("h"), h, 17, z);
@@ -365,6 +370,11 @@ struct Island : Surface {
             text(media.title, {r.x + 92, r.y + 15, r.w - 200, 22}, 15, t, LEFT, 650);
             text(media.artist, {r.x + 92, r.y + 36, r.w - 200, 20}, 13, d);
             text(now, {r.r() - 90, r.y + 14, 74, 22}, 14, t, RIGHT, 700);
+            if (fw) { // the shelf is there as well
+                Rc b{r.r() - fw - 14, r.y + 36, fw, 22};
+                fill(b, 11, fade(th.fill2, a * (.6f + .4f * hov(id("islheld"))))), glyph(0xE838, {b.x + 7, b.y, 14, 22}, 11, c), text(held_, {b.x + 23, b.y, fw - 26, 21}, 12, t, LEFT, 600);
+                hit(id("islheld"), b, [this](const Ev& e) { panel_open(L"shelf", e.rect, mon); }, CLICK, T(L"The files you put here", L"الملفات اللي حطيتها هون"));
+            }
             const wchar_t ic[] = {0xE892, (wchar_t)(media.playing ? 0xE769 : 0xE768), 0xE893};
             for (int n = 0; n < 3; ++n) {
                 Rc b{r.x + 88 + n * 38.f, r.y + 56, 32, 30};
@@ -388,6 +398,31 @@ struct Island : Surface {
             text(here >= 0 ? T(L"Makes a sound", L"طالع منه صوت") : T(L"Quiet now", L"سكت هسا"), {r.x + 92, r.y + 43, r.w - 200, 20}, 13, d);
             text(now, {r.r() - 90, r.y + 14, 74, 22}, 14, t, RIGHT, 700);
             vol_row(this, id("islapp"), isl_app, {r.x + 16, r.y + 86, r.w - 40, 28}, a, true);
+        } else if (st == FILES) {
+            bool drop = shelf_over != nullptr;
+            if (drop) {
+                Rc b = r.in(9);
+                stroke(b, 18 * th.radius, fade(c, .8f), 1.6f), glyph(0xE896, {b.x, b.y + 14, b.w, 30}, 22, c);
+                text(T(L"Drop them here, take them out where you need them", L"ارميهم هون، وخذهم وين ما بدك"), {b.x + 10, b.y + 48, b.w - 20, 22}, 13.5f, t, CENTER, 600);
+            } else {
+                text(fmt(shelf.size() == 1 ? T(L"%d file", L"ملف واحد") : T(L"%d files", L"\u200F%d ملفات"), (int)shelf.size()), {r.x + 18, r.y + 8, 150, 22}, 13, t, LEFT, 650);
+                text(T(L"Drag out", L"اسحب لبرا"), {r.r() - 168, r.y + 8, 150, 22}, 12, d, RIGHT);
+                int most = std::min<int>(6, (int)shelf.size());
+                for (int n = 0; n < most; ++n) {
+                    const wstring& f = shelf[shelf.size() - 1 - n]; // the newest first
+                    Rc b{r.x + 14 + n * 50.f, r.y + 36, 46, 56};
+                    uint64_t k = id("islf", n);
+                    fill(b, 12 * th.radius, fade(th.fill2, a * hov(k)));
+                    if (auto* p = icon(f)) img(p, {b.x + 9, b.y + 4, 28, 28}, 0, a);
+                    else glyph(0xE8A5, {b.x, b.y, b.w, 36}, 20, d);
+                    text(shelf_name(f), {b.x + 2, b.y + 35, b.w - 4, 18}, 10, d, CENTER);
+                    hit(k, b, [this, f](const Ev& e) { if (e.kind == DOWN) held = 0, shelf_pull(this->h, {f}); }, DOWN, shelf_name(f));
+                }
+                Rc b{r.r() - 62, r.y + 36, 46, 56};
+                uint64_t k = id("islall");
+                fill(b, 12 * th.radius, fade(th.fill2, a * (.5f + .5f * hov(k)))), glyph(0xE712, {b.x, b.y, b.w, 36}, 16, t), text(T(L"All", L"الكل"), {b.x, b.y + 35, b.w, 18}, 10.5f, t, CENTER, 600);
+                hit(k, b, [this](const Ev& e) { panel_open(L"shelf", e.rect, mon); });
+            }
         } else if (st == DAY) {
             text(now, {r.x + 20, r.y + 10, 120, 40}, 30, t, LEFT, 600);
             text(date, {r.x + 20, r.y + 49, 190, 22}, 13, d);
@@ -411,7 +446,8 @@ struct Island : Surface {
                 else emoji(L"\U0001F54C", {x, r.y, 22, r.h}, 14);
                 text(small_, {x + 26, r.y, dw - 22, r.h - 1}, 13, pr.stage ? t : d, LEFT, 600), x += dw;
             } else if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
-            if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600);
+            if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600), x += lw;
+            if (fw) glyph(0xE838, {x + 2, r.y, 16, r.h}, 12, c), text(held_, {x + 22, r.y, fw, r.h - 1}, 12.5f, t, LEFT, 600);
         }
         if (pg.size() > 1 && st != TRACK) {
             Rc q{r.r() - 13, r.y, 13, r.h};
@@ -753,7 +789,7 @@ void shell_build() {
             sc.isl->create(true);
             int w = (int)(460 * s);
             sc.isl->place((r.left + r.right - w) / 2, r.top, w, (int)(170 * s));
-            sc.isl->show();
+            sc.isl->show(), shelf_open_for(sc.isl);
         }
         if (ok(where_dock) && cfg.b("dock.on", true)) {
             sc.dock = new Dock;

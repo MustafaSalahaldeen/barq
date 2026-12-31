@@ -601,6 +601,15 @@ void glass_refresh();
 void glass_end();
 void overlay_build();
 void overlay_tick();
+// ---------------------------------------------------------------- the shelf in the island
+extern vector<wstring> shelf;
+extern HMONITOR shelf_over;
+void shelf_load();
+void shelf_open_for(Surface* s);           // files can be dropped onto it
+void shelf_close_for(Surface* s);
+void shelf_pull(HWND from, vector<wstring> v); // to be called when the button goes down on them
+void shelf_remove(const vector<wstring>& v);
+wstring shelf_name(const wstring& f);
 int popup(HWND owner, POINT p, const vector<std::pair<int, wstring>>& items, int checked = -1); // id 0: line
 
 // ---------------------------------------------------------------- tools

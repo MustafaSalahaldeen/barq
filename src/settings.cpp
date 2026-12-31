@@ -260,6 +260,8 @@ struct Settings : Window {
         if (cfg.b("island.scroll", true)) sw(T(L"Calls and games as well", L"المكالمات والألعاب كمان"), T(L"Programs without a song: name, volume and mute", L"البرامج اللي ما إلها أغنية: الاسم والصوت والكتم"), "island.apps", true);
         sw(T(L"Springy", L"حركة مرنة"), L"", "island.bounce", true);
         sw(T(L"Date beside the clock", L"التاريخ جنب الساعة"), L"", "island.date", true);
+        sw(T(L"Shelf for files", L"رف للملفات"), T(L"Drop files onto the island and take them out later. They stay where they are.", L"ارمي ملفات على الجزيرة وخذها بعدين. الملفات نفسها بتضل مكانها."), "shelf.on", true);
+        if (cfg.b("shelf.on", true)) sw(T(L"Off the shelf once dropped somewhere", L"تنشال عن الرف لما ترميها بمكان"), L"", "shelf.clear", true);
         if (hijri_on()) sw(T(L"Hijri date beside the clock", L"التاريخ الهجري جنب الساعة"), L"", "island.hijri", true);
         head(T(L"What it tells you", L"شو بتخبرك"));
         sw(T(L"Volume", L"مستوى الصوت"), L"", "island.volume", true);
