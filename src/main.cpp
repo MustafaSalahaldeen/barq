@@ -7,7 +7,7 @@ int startup_main(int folder, int wow, int on, const wstring& name);
 void settings_language();
 void taskbar_again();
 
-enum { T_TICK = 1, T_WINS, T_WALL, T_BUILD, T_SAVE, T_TRIM, T_EXPLORER, T_CARDS, T_GLASS, T_ALL, T_BATS };
+enum { T_TICK = 1, T_WINS, T_WALL, T_BUILD, T_SAVE, T_TRIM, T_EXPLORER, T_CARDS, T_GLASS, T_ALL, T_BATS, T_CALM };
 static UINT shell_msg, taskbar_msg;
 #ifdef BARQ_PROF
 bool test_hold = false;
@@ -187,6 +187,12 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         else if (w == T_BUILD) shell_build(), live_sync();
         else if (w == T_SAVE) cfg.save(), live_sync();
         else if (w == T_TRIM) trim();
+        else if (w == T_CALM) { // a window was opened: most of the memory was only for that moment
+            LASTINPUTINFO li{sizeof li};
+            GetLastInputInfo(&li);
+            if (GetTickCount() - li.dwTime < 800) SetTimer(h, T_CALM, 1000, nullptr); // not under somebody's hands
+            else trim();
+        }
         else if (w == T_EXPLORER) taskbar_again();
         else if (w == T_CARDS) cards_build();
         else if (w == T_GLASS) glass_apply();
@@ -709,6 +715,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         if (frame()) DwmFlush(); // one picture per refresh of the screen, while something moves
         else {
             if (surfaces.size() < had) SetTimer(host, T_TRIM, 1500, nullptr); // something was closed
+            else if (surfaces.size() > had && had) SetTimer(host, T_CALM, 2500, nullptr);
             had = surfaces.size();
             WaitMessage();
         }
