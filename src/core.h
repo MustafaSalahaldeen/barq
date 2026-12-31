@@ -1325,6 +1325,7 @@ bool five_test(int n, int l);              // for tests
 
 // ---------------------------------------------------------------- sounds to focus by, removing programs, who goes online for the first time
 // (trio.cpp calls them all; hum, leave, online .cpp)
+void trio_init();
 void trio_tick(bool locked);               // once a second
 void trio_changed(const string& key);
 void trio_end();
@@ -1345,3 +1346,7 @@ void hum_rows(Surface& u, Rows& s);
 void leave_open();                         // "barq:programs"; not "uninstall", that is the switch which takes Barq itself away
 void leave_rows(Surface& u, Rows& s);
 
+void online_sync();                        // begins or ends, as the settings say
+void online_tick(bool locked);
+void online_open();
+void online_rows(Surface& u, Rows& s);

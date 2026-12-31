@@ -56,6 +56,7 @@ static wstring path_of(DWORD pid) {
     if (nt_query(88, &q, sizeof q, nullptr) >= 0 && q.len) o = drive_path(wstring(b, q.len / 2));
     return o;
 }
+wstring proc_path(DWORD pid) { return path_of(pid); } // for online.cpp
 static wstring described(const wstring& path) { // what the program calls itself
     DWORD z, len = GetFileVersionInfoSizeW(path.c_str(), &z);
     vector<BYTE> b(len);
@@ -446,6 +447,13 @@ void tasks_open() {
         SetTimer(host, 96, 900, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), stats_tick(true), tasks_tick(); }); // the load is known from the second look on
     }
     win->show(true), activate(win->h);
+}
+void tasks_net_open() { // its page with who is online, also when the one of Windows is preferred
+    bool own = cfg.b("tasks.own", true);
+    if (!own) cfg.v["tasks.own"] = L"1";
+    tasks_open();
+    if (!own) cfg.v["tasks.own"] = L"0";
+    if (win) win->tab = 3, win->scroll = 0, win->touch(), conns_tick();
 }
 Surface* demo_tasks(int x, int y) {
     auto* t = new Tasks;

@@ -40,7 +40,7 @@ wstring who_icon(const wstring& who) {
 void more_init() {
     if (demo) return;
     lock_init(), uses_sync(), plain_sync(), ways_init(), also_init(), five_init();
-    across_sync(false), spaces_sync(), newcomers_sync(), near_init(), joy_init();
+    across_sync(false), spaces_sync(), newcomers_sync(), near_init(), joy_init(), trio_init();
 }
 void more_tick(bool locked) {
     if (demo) return;
