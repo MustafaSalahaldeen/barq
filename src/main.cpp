@@ -506,6 +506,8 @@ static int selftest() {
     check(selftest_often(), "Start by the hour: habits, fading, broken files");
     extern bool selftest_mine();
     check(selftest_mine(), "cards of one's own: files strictly read, targets, permissions");
+    extern bool selftest_board();
+    check(selftest_board(), "whiteboard: kept, broken files, eraser, points that say nothing");
     extern bool selftest_seek();
     check(selftest_seek(), "text inside screenshots: kept, broken files, found in both languages");
     extern bool selftest_speak();

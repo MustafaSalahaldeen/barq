@@ -1214,6 +1214,9 @@ void mine_open(int n);                     // the window where they are made; 0:
 void mine_end();
 void mine_rows(Surface& u, Rows& s);
 
+void board_open();
+void board_end();
+
 void five_init();
 void five_tick(bool locked);               // once a second
 void five_changed(const string& key);

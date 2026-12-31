@@ -754,6 +754,7 @@ struct Settings : Window, Rows {
         sw(T(L"With Ctrl+Alt+X", L"مع Ctrl+Alt+X"), fun_key_free[0] ? L"" : T(L"Another program has it already", L"برنامج ثاني ماخذ هالاختصار"), "ink.key", true);
         sw(T(L"Drawings fade by themselves", L"الرسم بيختفي لحاله"), T(L"Good for explaining something", L"منيح لما تشرح إشي لحدا"), "ink.fade", false);
         if (cfg.b("ink.fade", false)) num(T(L"After", L"بعد"), T(L"Seconds", L"ثواني"), "ink.secs", 1, 20, 4, L"%.0f", 1);
+        go_row(T(L"Whiteboard", L"لوح الرسم"), T(L"Pages to draw and write on, kept for the next time", L"صفحات للرسم والكتابة، بتضل محفوظة للمرة الجاية"), 0xE70F, id("tboard"), T(L"Open", L"افتح"), [this] { hide(true), board_open(); });
         go_row(T(L"Record a GIF", L"تسجيل GIF"), T(L"A part of the screen, up to 15 seconds, without sound", L"جزء من الشاشة، لحد 15 ثانية، بدون صوت"), 0xE8B2, id("tgif"), T(L"Open", L"افتح"), [] { fun_soon(1); });
         sw(T(L"With Ctrl+Alt+G", L"مع Ctrl+Alt+G"), fun_key_free[1] ? T(L"Once more stops it", L"وكمان مرة بتوقّفه") : T(L"Another program has it already", L"برنامج ثاني ماخذ هالاختصار"), "gif.key", true);
         num(T(L"At most", L"أطول إشي"), T(L"Seconds", L"ثواني"), "gif.secs", 3, 15, 15, L"%.0f", 1);
