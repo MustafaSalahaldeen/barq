@@ -115,6 +115,7 @@ static const Page pages[] = {
     {L"barq:disk", L"What takes up the disk", L"شو ماخذ مساحة القرص"}, {L"barq:health", L"Disk health", L"صحة الأقراص"},
     {L"barq:games", L"Game library", L"مكتبة الألعاب"}, {L"barq:ping", L"Connection check (ping)", L"فحص النت (بنج)"}, {L"barq:uses", L"Who uses the camera and microphone", L"مين بيستخدم الكاميرا والمايك"},
     {L"barq:helper", L"Make room for a game", L"فضّي الجهاز للعبة"}, {L"barq:lock", L"Lock the programs with a PIN again", L"اقفل البرامج اللي عليها رقم سري"},
+    {L"barq:screens", L"Mouse between screens", L"الماوس بين الشاشات"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},

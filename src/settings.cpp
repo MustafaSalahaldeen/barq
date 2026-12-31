@@ -1003,6 +1003,7 @@ struct Settings : Window, Rows {
         sw(T(L"Only the screen in use stays bright", L"بس الشاشة اللي بتستعملها بتضل مضوية"), T(L"It follows you from screen to screen", L"وبتلحقك من شاشة لشاشة"), "dim.on", false);
         num(T(L"How dark", L"قديش عتمة"), L"", "dim.much", .1f, .95f, .6f, L"%.0f%%", .05f, 100);
         sw(T(L"Key: Ctrl+Alt+D", L"اختصار: Ctrl+Alt+D"), L"", "dim.key", true);
+        across_rows(*this, *this);
         head(T(L"Hide everything at once", L"إخفاء سريع"));
         sw(T(L"Key: Ctrl+Alt+H", L"اختصار: Ctrl+Alt+H"), T(L"All windows go away. Once more brings them back.", L"كل النوافذ بتختفي. وكمان مرة بترجع."), "hide.key", true);
         sw(T(L"Mute the sound as well", L"واكتم الصوت كمان"), L"", "hide.mute", true);

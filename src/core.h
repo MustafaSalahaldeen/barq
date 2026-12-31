@@ -958,3 +958,14 @@ void plain_sync();
 void plain_rows(Surface& u, Rows& s);
 void plain_end();
 extern bool plain_key_free;
+
+// ---------------------------------------------------------------- mouse across screens, virtual desktops, checking a file, watch over startup, heavy programs
+// (across.cpp, spaces.cpp, check.cpp, newcomers.cpp, heavy.cpp; called by more.cpp)
+void more_screens();                       // from main.cpp, when they change
+void across_sync(bool again);              // starts or stops, as the settings say
+void across_tick(bool locked);
+void across_changed();
+void across_screens();                     // screens came or went
+void across_open();
+void across_end();
+void across_rows(Surface& u, Rows& s);

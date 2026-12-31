@@ -40,10 +40,11 @@ wstring who_icon(const wstring& who) {
 void more_init() {
     if (demo) return;
     lock_init(), uses_sync(), plain_sync();
+    across_sync(false);
 }
 void more_tick(bool locked) {
     if (demo) return;
-    lock_tick(locked), ping_tick(); // also while the PC is locked: they stop by themselves then
+    lock_tick(locked), across_tick(locked), ping_tick(); // also while the PC is locked: they stop by themselves then
     if (locked) return;
     uses_tick(), help_tick();
 }
@@ -52,17 +53,20 @@ void more_changed(const string& k) {
     if (is("lock.")) lock_windows();
     if (is("uses.")) uses_sync();
     if (is("plain.")) plain_sync();
+    if (is("mouse.")) across_changed();
     if (is("ping.") || is("bar.") || is("overlay.")) ping_tick();
 }
 void more_windows() { lock_windows(); }
+void more_screens() { SetTimer(host, 230, 900, [](HWND h, UINT, UINT_PTR i, DWORD) { KillTimer(h, i), across_screens(); }); }
 void more_key(int n) { if (n == 220) plain_key(); }
-void more_end() { lock_end(), ping_end(), help_end(), plain_end(); }
+void more_end() { across_end(), lock_end(), ping_end(), help_end(), plain_end(); }
 bool more_go(const wstring& w) {
     if (w == L"games") games_open();
     else if (w == L"ping") ping_open();
     else if (w == L"uses") uses_open();
     else if (w == L"helper") help_open();
     else if (w == L"lock") lock_all();
+    else if (w == L"screens") across_open();
     else return game_go(w);
     return true;
 }
@@ -71,6 +75,7 @@ bool more_test(WPARAM, LPARAM) { return false; }
 #else
 bool more_test(WPARAM w, LPARAM l) { // 220 and up
     extern void test_outs(int), test_plain(int), test_help(int), test_uses(int), test_lock(int), test_themes(int), test_conns(), test_games();
+    extern void test_across(int);
     if (w == 220) test_outs((int)l);
     else if (w == 221) test_plain((int)l);
     else if (w == 222) test_help((int)l);
@@ -79,6 +84,7 @@ bool more_test(WPARAM w, LPARAM l) { // 220 and up
     else if (w == 225) test_themes((int)l);
     else if (w == 226) test_conns();
     else if (w == 227) test_games();
+    else if (w == 240) test_across((int)l);
     else return false;
     return true;
 }
