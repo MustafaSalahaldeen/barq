@@ -534,6 +534,8 @@ static int selftest() {
     check(selftest_seek(), "text inside screenshots: kept, broken files, found in both languages");
     extern bool selftest_speak();
     check(selftest_speak(), "voice commands: all that can be said is understood, what is dangerous asks");
+    extern bool selftest_readqr();
+    check(selftest_readqr(), "reading QR codes: turned, blurred, scratched, rubbish");
     extern bool selftest_floats();
     check(selftest_floats(), "floating pictures stay on their screen, broken files");
     extern bool selftest_plays();

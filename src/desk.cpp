@@ -10,8 +10,7 @@ void desk_changed(const string& k) { if (k.empty() || k.rfind("float.", 0) == 0)
 void desk_end() { floats_end(); }
 bool desk_go(const wstring& w) {
     if (w == L"sessions") plays_open();
-    else if (w == L"readqr") readqr_soon(false);
-    else if (w == L"readqr:all") readqr_soon(true);
+    else if (w == L"readqr") readqr_soon();
     else if (w == L"float") floats_menu();
     else if (w == L"backup") arc_open();
     else return false;

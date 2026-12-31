@@ -775,6 +775,7 @@ struct Settings : Window, Rows {
         pick(T(L"Size", L"الحجم"), T(L"Of the longer side, in dots", L"للضلع الأطول، بالنقاط"), "gif.size", L"1000", {{L"640", L"640"}, {L"1000", L"1000"}, {L"1600", L"1600"}, {L"0", T(L"As it is", L"زي ما هو")}}, 360);
         sw(T(L"Show the mouse in it", L"يبين الماوس فيه"), L"", "gif.mouse", true);
         go_row(T(L"Copy text from the screen", L"نسخ نص من الشاشة"), fmt(T(L"Pictures and videos too. Read by Windows, without internet: %s", L"حتى من الصور والفيديو. ويندوز بيقرأه بدون نت: %s"), read_languages().c_str()), 0xE8D2, id("t0"), T(L"Open", L"افتح"), [] { lens_open(0); });
+        go_row(T(L"Read a QR code", L"اقرأ رمز QR"), T(L"From the screen, on this PC. It only shows what is in it, nothing opens by itself.", L"من الشاشة وعلى الجهاز نفسه. بس بيعرضلك شو فيه، وما بيفتح إشي لحاله."), 0xED14, id("t0qr"), T(L"Open", L"افتح"), [] { readqr_soon(); });
         go_row(T(L"Pick a colour", L"لاقط ألوان"), T(L"Click any point of the screen, the code is copied", L"اكبس على أي نقطة بالشاشة، والكود بينتسخ"), 0xEF3C, id("t1"), T(L"Open", L"افتح"), [] { lens_open(1); });
         pick(T(L"Colour code", L"كود اللون"), L"", "pick.form", L"hex", {{L"hex", L"\u200E#3FA2C8"}, {L"rgb", L"\u200Ergb()\u200E"}, {L"hsl", L"\u200Ehsl()\u200E"}}, 270);
         sw(T(L"Volume of each program", L"صوت لكل برنامج"), T(L"In the quick settings", L"بالإعدادات السريعة"), "quick.apps", true);

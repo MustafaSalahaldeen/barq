@@ -1357,16 +1357,16 @@ void float_pixels(vector<uint32_t> px, int w, int h, const RECT* at); // at: whe
 void float_rows(Surface& u, Rows& s);
 void shot_pick_pixels(const wstring& hint, std::function<void(vector<uint32_t>, int, int)> done); // shot.cpp: that part of the frozen picture
 
-void readqr_soon(bool whole);              // after the panel it was started from is gone; whole: the screen with the mouse
-void readqr_rows(Surface& u, Rows& s);
-struct QrText { wstring text; int ver = 0, level = 0, fixed = 0, part = 0, parts = 0; }; // fixed: how many bytes had to be put right
+void readqr_soon();                        // after the panel it was started from is gone; a part of the screen, or a click for all of it
+void readqr_show(vector<uint32_t> px, int w, int h);
+struct QrText { wstring text; int ver = 0, level = 0, fixed = 0, part = 0, parts = 1; }; // fixed: how many bytes had to be put right
 vector<QrText> qr_find(const vector<uint32_t>& px, int w, int h); // all codes in a picture; slow, not on the UI thread
 // from qr.cpp, for the reader: the parts of the standard both share
 int qr_bytes(int v);
 vector<int> qr_marks(int v);
 bool qr_flips(int mask, int x, int y);
 void qr_fixed(int v, vector<uint8_t>& dark, vector<uint8_t>& fixed);
-int qr_version_bits(int v);
+int qr_format_bits(int mask, int level);
 bool qr_squares(const string& t, int level, int mask, vector<uint8_t>& m, int& n); // makes one; level: 0 L, 1 M, 2 Q, 3 H
 void qr_blocks(int v, int level, int& extra, int& blocks);
 
