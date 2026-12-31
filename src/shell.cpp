@@ -298,7 +298,9 @@ struct Island : Surface {
         Fast fa;
         bool fast = !pr.stage && fast_watch(fa); // in Ramadan it counts to iftar, and to the end of suhoor
         if (fast) small_ = fast_words(fa), watch = true;
-        float dw = small_.empty() ? 0 : tw(small_, 13, watch ? 600 : 400) + (watch ? 34 : 8);
+        wstring load = watch ? L"" : down_line(); // so does something that is being downloaded
+        if (!load.empty()) small_ = load;
+        float dw = small_.empty() ? 0 : !load.empty() ? std::min(300.f, std::ceil((tw(small_, 13) + 34) / 20) * 20) : tw(small_, 13, watch ? 600 : 400) + (watch ? 34 : 8); // in steps, or every digit would move it
         switch (st) {
         case VOL: w = 270; break;
         case TRACK: w = 330, h = 64; break;
@@ -456,7 +458,8 @@ struct Island : Surface {
                 if (pr.stage == 2) ring(x + 11, r.cy(), 7, 2.6f, 1 - pr.done, c, fade(th.fill2, a));
                 else emoji(fast ? L"\U0001F319" : L"\U0001F54C", {x, r.y, 22, r.h}, 14);
                 text(small_, {x + 26, r.y, dw - 22, r.h - 1}, 13, pr.stage ? t : d, LEFT, 600), x += dw;
-            } else if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
+            } else if (!load.empty()) glyph(0xE896, {x, r.y, 22, r.h}, 12, c), text(small_, {x + 26, r.y, dw - 26, r.h - 1}, 13, d), x += dw;
+            else if (dw) text(small_, {x, r.y, dw + 2, r.h - 1}, 13, d), x += dw;
             if (lw) ring(x + 9, r.cy(), 6, 2.4f, (float)(timer_.now() / timer_.total), c, th.fill2), text(left_, {x + 22, r.y, lw, r.h - 1}, 13, t, LEFT, 600), x += lw;
             if (fw) glyph(0xE838, {x + 2, r.y, 16, r.h}, 12, c), text(held_, {x + 22, r.y, fw, r.h - 1}, 12.5f, t, LEFT, 600);
             if (mic) mic_mark(this, {r.r() - 40, r.cy() - 11, 32, 22}, a);
@@ -478,6 +481,7 @@ static void peek_show(Dock* d, const DockItem& i, RECT r);
 static void peek_hide(bool now = false);
 
 struct Dock : Surface {
+    ~Dock() { dockdir_leave(this); }
     vector<DockItem> items;
     RECT strip{};
     bool dragged = false;
@@ -534,6 +538,7 @@ struct Dock : Surface {
     void left() override { peek_hide(); peeked = 0; }
     void use(const DockItem& i, const Ev& e) {
         peek_hide(true);
+        if (e.kind == CLICK && dockdir_is(i.app) && cfg.b("dock.folders", true)) return dockdir_open(i.app, e.rect, mon);
         if (i.win.empty() || e.kind == MCLICK) {
             bounce[i.app.key] = GetTickCount64();
             App a = i.app;
@@ -556,7 +561,7 @@ struct Dock : Surface {
         }
         if (!i.win.empty()) v.push_back({0, L""});
         v.push_back({1, i.win.empty() ? T(L"Open", L"فتح") : T(L"New window", L"نافذة جديدة")});
-        v.push_back({2, T(L"Run as administrator", L"تشغيل كمسؤول")});
+        if (!dockdir_is(i.app)) v.push_back({2, T(L"Run as administrator", L"تشغيل كمسؤول")});
         v.push_back({3, i.pin ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")});
         HWND one = i.win.empty() ? nullptr : std::find(i.win.begin(), i.win.end(), fg) != i.win.end() ? fg : i.win[0];
         int pale = one ? win_pale(one) : 100;
@@ -811,7 +816,7 @@ void shell_build() {
         if (ok(where_dock) && cfg.b("dock.on", true)) {
             sc.dock = new Dock;
             sc.dock->mon = m, sc.dock->s = s;
-            sc.dock->create(true, L"Barq dock");
+            sc.dock->create(true, L"Barq dock"), dockdir_take(sc.dock);
             sc.dock->strip = r;
             if (cfg.s("dock.mode", L"smart") == L"always") sc.dock->keep_room();
             sc.dock->build();
@@ -878,7 +883,7 @@ void shell_tick() {
     wstring now = time_text();
     PrayNow p;
     Fast fa;
-    bool live = (media.any && media.playing) || (pray_watch(p) && p.stage == 2) || (fast_watch(fa) && fa.left < 602);
+    bool live = (media.any && media.playing) || (pray_watch(p) && p.stage == 2) || (fast_watch(fa) && fa.left < 602) || !down_line().empty();
     for (auto& s : screens) {
         if (s.full) continue;
         if (s.bar) if (auto g = s.bar->signature(); g != s.bar->sig) s.bar->sig = g, s.bar->touch();

@@ -235,7 +235,7 @@ bool barq_go(const wstring& w) {
     if (w == L"modes") return settings_open(L"modes"), true;
     if (w == L"usage") return usage_open(), true;
     if (w == L"mic") return mic_toggle(), true;
-    return fun_go(w);
+    return fun_go(w) || files_go(w);
 }
 void own_keys() { // Ctrl+Alt+M, and Ctrl+Alt+1 to 9 for as many modes as there are
     if (try_mode || demo) return; // beside another Barq they belong to that one

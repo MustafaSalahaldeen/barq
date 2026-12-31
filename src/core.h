@@ -845,3 +845,29 @@ void shot_pick(const wstring& hint, std::function<void(RECT)> done); // only whi
 string png_bytes(const vector<uint32_t>& px, int w, int h);
 bool picture_copy(const vector<uint32_t>& px, int w, int h, const string& png);
 wstring shot_name(const wchar_t* ext);     // of a new file in that folder
+
+// ---------------------------------------------------------------- files: preview, folders in the dock, pictures, names, Downloads, disks
+// (peekfile.cpp, dockdirs.cpp, filetools.cpp, disks.cpp, downloads.cpp, pdf.cpp; their windows share filewin.h)
+void files_drag(HWND from, const vector<wstring>& v, std::function<void()> after); // shelf.cpp: takes them along with the mouse
+bool files_go(const wstring& what);        // "pictures", "rename", "tidy", "disk", "health": from Start and the settings
+void files_sync();                         // starts or stops what watches, as the settings say
+void files_tick();                         // once a second
+void files_end();
+wstring downloads_dir();                   // that of Windows, or the one chosen in the settings
+void downloads_ask(HWND h);
+bool peekfile_key(DWORD vk, bool down);    // on the thread of the keyboard hook; true: the key is ours
+void peekfile_show(const wstring& file);
+bool dockdir_is(const App& a);             // this pin is a folder
+void dockdir_open(const App& a, RECT anchor, HMONITOR m);
+void dockdir_pin(const wstring& dir);
+void dockdir_ask(HWND h);
+void dockdir_take(Surface* dock);          // folders can be dropped onto it
+void dockdir_leave(Surface* dock);
+void pictures_open();
+void rename_open();
+void tidy_open();
+void disks_open(int tab);                  // 0 what takes the room, 1 health
+void disks_tick();
+wstring down_line();                       // "film.zip 45 MB · 3 MB/s" for the resting island, or nothing
+int pdf_main(const wstring& file, int side); // a process of its own reads the PDF, and is gone afterwards
+bool pdf_page(const wstring& file, int side, string& png, int& pages);

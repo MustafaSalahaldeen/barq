@@ -253,6 +253,9 @@ struct Settings : Window {
         }, true);
         text(T(L"or right-click any program in Start", L"أو كليك يمين على أي برنامج بقائمة ابدأ"), {x + 204, y, w - 210, 38}, 12.5f, th.dim);
         y += 48;
+        head(T(L"Folders in the dock", L"مجلدات بالدوك"));
+        sw(T(L"Show what is in them", L"ورجيني شو فيها"), T(L"A click opens it above the dock. A folder can also be dropped onto the dock.", L"الكبسة بتفتحها فوق الدوك. وبتقدر كمان ترمي مجلد على الدوك."), "dock.folders", true);
+        button(id("pdir"), {x, y + 4, 190, 38}, 0xE8B7, T(L"Add a folder", L"إضافة مجلد"), [this] { dockdir_ask(h); }, true), y += 52;
     }
     void p_island() {
         title(T(L"Island", L"الجزيرة"), T(L"The pill in the middle grows when something happens.", L"الكبسولة اللي بالنص بتكبر لما يصير إشي."));
@@ -790,6 +793,32 @@ struct Settings : Window {
         num(T(L"Tell me at", L"نبّهني عند"), T(L"0: never", L"0: بدون تنبيه"), "bat.low", 0, 50, 20, L"%.0f%%", 5);
         for (auto& b : bats) { Rc r = row(b.name, L"", 46, 90, b.icon); text(fmt(L"%d%%", b.pct), {r.r() - 90, r.y, 72, r.h - 1}, 15, th.accent, RIGHT, 700); }
         if (bats.empty()) text(T(L"No connected device reports its charge right now.", L"ما في جهاز موصول بيعطي نسبة شحنه هسا."), {x + 4, y, w, 24}, 12.5f, th.dim), y += 30;
+        file_rows();
+    }
+    void open_row(const wchar_t* t, const wchar_t* sub, wchar_t ic, const wchar_t* what) { // opens one of the windows for files
+        Rc r = row(t, sub, 58, 150, ic);
+        button(idw("fo", what), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Open", L"افتح"), [what] { files_go(what); }, true);
+    }
+    void file_rows() {
+        head(T(L"Files", L"الملفات"));
+        sw(T(L"Look into a file with the space bar", L"شوف الملف بالمسطرة"), T(L"In Explorer and on the desktop. Space or Esc closes it, the arrows go on.", L"بالملفات وعلى سطح المكتب. المسطرة أو Esc بتسكّر، والأسهم للي بعده."), "peekfile.on", false);
+        sw(T(L"Downloads in the island", L"التنزيلات بالجزيرة"), T(L"Name, size and speed while something loads", L"الاسم والحجم والسرعة وهو بينزل"), "down.on", true);
+        if (cfg.b("down.on", true)) sw(T(L"Tell me when it is there", L"خبرني لما يخلص"), T(L"With a button to open it", L"مع زر ليفتحه"), "down.done", true);
+        {
+            wstring d = demo ? L"C:\\Downloads" : downloads_dir();
+            Rc r = row(T(L"The folder for downloads", L"مجلد التنزيلات"), L"\u200E" + d + L"\u200E", 58, 270, 0xE8B7);
+            button(id("fdd"), {r.r() - 126, r.cy() - 18, 114, 36}, 0, T(L"Change", L"تغيير"), [this] { downloads_ask(h); });
+            if (!cfg.s("downloads.dir").empty()) button(id("fdw"), {r.r() - 248, r.cy() - 18, 114, 36}, 0, T(L"As Windows", L"زي ويندوز"), [] { cfg.set("downloads.dir", L""); });
+        }
+        open_row(T(L"Tidy Downloads", L"ترتيب التنزيلات"), T(L"Shows first what would go where. It can be undone.", L"بيورجيك أول شو بيروح وين. وبترجع."), 0xE896, L"tidy");
+        open_row(T(L"Rename many files", L"تغيير أسماء ملفات كثيرة"), T(L"Numbers, dates, replace this by that. It can be undone.", L"أرقام وتواريخ وبدّل هاي بهاي. وبترجع."), 0xE8AC, L"rename");
+        open_row(T(L"Smaller pictures", L"تصغير الصور"), T(L"To JPG or PNG, as new files beside the old ones", L"لـ JPG أو PNG، ملفات جديدة جنب القديمة"), 0xEB9F, L"pictures");
+    }
+    void disk_rows() {
+        head(T(L"Disks", L"الأقراص"));
+        open_row(T(L"What takes up the room", L"شو ماخذ المساحة"), T(L"The biggest folders and files. It only looks.", L"أكبر المجلدات والملفات. بس بيشوف."), 0xEDA2, L"disk");
+        open_row(T(L"How the disks are doing", L"كيف وضع الأقراص"), T(L"Health, temperature and wear, as far as Windows tells", L"الصحة والحرارة والعمر، قد ما ويندوز بيحكي"), 0xE95E, L"health");
+        sw(T(L"Warn me when a disk fails", L"نبهني إذا قرص بده يخرب"), T(L"A look every six hours, a note in the island", L"نظرة كل ست ساعات، وخبر بالجزيرة"), "disk.watch", true);
     }
     // ------------------------------------------------------------ modes and screen time
     void mode_go(const wstring& i) { mode_at = i, focus = nullptr; for (auto& m : modes_list()) if (m.id == i) mode_name.put(m.name); }
@@ -1048,6 +1077,7 @@ struct Settings : Window {
         button(id("jre"), {x + 280, y, 130, 42}, 0xE72C, T(L"Look again", L"افحص من جديد"), [this] { sure = 0, junk_scan(); });
         if (junk_freed > 0) text(fmt(T(L"%s freed", L"تحرّر %s"), size_text(junk_freed).c_str()), {x + 424, y, 200, 42}, 14, th.accent, LEFT, 650);
         y += 52;
+        disk_rows();
     }
     void p_light() {
         title(T(L"Quieter Windows", L"تخفيف الويندوز"), T(L"The value from before is written down, so each switch goes back exactly.", L"القيمة القديمة بتنحفظ أول، فكل مفتاح بيرجع زي ما كان بالضبط."));

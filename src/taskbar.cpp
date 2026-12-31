@@ -303,17 +303,19 @@ void tray_click(const TrayIcon& t, bool right) {
 
 // ---------------------------------------------------------------- the Windows key
 // Looks only at the Windows key and V, at Ctrl+Shift+Esc, and at Alt+Tab with the keys that belong to it.
+// With the preview of files on (peekfile.cpp) also at the space bar, and at when a letter was typed, not which one.
 // Nothing else is looked at, kept or sent anywhere.
 static HHOOK hook;
 static DWORD hook_thread;
 static bool win_alone, ate_v;
 static bool tabbing;
-static std::atomic<int> keys_want{0}; // 1: the Windows key and Win+V, 2: Ctrl+Shift+Esc, 4: Alt+Tab
+static std::atomic<int> keys_want{0}; // 1: the Windows key and Win+V, 2: Ctrl+Shift+Esc, 4: Alt+Tab, 8: the space bar in Explorer
 static LRESULT CALLBACK on_key(int code, WPARAM w, LPARAM l) {
     auto* k = (KBDLLHOOKSTRUCT*)l;
     if (code == HC_ACTION && !(k->flags & LLKHF_INJECTED)) {
         bool win = k->vkCode == VK_LWIN || k->vkCode == VK_RWIN, down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
         int want = keys_want;
+        if ((want & 8) && peekfile_key(k->vkCode, down)) return 1;
         if ((want & 2) && down && k->vkCode == VK_ESCAPE && GetAsyncKeyState(VK_CONTROL) < 0 && GetAsyncKeyState(VK_SHIFT) < 0 && GetAsyncKeyState(VK_MENU) >= 0) {
             PostMessageW(host, WM_HOOKKEY, 2, 0);
             return 1;
@@ -353,7 +355,7 @@ static LRESULT CALLBACK on_key(int code, WPARAM w, LPARAM l) {
     return CallNextHookEx(nullptr, code, w, l);
 }
 void keys_start() {
-    keys_want = (cfg.b("keys.win", true) ? 1 : 0) | (cfg.b("tasks.own", true) && cfg.b("keys.tasks", true) ? 2 : 0) | (cfg.b("keys.tabs", false) ? 4 : 0);
+    keys_want = (cfg.b("keys.win", true) ? 1 : 0) | (cfg.b("tasks.own", true) && cfg.b("keys.tasks", true) ? 2 : 0) | (cfg.b("keys.tabs", false) ? 4 : 0) | (cfg.b("peekfile.on", false) ? 8 : 0);
     if (!keys_want) return keys_stop();
     if (hook_thread || demo) return;
     HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
