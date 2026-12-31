@@ -534,6 +534,7 @@ static LRESULT CALLBACK live_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_APP + 61: live_load(), again = true, SetTimer(h, 3, 3000, nullptr); return 0;
     case WM_APP + 62: rest = w != 0, again = true; if (rest) SetTimer(h, 3, 500, nullptr); return 0;
     case WM_APP + 63: pets_say((int)w, (int)l); return 0;
+    case WM_APP + 65: dance_hear(w != 0), again = true; return 0;
 #ifdef BARQ_PROF
     case WM_APP + 64: pets_test((int)w); return 0; // for tests
 #endif

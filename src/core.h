@@ -1346,8 +1346,8 @@ bool file_colour(const wstring& s, unsigned& c);
 bool file_number(const wstring& s, float lo, float hi, float& f);
 
 struct Beat {                              // where the beat is, from how loud it is and nothing else
-    float slow = 0, dev = 0, was = 0, phase = 0, period = .5f, energy = 0, since = 9, top = .05f, sure = 0;
-    int count = 0;                         // whole beats so far
+    float slow = 0, dev = 0, was = 0, phase = 0, period = .5f, energy = 0, since = 9, top = .05f, sure = 0, pull = 0, last[9]{};
+    int n_ = 0, count = 0;                       // whole beats so far
     bool step(float level, float dt);      // true: one has just been heard
     float beats() const { return count + phase; }
 };

@@ -248,7 +248,7 @@ struct Ledge { HWND h; RECT r; };
 static vector<Ledge> ledges; // windows somebody can stand on
 static ULONGLONG game_next = 0; // when two of them may play again
 static float flat = 0;          // for the self-check: one floor everywhere
-static bool resting = false, away = false; // away: nobody has touched the PC for some minutes
+static bool resting = false, away = false, dances = false; // away: nobody has touched the PC for some minutes
 static RECT frame_of(HWND h) {
     RECT r{};
     if (FAILED(DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(h, &r);
@@ -278,6 +278,8 @@ struct Pet : Surface {
     POINT from{}, was{};
     MONITORINFO mi{sizeof mi};
 
+    DanceMove mv; // what the song makes of it
+    float swing = 0; // 0: as ever, 1: dances
     int grown = -1; // the level of the one that grows
     float k() const { return .78f * cfg.f("pet.size", 1) * s * (grown < 0 ? 1.f : grow_scale(grown)); } // pixels of the screen for one unit
     void act(int st, float secs) { o.st = st, left = secs; }
@@ -371,6 +373,14 @@ struct Pet : Surface {
         } else if (float g = ground(x); g > y + 3) fall(); // the dock has gone
         else if (g < y - 3) leap(x, g);                     // it comes up from below
         if (o.st == PET_FALL) return 15;
+        if (const bool d_ = dances && (shown || flat) && !busy && !grabbed && grown; d_ || swing > 0) {
+            swing = std::clamp(swing + (d_ ? d : -d) * 2.2f, 0.f, 1.f);
+            if (d_ && o.st != PET_IDLE) act(PET_IDLE, 1);
+            mv = dance_move(kind, dance_beat.beats(), dance_beat.energy);
+            mv.x *= swing, mv.y *= swing, mv.turn *= swing, mv.sx = mv.sx > 0 || swing == 1 ? 1 + (mv.sx - 1) * swing : 1, mv.sy = 1 + (mv.sy - 1) * swing;
+            left = std::max(left, 1.f);
+            return 40 - (int)(GetTickCount64() % 40); // all at the same time: the process wakes up once for everybody
+        }
         if (goes(o)) {
             bool runs = o.st == PET_RUN;
             float v = (runs ? 170.f : 52.f) * speed;
@@ -408,17 +418,21 @@ struct Pet : Surface {
         pic({0, 0, W(), H()}, 150, [&](Pic& p) {
             bool held_ = o.st == PET_HELD;
             float hold = held_ ? 56.f : 154.f;
-            p.push(75, hold, (float)dir, 1, tilt), p.push(-60, held_ ? -16.f : -114.f);
+            Pose o = this->o;
+            const bool d_ = swing > 0 && o.st == PET_IDLE;
+            if (d_ && swing > .5f) o.st = mv.st, o.phase = mv.phase, o.happy = mv.happy;
+            p.push(75 + (d_ ? mv.x : 0), hold - (d_ ? mv.y : 0), dir * (d_ ? mv.sx : 1), d_ ? mv.sy : 1, d_ ? mv.turn : tilt), p.push(-60, held_ ? -16.f : -114.f);
             if (own) {
                 float z = std::min(116 / iw, 106 / ih), w = iw * z, h_ = ih * z, hop = 0, turn = 0;
                 if (gif->n == 1 && goes(o)) hop = std::abs(sinf(o.phase * .5f)) * 7, turn = sinf(o.phase * .5f) * 5;
-                if (o.happy) hop = std::abs(sinf(o.t * 9)) * 10;
+                if (o.happy && !d_) hop = std::abs(sinf(o.t * 9)) * 10;
                 p.push(60, 114 - hop, 1 + o.squash * .22f, 1 - o.squash * .26f + (o.st == PET_SLEEP || o.st == PET_IDLE ? sinf(o.t * 2) * .012f : 0), o.st == PET_SLEEP && gif->n == 1 ? 0 : turn);
                 p.img(own.Get(), {-w / 2, -h_, w, h_}), p.pop();
             } else if (grown >= 0) grow_draw(p, kind, o, grown, cfg.b("pet.grow.wear", true), happy > 0 ? 1.9f - happy : -1);
             else pet_draw(p, kind, o);
             p.pop(), p.pop();
-            if (o.happy) for (int i = 0; i < 3; ++i) { // hearts
+            if (d_) dance_notes(p, dance_beat.beats() * .5f, (unsigned)(dir > 0) + (unsigned)kind.size());
+            if (o.happy && !d_) for (int i = 0; i < 3; ++i) { // hearts
                 float t = fmodf(o.t * .8f + i * .33f, 1), X = 75 + (i - 1) * 24 + sinf(o.t * 4 + i) * 4, Y = 46 - t * 34, z = 5 + 3 * sinf(t * PI);
                 Col c = rgb(0xff5c7c, sinf(t * PI));
                 p.shape({{X, Y + z * 1.3f}, {X - z * 1.15f, Y - z * .1f}, {X - z * .6f, Y - z * .85f}, {X, Y - z * .3f}, {X + z * .6f, Y - z * .85f}, {X + z * 1.15f, Y - z * .1f}}, c);
@@ -569,7 +583,7 @@ static void game_step(float d) {
     }
 }
 static UINT game_tick(ULONGLONG now) { // in how many ms it wants to be asked again; 0: nobody plays
-    if (!cfg.b("pet.play", false)) { game_end(); return 0; }
+    if (dances || !cfg.b("pet.play", false)) { game_end(); return 0; }
     if (!game.a) {
         if (now < game_next || pets.size() < 2 || away) return 0;
         for (size_t i = 0; i < pets.size(); ++i) for (size_t j = i + 1; j < pets.size(); ++j) {
@@ -681,6 +695,10 @@ UINT pets_tick() {
     if (resting) return 1000;
     ULONGLONG now = GetTickCount64();
     UINT next = 1000;
+    static ULONGLONG heard = 0;
+    const bool was = dances;
+    dances = dancing(was ? std::min<ULONGLONG>(now - heard, 200) / 1000.f : 0), heard = now;
+    if (dances != was) { game_end(); for (auto* p : pets) if (p->o.st != PET_HELD && p->o.st != PET_FALL) p->due = 0; }
     for (auto* p : pets) {
         if (p->gif && p->gif->n > 1 && now >= p->own_at && p->o.st != PET_SLEEP) p->own_at = now + std::max(40, p->picture()), p->dirty = true;
         if (now >= p->due) {
@@ -752,6 +770,22 @@ bool selftest_pets() {
         if (!fine) wprintf(L"  game %d: %d steps, a %.0f b %.0f\n", g, n, a.x, b.x);
 #endif
         ok &= fine, game_end();
+    }
+    { // a song begins while one sleeps, and is over again: it dances at its place, and then lives on
+        Pet a;
+        a.kind = L"dog", a.create(true), a.mi.rcMonitor = {0, 0, 1920, 1080}, a.x = 900, a.y = flat, a.act(PET_SLEEP, 50);
+        bool fine = true;
+        dances = true;
+        for (int i = 0; i < 80; ++i) fine &= a.step_on(.04f) <= 40;
+        fine &= a.swing == 1 && a.o.st == PET_IDLE && a.x == 900 && a.y == flat;
+        dances = false;
+        for (int i = 0; i < 30; ++i) a.step_on(.04f);
+        fine &= a.swing == 0;
+        for (int i = 0; i < 3000 && a.x == 900; ++i) a.step_on(.04f);
+        ok &= fine && a.x != 900;
+#ifdef BARQ_PROF
+        if (!fine || a.x == 900) wprintf(L"  dancing: swing %.2f state %d x %.0f\n", a.swing, a.o.st, a.x);
+#endif
     }
     demo = was, flat = 0, cfg.v = keep, game_next = 0;
     return ok;
