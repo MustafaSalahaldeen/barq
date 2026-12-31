@@ -697,6 +697,7 @@ bool selftest_readqr() {
 #ifdef BARQ_PROF
 void test_readqr(int i) { // qr.txt: a code for each line. -1: the click on "Open"
     if (i == 9 && win && win->link.web) { only_said(L"would open " + win->link.open); return; }
+    if (i == 7 && win) { bool ok = secret_copy(win->wifi.pass); write_file(data_dir() + L"\\secret.txt", std::to_string(ok) + (IsClipboardFormatAvailable(CF_UNICODETEXT) ? " text" : "")); return; }
     if (i == 8) { readqr_soon(); return; }
     if (i == 20) { // how often it works, by kind; and how long it takes
         string o;

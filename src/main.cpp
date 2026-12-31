@@ -534,6 +534,8 @@ static int selftest() {
     check(selftest_seek(), "text inside screenshots: kept, broken files, found in both languages");
     extern bool selftest_speak();
     check(selftest_speak(), "voice commands: all that can be said is understood, what is dangerous asks");
+    extern bool selftest_arc();
+    check(selftest_arc(), "backup: no secrets, no paths, nothing runs unasked, and back to before");
     extern bool selftest_readqr();
     check(selftest_readqr(), "reading QR codes: turned, blurred, scratched, rubbish");
     extern bool selftest_floats();
@@ -626,6 +628,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     }
 #endif
 
+    if (!has(L"--quit") && arc_start(arg(L"--after"))) cfg.load(), shelf_load(), language(); // a backup was restored
     if (HWND other = FindWindowW(L"BarqHost", nullptr)) { // already running
         if (has(L"--quit")) { PostMessageW(other, WM_CLOSE, 0, 0); return 0; }
         wstring p = has(L"--settings") ? arg(L"--settings") : L"look";

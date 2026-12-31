@@ -1158,6 +1158,7 @@ struct Settings : Window, Rows {
             r = row(fmt(T(L"The one before: %s", L"اللي قبله: %s"), b.c_str()), T(L"Still here, if the new one does not suit you", L"لسا موجود، إذا الجديد ما عجبك"), 58, 170, 0xE7A7);
             button(id("undo"), {r.r() - 156, r.cy() - 18, 144, 36}, 0, T(L"Go back to it", L"ارجع عليه"), [] { update_undo(); });
         }
+        arc_rows(*this, *this);
         y += 8;
         button(id("reset"), {x, y, 260, 40}, 0xE7A7, sure ? T(L"Really start over?", L"أكيد بدك ترجّع كل إشي؟") : T(L"All settings back to default", L"رجّع كل الإعدادات للأصل"), [this] { if (!sure) { sure = 1; return; } sure = 0, cfg.erase(""), pins_load(), shell_update(true); });
         button(id("fold"), {x + 270, y, 190, 40}, 0xE8B7, T(L"Settings folder", L"مجلد الإعدادات"), [] { run(L"explorer.exe", L"\"" + data_dir() + L"\""); });

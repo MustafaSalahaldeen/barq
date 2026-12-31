@@ -1370,7 +1370,7 @@ int qr_format_bits(int mask, int level);
 bool qr_squares(const string& t, int level, int mask, vector<uint8_t>& m, int& n); // makes one; level: 0 L, 1 M, 2 Q, 3 H
 void qr_blocks(int v, int level, int& extra, int& blocks);
 
-void arc_start();                          // main.cpp, before the settings are read: what was allowed to be restored takes its place now
+bool arc_start(const wstring& after);      // main.cpp, before the settings are read: what was allowed to be restored takes its place now
 void arc_tick();
 void arc_open(const wstring& file = L"");
 void arc_rows(Surface& u, Rows& s);

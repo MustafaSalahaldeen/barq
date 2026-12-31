@@ -447,6 +447,9 @@ void test_floats(int n) {
     else if (n == 7) cfg.set("float.keep", false);
     else if (n == 8 && !all.empty()) all.back()->put_(all.back()->px, all.back()->py, all.back()->pic.ow);
     else if (n == 9) { auto px = demo_wall(5000, 3000); float_pixels(std::move(px), 5000, 3000, nullptr); }
+    else if (n == 10 && !all.empty()) copy_(all.front());
+    else if (n == 11) float_clip();
+    else if (n == 12 && !all.empty()) save_(all.front());
     else if (n >= 1000 && !all.empty()) all.back()->pass(false);
 }
 #endif
