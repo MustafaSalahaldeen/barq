@@ -1,3 +1,10 @@
+## 0.9.2
+
+**New**
+- A search in the settings. Begin to type in the settings window (or press `Ctrl+F`): it finds any setting in Arabic or English, forgives small mistakes, takes you there and lights it up. Settings that are hidden because something is switched off are found too, and it shows you what to switch on.
+
+صار في بحث بالإعدادات: ابدأ اكتب بنافذة الإعدادات (أو `Ctrl+F`)، بالعربي أو بالإنجليزي وحتى لو غلطت بحرف، وبياخذك على الإعداد وبيضوّيه. والإعداد المخفي لأنه تابع لإشي مطفي بيطلع كمان، وبيدلّك شو تشغّل.
+
 ## 0.9.1
 
 **Lighter.** Old and new side by side, on a Ryzen 5 3600 with three screens:
