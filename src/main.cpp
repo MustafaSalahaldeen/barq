@@ -72,7 +72,8 @@ void config_changed(const string& k) {
     if (is("news.on")) news_sync();
     if (is("zones.on") || is("corner.") || is("dim.") || is("top.key") || is("hide.key")) wintools_sync();
     if (is("live.")) SetTimer(host, T_WALL, 900, nullptr);
-    if ((is("keys.") || is("tasks.")) && !try_mode) keys_start();
+    if (is("down.") || is("downloads.")) files_sync();
+    if ((is("keys.") || is("tasks.") || is("peekfile.")) && !try_mode) keys_start();
     // A slider sends sixty changes a second. The window it is in follows at once, all others a few times a second.
     settings_touch(), panels_touch();
     static ULONGLONG at = 0;
@@ -96,7 +97,7 @@ static void tick() {
     live_tick(locked || calm_on || play.on), news_tick();
     usage_tick(locked);
     if (locked) return; // nobody is looking
-    update_tick(), daily_tick();
+    update_tick(), daily_tick(), files_tick();
     bool two = n % 2 == 0, over = cfg.b("overlay.on", false);
     if (two) play_tick();
     again_tick();
@@ -149,7 +150,7 @@ static void quit() {
     ready = false;
     play_quit(), notes_save(), usage_quit();
     if (cfg.dirty) cfg.save();
-    night_end(), live_end(), wintools_end(), glass_end(), keys_stop(), tray_stop();
+    files_end(), night_end(), live_end(), wintools_end(), glass_end(), keys_stop(), tray_stop();
     for (auto* s : surfaces) if (s->h) unreserve(s->h), ShowWindow(s->h, SW_HIDE);
     taskbar_hide(false), icons_desktop(true);
 #ifdef BARQ_PROF
@@ -206,6 +207,8 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == 18) { extern void test_wintools(int); test_wintools((int)l); }
         if (w == 17) { extern void test_news(); test_news(); }
         if (w == 110) { extern int test_day; test_day = (int)l, touch_all(); }
+        if (w >= 200 && w < 230) { extern void test_filetools(int), test_disks(int), test_peek(int); w < 210 ? test_filetools((int)w - 200) : w < 220 ? test_disks((int)w - 210) : test_peek((int)w - 220); }
+        if (w == 230) { extern void test_dockdirs(); test_dockdirs(); }
         if (w == 112) { extern ULONGLONG test_touch; test_touch = GetTickCount64(); }
         if (w == 111) { extern void remind_test(const wstring&); remind_test(wide(read_file(data_dir() + L"\\type.txt"))); }
         if (w == 16) { extern int test_strip; test_strip = (int)l, SetTimer(h, T_BUILD, 50, nullptr); }
@@ -373,6 +376,12 @@ bool selftest_night();
 bool selftest_units();
 bool selftest_files();
 bool selftest_shot();
+bool selftest_filetools();
+bool selftest_pictures();
+bool selftest_disks();
+bool selftest_downloads();
+bool selftest_dockdirs();
+bool selftest_peekfile();
 bool tweak_apply(const Tweak& t, bool on);
 static int selftest() {
     int bad = 0;
@@ -402,10 +411,16 @@ static int selftest() {
     check(selftest_remind(), "reminders in plain words");
     check(selftest_day(), "iftar, suhoor and the adhkar");
     check(selftest_night(), "the night light, without touching a screen");
+    check(selftest_filetools(), "many new names and a tidy folder, and all of it back");
+    check(selftest_disks(), "what takes the room, bad news of a disk only once");
+    check(selftest_downloads(), "what is downloaded and what has arrived");
+    check(selftest_dockdirs(), "folders in the dock");
+    check(selftest_peekfile(), "text in the preview of files");
     gfx_init();
     check(selftest_scenes(), "moving wallpapers paint inside their boxes");
     check(selftest_pets(), "characters in every pose, pictures without their background");
     check(selftest_live(), "GIF pictures move");
+    check(selftest_pictures(), "smaller pictures beside the old ones");
     check(selftest_units(), "units");
     check(selftest_files(), "questions to the file index");
     check(selftest_shot(), "drawing on a screenshot, nothing shines through what was blurred");
@@ -451,6 +466,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     auto arg = [&](const wchar_t* f, int n = 1) { auto i = std::find(a.begin(), a.end(), f); return i != a.end() && a.end() - i > n ? *(i + n) : wstring(); };
     if (auto d = arg(L"--data"); !d.empty()) set_data_dir(d);
     if (has(L"--guard")) return guard_main((DWORD)_wtoi(arg(L"--guard").c_str()));
+    if (has(L"--pdf")) return pdf_main(arg(L"--pdf"), std::clamp(_wtoi(arg(L"--pdf", 2).c_str()), 100, 4000));
     if (has(L"--tweak")) return tweak_main(arg(L"--tweak"), arg(L"--tweak", 2) == L"on");
     if (has(L"--startup")) return startup_main(_wtoi(arg(L"--startup", 1).c_str()), _wtoi(arg(L"--startup", 2).c_str()), _wtoi(arg(L"--startup", 3).c_str()), arg(L"--startup", 4));
 
@@ -538,7 +554,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (!try_mode) keys_start();
     mic_init(), own_keys();
     media_init(), radios_get(), weather_load(), again_init();
-    glass_refresh(), live_sync(), news_sync(), wintools_sync();
+    glass_refresh(), live_sync(), news_sync(), wintools_sync(), files_sync();
     SetCoalescableTimer(host, T_TICK, 1000, nullptr, 150);
     SetTimer(host, T_TRIM, 6000, nullptr);
     if (has(L"--settings")) settings_open(arg(L"--settings").c_str());

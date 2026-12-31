@@ -110,6 +110,8 @@ struct Page { const wchar_t *uri, *en, *arb; };
 static const Page pages[] = {
     {L"barq:tasks", L"Task Manager", L"مدير المهام"}, {L"barq:usage", L"Screen time", L"وقت الشاشة"}, {L"barq:mic", L"Mute the microphone", L"كتم المايك"}, {L"barq:back", L"Back from the mode", L"ارجع من الوضع"},
     {L"barq:reminders", L"Reminders", L"التذكيرات"}, {L"barq:adhkar", L"Adhkar", L"أذكار الصباح والمساء"},
+    {L"barq:pictures", L"Smaller pictures, JPG and PNG", L"تصغير الصور وتحويلها"}, {L"barq:rename", L"Rename many files", L"تغيير أسماء ملفات كثيرة"}, {L"barq:tidy", L"Tidy Downloads", L"ترتيب التنزيلات"},
+    {L"barq:disk", L"What takes up the disk", L"شو ماخذ مساحة القرص"}, {L"barq:health", L"Disk health", L"صحة الأقراص"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},

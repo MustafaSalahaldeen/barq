@@ -130,3 +130,14 @@ void shelf_pull(HWND from, vector<wstring> v) { // the button has just gone down
     });
 }
 wstring shelf_name(const wstring& f) { auto i = f.find_last_of(L'\\'); return i == wstring::npos || i + 1 == f.size() ? f : f.substr(i + 1); }
+void files_drag(HWND from, const vector<wstring>& v, std::function<void()> after) { // the same for files that are not on the shelf
+    ui([from, v, after] {
+        if (GetCapture() == from) ReleaseCapture();
+        auto d = parcel(v);
+        ComPtr<Hand> h;
+        h.Attach(new Hand);
+        DWORD e = DROPEFFECT_NONE;
+        if (d) DoDragDrop(d.Get(), h.Get(), DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &e);
+        if (after) after();
+    });
+}
