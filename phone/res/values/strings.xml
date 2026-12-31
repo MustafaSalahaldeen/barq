@@ -12,5 +12,5 @@
     <string name="far">Address from outside (optional)</string><string name="far_sub">Only if your router passes the signal on. Name or number, then the port: home.example.net:9</string>
     <string name="name">Name of the app, the one you say</string>
     <string name="voice">By voice</string>
-    <string name="voice_sub">To say “OK Google, turn on PC”, once only:\n1. Open the Google Home app, then Automations (or Routines).\n2. Tap + and choose Personal.\n3. As the starter choose a voice command and type: turn on PC\n4. As the action choose to add your own and type: open %1$s\n5. Save it and try.</string>
+    <string name="voice_sub">To say “OK Google, turn on PC”, once only:\n1. Open the Google Home app, then Automations (or Routines).\n2. Tap + and choose Personal.\n3. As the starter choose a voice command and type: turn on PC\n4. As the action choose Ask Google and type: open %1$s\n5. Save it and try.</string>
 </resources>
