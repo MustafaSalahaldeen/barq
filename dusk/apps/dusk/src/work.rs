@@ -66,6 +66,7 @@ impl Worker {
                     if let Some(i) = apps::icon(&j.target, j.size, j.thumb).or_else(|| j.thumb.then(|| apps::picture(&j.target, j.size as u32, j.size as u32)).flatten()) {
                         let f: Later = Box::new(move |cx, g| {
                             g.put_image(&j.key, &i);
+                            cx.asked.remove(&j.key);
                             cx.redraw.insert("all");
                         });
                         if tx.send(f).is_err() {

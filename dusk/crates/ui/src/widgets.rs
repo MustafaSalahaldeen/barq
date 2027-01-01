@@ -367,7 +367,9 @@ impl Ui<'_> {
             .enumerate()
             .map(|(i, x)| (r.r() - (v.len() - 1 - i) as f32 * r.w / (n - 1) as f32, r.b() - (x / top.max(1e-6)).clamp(0.0, 1.0) * (r.h - width) - width / 2.0))
             .collect();
+        self.g.clip(rect(r.x, r.y - 1.0, r.w + 1.0, r.h + 2.0));
         self.g.graph(&pts, r.b(), c.fade(self.fade), width, area);
+        self.g.unclip();
     }
     pub fn grid(&mut self, r: Rect, nx: i32, ny: i32) {
         for i in 0..=ny {

@@ -123,6 +123,8 @@ settings!(Files {
     preview: bool = false,
     compact_sidebar: bool = false,
     confirm_delete: bool = true,
+    /// Folders of the user in the sidebar.
+    pins: Vec<String> = vec![],
 });
 settings!(Tasks { first: String = "overview".into(), interval_ms: u32 = 1000, on_top: bool = false, compact: bool = false, alerts: bool = true });
 settings!(Keys {

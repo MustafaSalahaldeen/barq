@@ -64,6 +64,8 @@ pub enum Act {
     Saved,
     Relook,
     Copy(String),
+    /// Files that were dragged out of the window.
+    DragOut(Vec<String>),
     ExplorerBar(bool),
     Quit,
     Restart,
@@ -764,6 +766,13 @@ impl Shell {
                 self.run(Act::Saved, me);
                 self.cx.refresh_time();
                 self.build();
+            }
+            Act::DragOut(v) => {
+                dusk_platform::files::drag_out(me, &v);
+                if let Some(i) = self.find(me) {
+                    let s = &mut self.surfs[i];
+                    (s.inp.down, s.inp.released, s.need) = (false, true, true);
+                }
             }
             Act::Copy(s) => {
                 dusk_platform::input::set_clipboard(&s);

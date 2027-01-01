@@ -114,6 +114,8 @@ pub struct Gfx {
     panes: HashMap<isize, Pane>,
     gradients: HashMap<[u32; 4], ID2D1GradientStopCollection>,
     frame: u32,
+    /// Where the part that is drawn begins in the bitmap, in pixels.
+    corner: (f32, f32),
     wine: bool,
     pub scale: f32,
     /// Where the window that is drawn lies on the desktop, and on which screen: glass has to know.
@@ -188,6 +190,7 @@ impl Gfx {
                 panes: Default::default(),
                 gradients: Default::default(),
                 frame: 0,
+                corner: (0.0, 0.0),
                 wine: GetModuleHandleW(w!("ntdll.dll")).is_ok_and(|m| GetProcAddress(m, s!("wine_get_version")).is_some()),
                 scale: 1.0,
                 origin: (0, 0),
@@ -201,16 +204,22 @@ impl Gfx {
         self.frame = self.frame.wrapping_add(1);
         // SAFETY: the bitmap inside the DC is at least w x h.
         unsafe {
-            if self.rt.BindDC(dc, &RECT { left: 0, top: 0, right: w, bottom: h }).is_err() {
+            // Whether a target keeps what was in the bitmap is not written anywhere, so only the part that is drawn
+            // anew is bound at all. On whole pixels, so that nothing is drawn over its own edge again and again.
+            let c = clip.unwrap_or(rect(0.0, 0.0, 1e5, 1e5));
+            let p = |v: f32, up: bool, most: i32| (if up { (v * scale).ceil() } else { (v * scale).floor() }).clamp(0.0, most as f32) as i32;
+            let mut b = RECT { left: p(c.x, false, w), top: p(c.y, false, h), right: p(c.r(), true, w), bottom: p(c.b(), true, h) };
+            if b.right <= b.left || b.bottom <= b.top {
+                b = RECT { left: 0, top: 0, right: 1, bottom: 1 }; // what changed lies outside
+            }
+            self.corner = (b.left as f32, b.top as f32);
+            if self.rt.BindDC(dc, &b).is_err() {
                 return false;
             }
             self.rt.BeginDraw();
-            self.rt.SetTransform(&Matrix3x2 { m11: scale, m12: 0.0, m21: 0.0, m22: scale, m31: 0.0, m32: 0.0 });
-            // On whole pixels, so that nothing is drawn over its own edge again and again.
-            let c = clip.unwrap_or(rect(0.0, 0.0, 1e5, 1e5));
-            let p = |v: f32, up: bool| if up { (v * scale).ceil() / scale } else { (v * scale).floor() / scale };
-            self.rt
-                .PushAxisAlignedClip(&D2D_RECT_F { left: p(c.x, false), top: p(c.y, false), right: p(c.r(), true), bottom: p(c.b(), true) }, D2D1_ANTIALIAS_MODE_ALIASED);
+            self.rt.SetTransform(&Matrix3x2 { m11: scale, m12: 0.0, m21: 0.0, m22: scale, m31: -b.left as f32, m32: -b.top as f32 });
+            let (x, y) = (b.left as f32 / scale, b.top as f32 / scale);
+            self.rt.PushAxisAlignedClip(&D2D_RECT_F { left: x, top: y, right: b.right as f32 / scale, bottom: b.bottom as f32 / scale }, D2D1_ANTIALIAS_MODE_ALIASED);
             self.rt.Clear(None);
         }
         true
@@ -429,9 +438,9 @@ impl Gfx {
         let k = r.w / 24.0;
         let s = self.scale;
         unsafe {
-            self.rt.SetTransform(&Matrix3x2 { m11: s * k, m12: 0.0, m21: 0.0, m22: s * k, m31: r.x * s, m32: r.y * s });
+            self.rt.SetTransform(&Matrix3x2 { m11: s * k, m12: 0.0, m21: 0.0, m22: s * k, m31: r.x * s - self.corner.0, m32: r.y * s - self.corner.1 });
             self.rt.DrawGeometry(&self.icons[key], self.solid(c), width / k, &self.round);
-            self.rt.SetTransform(&Matrix3x2 { m11: s, m12: 0.0, m21: 0.0, m22: s, m31: 0.0, m32: 0.0 });
+            self.rt.SetTransform(&Matrix3x2 { m11: s, m12: 0.0, m21: 0.0, m22: s, m31: -self.corner.0, m32: -self.corner.1 });
         }
     }
 

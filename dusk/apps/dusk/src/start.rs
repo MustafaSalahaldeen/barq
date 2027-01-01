@@ -562,7 +562,7 @@ pub fn file_icon(ui: &mut Ui, cx: &mut Cx, r: Rect, path: &str, stamp: u64, dir:
     if let Some(key) = want
         && ui.g.has_image(&key)
     {
-        ui.image(&key, r, if k == Kind::Program { 0.0 } else { r.w * 0.18 });
+        ui.image(&key, r, if k == Kind::Program { 0.0 } else { (r.w * 0.18).min(24.0) });
         return;
     }
     ui.tile(r, tile_of(k));

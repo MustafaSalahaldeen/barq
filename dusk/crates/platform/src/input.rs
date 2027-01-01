@@ -199,6 +199,11 @@ pub fn set_clipboard_files(paths: &[String], cut: bool) -> bool {
     put(CF_HDROP.0 as u32, &b).and_then(|_| put(f, &if cut { 2u32 } else { 5 }.to_le_bytes())).is_some()
 }
 /// Files and whether they were cut.
+/// A look without opening it, cheap enough for every frame.
+pub fn has_files() -> bool {
+    // SAFETY: a plain question.
+    unsafe { IsClipboardFormatAvailable(CF_HDROP.0 as u32).is_ok() }
+}
 pub fn clipboard_files() -> Option<(Vec<String>, bool)> {
     use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
     let _c = Clip::open()?;

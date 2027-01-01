@@ -292,10 +292,12 @@ struct Tick<'a> {
 fn leaf(p: &str) -> String {
     Path::new(p).file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
-fn item(p: &str) -> Option<Item> {
+pub fn item(p: &str) -> Option<Item> {
     use std::os::windows::fs::MetadataExt;
     let m = std::fs::symlink_metadata(long(p)).ok()?;
     Some(Item {
+        readonly: m.permissions().readonly(),
+        hidden: m.file_attributes() & FILE_ATTRIBUTE_HIDDEN.0 != 0,
         name: leaf(p),
         path: p.into(),
         dir: m.is_dir(),
@@ -628,6 +630,16 @@ pub fn unrecycle(i: &Item) -> std::result::Result<(), Trouble> {
     }
     Ok(())
 }
+/// Deletes one thing from the Recycle Bin for good, with the small file that describes it.
+pub fn erase(i: &Item) -> std::result::Result<(), Trouble> {
+    delete(std::slice::from_ref(&i.path), true)?;
+    if let Some((d, n)) = i.path.rsplit_once('\\')
+        && let Some(r) = n.strip_prefix("$R")
+    {
+        let _ = std::fs::remove_file(format!("{d}\\$I{r}"));
+    }
+    Ok(())
+}
 pub fn bin_count() -> u64 {
     let mut i = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
     // SAFETY: the struct says how large it is.
@@ -696,6 +708,99 @@ pub fn known() -> Vec<(&'static str, String)> {
 /// The folder of OneDrive, if somebody is signed in there.
 pub fn cloud() -> Option<String> {
     std::env::var("OneDrive").ok().filter(|p| Path::new(p).is_dir())
+}
+/// Back from where it was moved to; never over something.
+pub fn move_back(v: &[(String, String)]) -> std::result::Result<(), Trouble> {
+    for (from, to) in v.iter().rev() {
+        // SAFETY: two strings.
+        unsafe { MoveFileExW(&hs(&long(to)), &hs(&long(from)), MOVEFILE_COPY_ALLOWED).map_err(|e| code(&e))? };
+    }
+    Ok(())
+}
+/// Hands files to other programs while the mouse button is still held. Comes back when it is let go. Needs the thread
+/// that owns the window, with OLE running.
+pub fn drag_out(w: isize, paths: &[String]) {
+    use windows::Win32::System::Ole::{DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE};
+    // SAFETY: the lists are freed again.
+    unsafe {
+        let ids: Vec<_> = paths.iter().map(|p| ILCreateFromPathW(&hs(p))).filter(|p| !p.is_null()).collect();
+        let c: Vec<_> = ids.iter().map(|p| *p as *const _).collect();
+        if let Ok(a) = SHCreateShellItemArrayFromIDLists(&c)
+            && let Ok(d) = a.BindToHandler::<_, IDataObject>(None, &BHID_DataObject)
+        {
+            let _ = SHDoDragDrop(Some(HWND(w as _)), &d, None, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK);
+        }
+        ids.iter().for_each(|p| ILFree(Some(*p as *const _)));
+    }
+}
+
+type Shareable = windows::Storage::IStorageItem;
+/// A list in the form WinRT wants it.
+#[implement(windows_collections::IIterable<Shareable>)]
+struct Few(Vec<AgileReference<Shareable>>);
+impl windows_collections::IIterable_Impl<Shareable> for Few_Impl {
+    fn First(&self) -> Result<windows_collections::IIterator<Shareable>> {
+        Ok(Walk(self.0.clone(), Default::default()).into())
+    }
+}
+#[implement(windows_collections::IIterator<Shareable>)]
+struct Walk(Vec<AgileReference<Shareable>>, std::sync::atomic::AtomicUsize);
+impl windows_collections::IIterator_Impl<Shareable> for Walk_Impl {
+    fn Current(&self) -> Result<Shareable> {
+        self.0.get(self.1.load(Relaxed)).ok_or_else(|| Error::from(E_BOUNDS))?.resolve()
+    }
+    fn HasCurrent(&self) -> Result<bool> {
+        Ok(self.1.load(Relaxed) < self.0.len())
+    }
+    fn MoveNext(&self) -> Result<bool> {
+        self.1.fetch_add(1, Relaxed);
+        self.HasCurrent()
+    }
+    fn GetMany(&self, out: &mut [Option<Shareable>]) -> Result<u32> {
+        let mut n = 0;
+        for o in out.iter_mut() {
+            let Some(i) = self.0.get(self.1.load(Relaxed)) else { break };
+            *o = Some(i.resolve()?);
+            self.1.fetch_add(1, Relaxed);
+            n += 1;
+        }
+        Ok(n)
+    }
+}
+/// Files, ready for the share window of Windows. Looked up away from the thread that draws.
+pub struct Shared(Vec<AgileReference<windows::Storage::IStorageItem>>);
+pub fn shared(paths: &[String]) -> Option<Shared> {
+    use windows::Storage::{StorageFile, StorageFolder};
+    let get = |p: &String| {
+        let p_ = HSTRING::from(p);
+        let i: windows::Storage::IStorageItem = if Path::new(p).is_dir() { StorageFolder::GetFolderFromPathAsync(&p_)?.join()?.cast()? } else { StorageFile::GetFileFromPathAsync(&p_)?.join()?.cast()? };
+        AgileReference::new(&i)
+    };
+    paths.iter().map(get).collect::<Result<Vec<_>>>().ok().map(Shared)
+}
+pub fn share(w: isize, title: &str, files: Shared) -> bool {
+    use windows::ApplicationModel::DataTransfer::{DataRequestedEventArgs, DataTransferManager};
+    use windows::Foundation::TypedEventHandler;
+    let title = HSTRING::from(title);
+    let run = || -> Result<()> {
+        // SAFETY: a window of this thread.
+        unsafe {
+            let f: IDataTransferManagerInterop = windows::core::factory::<DataTransferManager, IDataTransferManagerInterop>()?;
+            let m: DataTransferManager = f.GetForWindow(HWND(w as _))?;
+            let once = Mutex::new(Some(files.0));
+            m.DataRequested(&TypedEventHandler::new(move |_, a: Ref<DataRequestedEventArgs>| {
+                if let (Some(a), Some(v)) = (a.as_ref(), once.lock().unwrap_or_else(|e| e.into_inner()).take()) {
+                    let d = a.Request()?.Data()?;
+                    d.Properties()?.SetTitle(&title)?;
+let v: windows_collections::IIterable<Shareable> = Few(v).into();
+                    d.SetStorageItemsReadOnly(&v)?;
+                }
+                Ok(())
+            }))?;
+            f.ShowShareUIForWindow(HWND(w as _))
+        }
+    };
+    run().is_ok()
 }
 /// Zip files with the `tar` that Windows 11 ships.
 pub fn archive(extract: bool, zip: &str, dir: &str, names: &[String]) -> std::result::Result<(), String> {

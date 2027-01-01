@@ -6,6 +6,7 @@ mod desk;
 mod displays;
 mod dock;
 mod files;
+mod files_view;
 mod menu;
 mod panels;
 mod settings;
@@ -41,7 +42,7 @@ fn meanwhile() {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let _com = util::Com::start();
+    let _com = util::Com::window();
     #[cfg(feature = "shots")]
     if args.first().is_some_and(|a| a == "--shot") {
         shots::run(&args[1..]);

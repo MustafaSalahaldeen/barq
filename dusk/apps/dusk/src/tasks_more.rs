@@ -333,7 +333,7 @@ impl Tasks {
         let (s, l) = (cx.live.now.clone(), &cx.live);
         let w = (r.w - 14.0) / 2.0;
         let hh = (r.h * 0.44).clamp(200.0, 290.0);
-        let mhz = l.series(|s| s.mhz.unwrap_or(0.0));
+        let mhz = if s.mhz.is_some() { l.series(|s| s.mhz.unwrap_or(0.0)) } else { vec![] };
         let top = mhz.iter().fold(3000f32, |a, b| a.max(*b)) * 1.1;
         Tasks::graph_card(ui, cx, rect(r.x, r.y + 81.0, w, hh), cx.t("CPU frequency", "تردد المعالج"), &s.mhz.map_or("—".into(), |m| format!("{:.2} GHz", m / 1000.0)), &mhz, top, t.blue);
         let watts = l.series(|s| s.nv.and_then(|n| n.watt).unwrap_or(0.0));
@@ -782,7 +782,7 @@ impl Tasks {
             ("pin", cx.t("Always on top", "دائمًا في المقدمة"), cx.t("Keep this window above other apps", "يبقي هذه النافذة فوق غيرها")),
             ("panel-left", cx.t("Compact sidebar", "شريط جانبي مضغوط"), cx.t("Show navigation icons only", "إظهار الأيقونات فقط")),
             ("palette", cx.t("Appearance", "المظهر"), cx.t("Use desktop colors and contrast", "ألوان سطح المكتب وتباينه")),
-            ("bell", cx.t("Resource alerts", "تنبيهات الموارد"), cx.t("Tell when the processor or memory stays above 90 % for 30 readings in a row, while something measures", "تنبيه عند بقاء المعالج أو الذاكرة فوق 90% لثلاثين قراءة متتالية أثناء القياس")),
+            ("bell", cx.t("Resource alerts", "تنبيهات الموارد"), cx.t("Tell when the processor or memory stays above 90 %, while being measured", "تنبيه عند بقاء المعالج أو الذاكرة فوق 90% أثناء القياس")),
         ];
         for (i, (icon, a, b)) in rows.into_iter().enumerate() {
             let q = line(ui, rect(r.x, r.y + 76.0 + i as f32 * 68.0, r.w, 68.0), icon, a, b);

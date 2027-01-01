@@ -47,20 +47,25 @@ impl Drop for Handle {
 }
 
 /// COM for a thread of its own.
-pub struct Com;
+pub struct Com(bool);
 impl Com {
+    /// For the thread with the windows: dragging files and sharing need it this way.
+    pub fn window() -> Self {
+        // SAFETY: matched by the one in drop.
+        Com(unsafe { windows::Win32::System::Ole::OleInitialize(None).is_ok() })
+    }
     pub fn start() -> Self {
         // SAFETY: matched by the one in drop.
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
-        Com
+        Com(false)
     }
 }
 impl Drop for Com {
     fn drop(&mut self) {
         // SAFETY: see start.
-        unsafe { CoUninitialize() }
+        unsafe { if self.0 { windows::Win32::System::Ole::OleUninitialize() } else { CoUninitialize() } }
     }
 }
 

@@ -99,6 +99,11 @@ pub fn open(target: &str) -> bool {
     open_with(target, "", "")
 }
 /// Opens the folder of a file in the Explorer of Windows, with the file chosen.
+/// The window of Windows with everything about a file.
+pub fn properties(w: isize, path: &str) -> bool {
+    // SAFETY: two strings that live long enough.
+    unsafe { SHObjectProperties(Some(HWND(w as _)), SHOP_FILEPATH, &hs(path), None).as_bool() }
+}
 pub fn reveal(path: &str) -> bool {
     // SAFETY: the list is freed again.
     unsafe {
@@ -125,13 +130,16 @@ pub fn icon(target: &str, size: i32, thumbnail: bool) -> Option<Image> {
     // SAFETY: COM is running on this thread; the bitmap is freed again.
     unsafe {
         let f: IShellItemImageFactory = SHCreateItemFromParsingName(&hs(target), None).ok()?;
-        let flags = if thumbnail { SIIGBF_RESIZETOFIT } else { SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK };
+        let flags = if thumbnail { SIIGBF_RESIZETOFIT | SIIGBF_THUMBNAILONLY } else { SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK };
         if let Ok(b) = f.GetImage(SIZE { cx: size, cy: size }, flags) {
             let i = pixels(b);
             let _ = DeleteObject(b.into());
             if i.is_some() {
                 return i;
             }
+        }
+        if thumbnail {
+            return None; // the sign of a file type says less than what Dusk draws itself
         }
         let mut i = SHFILEINFOW::default();
         SHGetFileInfoW(&hs(target), Default::default(), Some(&mut i), size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON);
@@ -170,6 +178,9 @@ unsafe fn pixels(b: HBITMAP) -> Option<Image> {
         ReleaseDC(None, dc);
         if n == 0 {
             return None;
+        }
+        if px.iter().all(|p| *p == 0) {
+            return None; // empty: a letter says more
         }
         if px.iter().all(|p| p >> 24 == 0) {
             px.iter_mut().for_each(|p| *p |= 0xff00_0000); // old bitmaps know no alpha

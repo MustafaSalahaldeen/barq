@@ -67,6 +67,11 @@ impl Table {
             }
         }
         let view = rect(r.x, r.y + 40.0, r.w, r.h - 40.0);
+        if keys.is_empty() {
+            let s = if ui.rtl { "لا شيء هنا" } else { "Nothing here" };
+            ui.text(rect(view.x, view.y + 24.0, view.w, 30.0), s, t.small().center());
+            return did;
+        }
         let s = i ^ 0x5c;
         let sc = ui.scroll(s, view, keys.len() as f32 * row);
         let at = self.sel.and_then(|k| keys.iter().position(|x| *x == k));

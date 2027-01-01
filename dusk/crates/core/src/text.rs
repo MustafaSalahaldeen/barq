@@ -47,6 +47,26 @@ pub fn duration(sec: u64) -> String {
     let (d, h, m, s) = (sec / 86400, sec / 3600 % 24, sec / 60 % 60, sec % 60);
     if d > 0 { format!("{d}:{h:02}:{m:02}:{s:02}") } else { format!("{h:02}:{m:02}:{s:02}") }
 }
+/// "%USERPROFILE%\\x" as people write it. What is not known stays as it is.
+pub fn expand(s: &str) -> String {
+    let (mut out, mut rest) = (String::new(), s);
+    while let Some(a) = rest.find('%') {
+        let Some(n) = rest[a + 1..].find('%') else { break };
+        let name = &rest[a + 1..a + 1 + n];
+        match std::env::var(name) {
+            Ok(v) if !name.is_empty() => {
+                out += &rest[..a];
+                out += &v;
+                rest = &rest[a + n + 2..];
+            }
+            _ => {
+                out += &rest[..a + 1];
+                rest = &rest[a + 1..];
+            }
+        }
+    }
+    out + rest
+}
 /// The first letter that has a direction decides.
 pub fn is_rtl(s: &str) -> bool {
     s.chars().find(|c| c.is_alphabetic()).is_some_and(|c| matches!(c as u32, 0x590..=0x8ff | 0xfb1d..=0xfdff | 0xfe70..=0xfeff))
@@ -55,6 +75,11 @@ pub fn is_rtl(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn variables() {
+        let home = std::env::var("PATH").unwrap();
+        assert_eq!(expand("a %PATH% 100% %no such% b"), format!("a {home} 100% %no such% b"));
+    }
     #[test]
     fn readable() {
         assert_eq!(size(8_808_038), "8.4 MB");
