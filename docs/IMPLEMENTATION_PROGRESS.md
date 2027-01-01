@@ -41,6 +41,9 @@ Statuses: Not started, In progress, Implemented, Tested, Verified, Blocked.
 | 15 | Clipboard history, plain paste, wrong keyboard, hot corners | Verified | In the text box of another program |
 | 15 | World clocks, photo card, changes shown in the bar | Tested | |
 | 15 | Brightness, camera and microphone in use, End task, new startup programs, sound | Implemented | The test PCs have no such display, camera or sound |
+| 16 | Modes: programs at their places, wallpaper, look, quiet, and back | In progress | Used under Wine; `tools/live.ps1` tries it on Windows |
+| 16 | Modes: volume | Implemented | The test PCs have no sound |
+| 16 | Night light, and the colors back after a crash | In progress | `tools/live.ps1` tries it on Windows, if the display takes a color table |
 | 14 | Daily use on the three-display PC | Not started | Needs that PC |
 
 ## Measured
@@ -70,5 +73,5 @@ rates, start time and battery use were not measured.
 ## To go on from here
 
 1. Use it on the three-display PC; write down what is wrong here.
-2. Then, by wish: screenshots to draw on, shelf for files, modes, night light and the rest of [FEATURE_PARITY.md](FEATURE_PARITY.md).
+2. Then, by wish: screenshots to draw on, shelf for files and the rest of [FEATURE_PARITY.md](FEATURE_PARITY.md).
 3. Then UI Automation, hover previews in the dock, DirectComposition.

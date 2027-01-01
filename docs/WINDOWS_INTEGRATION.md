@@ -13,6 +13,8 @@ other processes, no changed system file.
 | Clipboard history | `AddClipboardFormatListener`; text only, in memory only; what is marked as private is left out | switch in the settings, ending Dusk |
 | Pasting, wrong keyboard | `Ctrl+C` and `Ctrl+V` are sent to the window in front, only when asked by a shortcut or a click | nothing to undo |
 | Hot corners (off at first) | A window of two dots in each chosen corner. A click exactly there reaches Dusk, not what is below | switch in the settings |
+| Night light (off at first) | The color table of each display (`SetDeviceGammaRamp`). What was there is written to `night.txt` first. Nothing is drawn over the screen; a game gets its real colors | ending Dusk, the guard after a crash, the next start, `dusk-recovery.exe` |
+| Modes | Volume (`IAudioEndpointVolume`), wallpaper (`IDesktopWallpaper`), places of windows (`SetWindowPos`), only on a click. How it was is saved first. A slideshow, Spotlight or plain color is left alone, because nothing could bring it back | the same mode again; the wallpaper also by uninstalling |
 | Brightness | DDC/CI, as the buttons of the display | nothing to undo |
 | Camera and microphone in use | Reads what Windows notes for its privacy page (`ConsentStore` in `HKCU`) | nothing to undo |
 | Windows dark or light, by a command | The two values behind the switch of Windows in `HKCU\…\Themes\Personalize` | the same command, or Windows' settings |

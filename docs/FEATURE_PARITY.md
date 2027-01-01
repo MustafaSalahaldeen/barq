@@ -44,7 +44,7 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Units in Start | `units.cpp` | `core/units.rs` | tests, Wine |  |
 | Who has the camera or microphone | `uses.cpp` | `platform/uses.rs`, upper bar | tests | Never seen with a real camera |
 
-## Partly (17)
+## Partly (18)
 
 | Feature | Barq | Dusk | Tested | Limits |
 |---|---|---|---|---|
@@ -64,6 +64,7 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Bar, dock and island | `shell.cpp` | `bar.rs`, `dock.rs` | Wine | The island is the time in the bar: it shows volume, song, language and microphone for a moment |
 | Looks | `themes.cpp` | Dark, light, accents, profiles | Wine | No exchange of looks with others |
 | Cleaning, quieter Windows, startup, installing | `tools.cpp` | Startup in Task Manager, `dusk-recovery.exe --install` | Wine | No cleaning: Dusk never deletes by itself |
+| Modes (work, study, play) | `modes.cpp` | `core/modes.rs`, `modes.rs` | tests, Wine | No moving wallpaper, no change of the sound output (Windows has no documented way); programs of Barq's modes are not taken over |
 | Zones, always in front, corners | `wintools.cpp` | `zones.rs`, title bar and navigator menus | Wine | No see-through windows |
 
 ## Not carried over (63)

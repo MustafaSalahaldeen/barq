@@ -36,9 +36,11 @@ The taskbar of Windows stays visible until "Hide the taskbar of Windows" is swit
 | `Ctrl+Alt+Shift+V` | Paste as plain text |
 | `Ctrl+Alt+K` | Selected text was typed with the wrong keyboard language |
 | `Ctrl+Alt+M` | Microphone on or off |
+| `Ctrl+Alt+1` to `9` | Mode on; once more: back to how it was |
 
 Start also answers sentences: `5 kg in pounds`, `50 usd to jod`, `timer 10 minutes`, `remind me tomorrow at 5 to call`,
 `shut down in 20 minutes`, `volume 30`, and the same in Arabic. Options are in Settings, Daily helpers.
+`work mode`, `normal mode` and `night light` work as well; what a mode does is chosen in Settings, Modes and night light.
 
 All shortcuts can be seen and changed in Settings, Shortcuts.
 
