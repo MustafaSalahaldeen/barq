@@ -151,7 +151,8 @@ impl Cx {
     }
     /// Something changed that is worth a glance. Not while the panel that shows it anyway is open.
     pub fn isle(&mut self, i: Isle) {
-        if self.cfg.daily.island && !self.gaming && !self.open.contains(&"control") {
+        let asked = !matches!(i, Isle::Track(_));
+        if self.cfg.daily.island && (asked || !self.cfg.quiet) && !self.gaming && !self.open.contains(&"control") {
             self.daily.isle = Some((i, Instant::now()));
             self.redraw.insert("bar");
         }
@@ -295,7 +296,8 @@ impl Cx {
         });
     }
     pub fn look_for_newcomers(&mut self) {
-        if !self.cfg.daily.newcomers {
+        // While it is quiet nobody looks, so that it is told afterwards.
+        if !self.cfg.daily.newcomers || self.cfg.quiet {
             return;
         }
         let f = file(self, "startup.txt");
@@ -374,7 +376,7 @@ pub fn second(cx: &mut Cx) {
             ring(cx);
         }
     }
-    if cx.cfg.daily.eyes && !cx.gaming {
+    if cx.cfg.daily.eyes && !cx.gaming && !cx.cfg.quiet {
         // Somebody who is away rests the eyes already.
         cx.daily.eyes = if input::idle() > 120 { 0 } else { cx.daily.eyes + 1 };
         if cx.daily.eyes >= 20 * 60 {
@@ -568,6 +570,18 @@ fn order(cx: &mut Cx, o: Order) {
             }
         }
         Do::Focus => run(cx, Job::Focus),
+        Do::Night | Do::NightOff => crate::modes::by_hand(cx, o.what == Do::Night),
+        Do::Quiet | Do::QuietOff => {
+            cx.cfg.quiet = o.what == Do::Quiet;
+            cx.redraw.insert("control");
+            cx.save();
+        }
+        Do::ModeEnd => crate::modes::go(cx, ""),
+        Do::Mode => {
+            if let Some(m) = cx.cfg.modes.list.get(o.n.unwrap_or(0.0) as usize).map(|m| m.id.clone()) {
+                crate::modes::toggle(cx, &m);
+            }
+        }
         Do::MicOff | Do::MicOn => cx.act(Act::Mute(true, o.what == Do::MicOff)),
         Do::Dark | Do::Bright => {
             let dark = o.what == Do::Dark;
@@ -645,12 +659,30 @@ pub fn describe(cx: &Cx, o: &Order) -> (&'static str, String, String) {
         Do::Next => ("skip-forward", "Next song", "الأغنية التالية"),
         Do::Previous => ("skip-back", "Previous song", "الأغنية السابقة"),
         Do::Shot => ("camera", "Screenshot", "لقطة شاشة"),
+        Do::Night => ("lamp", "Night light on", "تشغيل الضوء الليلي"),
+        Do::NightOff => ("lamp", "Night light off", "إيقاف الضوء الليلي"),
+        Do::Quiet => ("bell-off", "Do not disturb", "عدم الإزعاج"),
+        Do::QuietOff => ("bell", "Hear from Dusk again", "إلغاء عدم الإزعاج"),
+        Do::ModeEnd => ("undo-2", "Back to how it was", "العودة كما كان"),
+        Do::Mode => ("layers", "Mode", "وضع"),
     };
     let mut name = if ar { a } else { en }.to_string();
     match o.what {
         Do::Volume | Do::Light => name += &format!(" {n:.0}%"),
         Do::Timer => name += &format!(": {}", orders::span(n as i64, ar)),
         _ => {}
+    }
+    if o.what == Do::Mode
+        && let Some(m) = cx.cfg.modes.list.get(n as usize)
+    {
+        let (a, on) = (crate::modes::about(cx, m), cx.cfg.modes.now == m.id);
+        name += &format!(": {}", dusk_core::modes::name(m, ar));
+        let about = match a.as_str() {
+            _ if on => cx.t("Is on · Enter: back to how it was", "مفعّل · Enter: العودة كما كان").into(),
+            "" => cx.t("Enter: choose what it does", "Enter: اختيار ما يفعله").into(),
+            _ => a,
+        };
+        return (crate::modes::ICONS.iter().find(|i| **i == m.icon).copied().unwrap_or("star"), name, about);
     }
     let about = match o.at {
         Some(at) => {

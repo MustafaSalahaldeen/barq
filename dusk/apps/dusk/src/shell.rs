@@ -176,6 +176,9 @@ pub struct Cx {
     pub asked: HashSet<String>,
     pub alerted: Option<Instant>,
     pub daily: crate::daily::State,
+    pub modes: crate::modes::State,
+    /// Safe mode, or only a picture is made: nothing in Windows is changed.
+    pub hands_off: bool,
 }
 impl Cx {
     fn new(cfg: Config, th: Theme, screens: Vec<Screen>, work: Worker, file: PathBuf) -> Cx {
@@ -219,6 +222,8 @@ impl Cx {
             asked: Default::default(),
             alerted: None,
             daily: Default::default(),
+            modes: Default::default(),
+            hands_off: false,
         }
     }
     pub fn ar(&self) -> bool {
@@ -410,6 +415,7 @@ impl Shell {
         let mut cx = Cx::new(cfg, th, list, work, file);
         cx.toast = note.map(|n| (n, Instant::now()));
         cx.refresh_time();
+        cx.hands_off = offline.is_some();
         let saved_look = cx.cfg.appearance.clone();
         let saved_displays = cx.cfg.displays.clone();
         Ok(Shell {
@@ -644,7 +650,7 @@ impl Shell {
         let (title, view): (&str, Box<dyn View>) = match name {
             "files" => (self.cx.t("File Explorer", "مستكشف الملفات"), Box::new(crate::files::Files::new(if arg == "new" { "" } else { arg }, &mut self.cx))),
             "tasks" => (self.cx.t("Task Manager", "مدير المهام"), Box::new(crate::tasks::Tasks::new(arg, &mut self.cx))),
-            "settings" => (self.cx.t("Settings", "الإعدادات"), Box::new(crate::settings::Settings::new(arg))),
+            "settings" => (self.cx.t("Settings", "الإعدادات"), Box::new(crate::settings::Settings::new(arg, &self.cx))),
             "zones" => (self.cx.t("Zones", "المناطق"), Box::new(crate::zones::Editor::new(&self.cx, &s))),
             _ => return,
         };
@@ -1112,6 +1118,7 @@ impl Shell {
         c.widgets.clear();
         self.cx.th = Theme::new(&self.cx.cfg.appearance, session::windows_is_dark());
         self.safe = true;
+        self.cx.hands_off = true;
         let t = self
             .cx
             .t("Safe mode: Dusk failed to start several times. Changes to the settings are not kept.", "الوضع الآمن: تعذّر تشغيل Dusk عدة مرات. لن تُحفظ تغييرات الإعدادات.")
@@ -1122,7 +1129,7 @@ impl Shell {
     pub fn keys(&mut self) -> Vec<String> {
         let k = self.cx.cfg.keys.clone();
         let mut lost = vec![];
-        (1..30).for_each(|i| dusk_platform::input::no_hotkey(self.host.hwnd, i));
+        (1..40).for_each(|i| dusk_platform::input::no_hotkey(self.host.hwnd, i));
         self.hot.clear();
         for (i, (c, n)) in [
             (&k.start, "start"),
@@ -1149,6 +1156,15 @@ impl Shell {
                 self.hot.insert(20 + i as i32, n);
                 let c = format!("{}+{}", k.snap, &n[5..]);
                 if !dusk_platform::input::hotkey(self.host.hwnd, 20 + i as i32, &c) {
+                    lost.push(c);
+                }
+            }
+        }
+        if self.cx.cfg.modes.keys {
+            for i in 1..=self.cx.cfg.modes.list.len().min(9) as i32 {
+                let c = format!("Ctrl+Alt+{i}");
+                self.hot.insert(30 + i, "mode");
+                if !dusk_platform::input::hotkey(self.host.hwnd, 30 + i, &c) {
                     lost.push(c);
                 }
             }
@@ -1202,6 +1218,7 @@ impl Shell {
                 self.host.timer(2, 0);
                 self.cx.screens = screens::all();
                 self.build();
+                crate::modes::displays(&mut self.cx);
             }
             Ev::Timer(5) => self.zone_timer(),
             Ev::Timer(n) => self.host.timer(n, 0),
@@ -1215,6 +1232,11 @@ impl Shell {
                     Some(&"tasks") => self.app("tasks", ""),
                     Some(&"files") => self.app("files", ""),
                     Some(&"recover") => self.run(Act::RecoverWindows, 0),
+                    Some(&"mode") => {
+                        if let Some(id) = self.cx.cfg.modes.list.get(k as usize - 31).map(|m| m.id.clone()) {
+                            crate::modes::toggle(&mut self.cx, &id);
+                        }
+                    }
                     Some(&"plain") => crate::daily::plain(&mut self.cx),
                     Some(&"twist") => crate::daily::twist(&mut self.cx),
                     Some(&"mic") => {
@@ -1256,6 +1278,7 @@ impl Shell {
             }
         }
         crate::daily::second(&mut self.cx);
+        crate::modes::second(&mut self.cx);
         if full {
             return;
         }

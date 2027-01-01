@@ -46,6 +46,17 @@ pub fn import(dir: &Path, c: &mut Config) -> Vec<&'static str> {
         c.daily.cities = cities;
         did.push("cities");
     }
+    c.night.on = on("night.on", false);
+    c.night.warm = num("night.k").unwrap_or(0.5).clamp(0.05, 1.0) as f32;
+    c.night.slow = num("night.slow").unwrap_or(45.0).clamp(0.0, 120.0) as i32;
+    c.night.games = on("night.game", true);
+    for m in &mut c.modes.list {
+        if let Some(n) = v.get(format!("mode.{}.name", m.id).as_str()) {
+            m.name = n.trim().into();
+        }
+        m.quiet = on(&format!("mode.{}.hush", m.id), m.quiet);
+        m.volume = num(&format!("mode.{}.vol", m.id)).unwrap_or(-1.0).clamp(-1.0, 100.0) as i32;
+    }
     if let Some(p) = v.get("dock.pins") {
         // "name>target>args>#key|..."
         let pins: Vec<Pin> = p
@@ -76,7 +87,7 @@ mod tests {
     fn takes_over_a_barq_folder() {
         let d = std::env::temp_dir().join(format!("dusk-legacy-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("barq.ini"), "# Barq\r\nweather.lat=32.07\r\nweather.lon=36.09\r\nweather.city=الزرقاء\r\npray.fix2=3\r\npray.method=jordan\r\nmoney.on=1\r\nmoney.home=eur\r\ncity.list=tokyo, nowhere,cairo\r\ndock.pins=Code>C:\\code.exe>-n>#code|Start>barq:start\r\n").unwrap();
+        std::fs::write(d.join("barq.ini"), "# Barq\r\nweather.lat=32.07\r\nweather.lon=36.09\r\nweather.city=الزرقاء\r\npray.fix2=3\r\npray.method=jordan\r\nmoney.on=1\r\nmoney.home=eur\r\nnight.on=1\r\nnight.k=0.8\r\nmode.work.vol=30\r\nmode.study.hush=0\r\ncity.list=tokyo, nowhere,cairo\r\ndock.pins=Code>C:\\code.exe>-n>#code|Start>barq:start\r\n").unwrap();
         std::fs::write(d.join("todo.txt"), "x done\n- مهمة\n- \n").unwrap();
         let mut c = Config::default();
         let did = import(&d, &mut c);
@@ -85,6 +96,7 @@ mod tests {
         assert_eq!(c.pins[1], Pin { name: "Code".into(), target: "C:\\code.exe".into(), args: "-n".into() });
         assert_eq!(c.notes, [Note { text: "done".into(), done: true }, Note { text: "مهمة".into(), done: false }]);
         assert_eq!((c.money.on, c.money.home.as_str(), c.daily.cities.len()), (true, "EUR", 2));
+        assert_eq!((c.night.on, c.night.warm, c.modes.list[0].volume, c.modes.list[1].quiet, c.modes.list[2].volume), (true, 0.8, 30, false, -1));
         assert!(import(Path::new("/nowhere"), &mut c).is_empty());
     }
 }

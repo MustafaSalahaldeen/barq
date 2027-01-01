@@ -10,7 +10,7 @@ use dusk_ui::ui::vk;
 use dusk_ui::*;
 use std::path::PathBuf;
 
-const PAGES: [(&str, &str, &str, &str); 13] = [
+const PAGES: [(&str, &str, &str, &str); 14] = [
     ("general", "settings", "General", "عام"),
     ("appearance", "palette", "Appearance", "المظهر"),
     ("displays", "monitor", "Displays", "الشاشات"),
@@ -19,6 +19,7 @@ const PAGES: [(&str, &str, &str, &str); 13] = [
     ("desktop", "layout-dashboard", "Desktop", "سطح المكتب"),
     ("prayer", "moon", "Prayer and weather", "الصلاة والطقس"),
     ("daily", "alarm-clock", "Daily helpers", "مساعدات يومية"),
+    ("modes", "layers", "Modes and night light", "الأوضاع والضوء الليلي"),
     ("zones", "layout-grid", "Zones", "المناطق"),
     ("apps", "folder", "Files and tasks", "الملفات والمهام"),
     ("keys", "keyboard", "Shortcuts", "الاختصارات"),
@@ -75,6 +76,12 @@ pub struct Settings {
     /// Taken from Windows once: whether it starts Dusk.
     auto: bool,
     remove: Option<String>,
+    /// The mode that is being changed, and its name as it is typed.
+    mode: usize,
+    mode_name: Edit,
+    drop_mode: bool,
+    /// Go down to the modes once the lines are known.
+    jump: bool,
     /// Of all lines, as the last frame had them.
     height: f32,
 }
@@ -166,10 +173,10 @@ impl Rows {
 }
 
 impl Settings {
-    pub fn new(at: &str) -> Settings {
-        Settings {
+    pub fn new(at: &str, cx: &Cx) -> Settings {
+        let mut s = Settings {
             chrome: Default::default(),
-            page: PAGES.iter().position(|p| p.0 == at).unwrap_or(0),
+            page: PAGES.iter().position(|p| Some(p.0) == at.split(':').next()).unwrap_or(0),
             find: Edit::default(),
             relook: false,
             save: false,
@@ -184,8 +191,25 @@ impl Settings {
             profiles: vec![],
             auto: session::autostart(),
             remove: None,
+            mode: 0,
+            mode_name: Edit::default(),
+            drop_mode: false,
+            jump: false,
             height: 0.0,
-        }
+        };
+        s.go_to_mode(at, cx);
+        s
+    }
+    /// "modes:work"
+    fn go_to_mode(&mut self, at: &str, cx: &Cx) {
+        let i = at.strip_prefix("modes:").and_then(|id| cx.cfg.modes.list.iter().position(|m| m.id == id));
+        self.jump = i.is_some();
+        self.choose_mode(i.unwrap_or(self.mode), cx);
+    }
+    fn choose_mode(&mut self, i: usize, cx: &Cx) {
+        self.mode = i;
+        self.drop_mode = false;
+        self.mode_name = Edit::new(cx.cfg.modes.list.get(i).map_or("", |m| &m.name));
     }
     fn profile_dir(cx: &Cx) -> PathBuf {
         cx.file.with_file_name("profiles")
@@ -206,6 +230,8 @@ impl Settings {
             return cx.say(cx.t("This file does not hold settings of Dusk. Nothing was changed.", "لا يحتوي هذا الملف على إعدادات Dusk. لم يتغير شيء.").to_string());
         };
         (c.notes, c.places, c.imported) = (cx.cfg.notes.clone(), cx.cfg.places.clone(), true);
+        // The way back belongs to this PC, not to the file.
+        (c.modes.now, c.modes.was, c.quiet) = (cx.cfg.modes.now.clone(), cx.cfg.modes.was.clone(), cx.cfg.quiet);
         let bar = c.general.hide_taskbar;
         let was = cx.cfg.general.hide_taskbar;
         cx.cfg = c;
@@ -225,8 +251,9 @@ impl Settings {
 }
 
 impl View for Settings {
-    fn open(&mut self, at: &str, _cx: &mut Cx) {
-        if let Some(i) = PAGES.iter().position(|p| p.0 == at) {
+    fn open(&mut self, at: &str, cx: &mut Cx) {
+        self.go_to_mode(at, cx);
+        if let Some(i) = PAGES.iter().position(|p| Some(p.0) == at.split(':').next()) {
             self.page = i;
             self.find = Edit::default();
         }
@@ -342,6 +369,12 @@ impl View for Settings {
                         cx.cfg.daily.photos = dusk_core::files::parent(&p).unwrap_or_default();
                         cx.fetch_photos();
                         self.save = true;
+                    }
+                    4 => {
+                        if let Some(m) = cx.cfg.modes.list.iter_mut().find(|m| m.id == whom) {
+                            m.wall = p;
+                            self.save = true;
+                        }
                     }
                     _ => {
                         let s = cx.screens.iter().find(|s| s.id == whom).cloned();
@@ -628,6 +661,7 @@ impl Settings {
                 }
             }
             "daily" => self.daily(ui, cx, r, &mut save),
+            "modes" => self.modes(ui, cx, r, &mut save),
             "prayer" => self.prayer(ui, cx, r, &mut look, &mut save),
             "zones" => {
                 let z = &mut cx.cfg.zones;
@@ -881,6 +915,269 @@ impl Settings {
         }
         self.relook |= look;
         self.save |= save;
+    }
+    fn modes(&mut self, ui: &mut Ui, cx: &mut Cx, r: &mut Rows, save: &mut bool) {
+        let ar = cx.ar();
+        let l = move |en: &'static str, a: &'static str| if ar { a } else { en };
+        let t = ui.t.clone();
+        let top = r.y;
+        // ---- night light
+        r.head(ui, l("Night light", "الضوء الليلي"));
+        let (from, to) = crate::modes::hours(cx);
+        let town = cx.sun().is_some();
+        let about = if cx.modes.able == Some(false) {
+            l("No display here lets programs warm its colors", "لا تسمح أي شاشة هنا بتدفئة ألوانها من البرامج").to_string()
+        } else {
+            format!("{} {} {} {}", l("Warmer colors from", "ألوان أدفأ من"), cx.clock(from), l("to", "إلى"), cx.clock(to))
+        };
+        let lit = crate::modes::lit(cx);
+        let on = cx.cfg.night.on;
+        if let Some(b) = r.row(ui, "lamp", l("Night light", "الضوء الليلي"), &about) {
+            let s = if lit { l("Off for now", "إيقافه الآن") } else { l("On for now", "تشغيله الآن") };
+            let w = ui.button_width("", s);
+            if ui.button(id("night", 2), rect(b.r() - 84.0 - w, b.cy() - 17.0, w, 34.0), "", s, Btn::Glass) {
+                crate::modes::by_hand(cx, !lit);
+                ui.again();
+            }
+            let mut v = on;
+            if ui.toggle(id("night", 1), b.r() - 18.0, b.cy(), &mut v) {
+                cx.cfg.night.on = v;
+                cx.modes.free();
+                *save = true;
+            }
+        }
+        if r.slider(
+            ui,
+            "sunset",
+            l("How warm", "درجة الدفء"),
+            l("Shown for five seconds while you choose", "تظهر خمس ثوانٍ أثناء الاختيار"),
+            &mut cx.cfg.night.warm,
+            0.05,
+            1.0,
+            |v| format!("{:.0}%", v * 100.0),
+        ) {
+            crate::modes::trial(cx);
+            *save = true;
+        }
+        let n = &mut cx.cfg.night;
+        *save |= r.pick(
+            ui,
+            "sunrise",
+            l("When", "متى"),
+            if town {
+                l("Maghrib to Fajr, or your own times", "من المغرب إلى الفجر، أو أوقاتك")
+            } else {
+                l("Choose your town for Maghrib to Fajr", "اختر مدينتك ليعمل من المغرب إلى الفجر")
+            },
+            &mut n.sun,
+            &[(l("With the sun", "مع الشمس"), true), (l("Own times", "أوقاتي"), false)],
+        );
+        if !n.sun || !town {
+            let h24 = cx.cfg.general.clock_24h;
+            let n = &mut cx.cfg.night;
+            for (icon, s, v) in [("sunset", l("Begins", "يبدأ"), &mut n.from), ("sunrise", l("Ends", "ينتهي"), &mut n.to)] {
+                let mut f = *v as f32;
+                if r.slider(ui, icon, s, "", &mut f, 0.0, 1425.0, |v| dusk_core::dates::clock((v / 15.0).round() as i32 * 15, h24)) {
+                    *v = (f / 15.0).round() as i32 * 15;
+                    *save = true;
+                }
+            }
+        }
+        let n = &mut cx.cfg.night;
+        let mut f = n.slow as f32;
+        if r.slider(
+            ui,
+            "history",
+            l("Slowly, within", "تدريجيًا خلال"),
+            l("At the start and at the end", "في البداية والنهاية"),
+            &mut f,
+            0.0,
+            90.0,
+            |v| format!("{v:.0} {}", l("min", "د")),
+        ) {
+            n.slow = f.round() as i32;
+            *save = true;
+        }
+        *save |= r.toggle(
+            ui,
+            "gamepad-2",
+            l("Real colors in games", "الألوان الأصلية في الألعاب"),
+            l("Off while something fills the whole screen", "يتوقف عندما يملأ شيء الشاشة كلها"),
+            &mut n.games,
+        );
+        // ---- modes
+        if self.jump && self.height > 1.0 {
+            self.jump = false;
+            ui.scroll_to(id("rows", 0), r.y - top);
+            ui.again();
+        }
+        r.head(ui, l("Modes", "الأوضاع"));
+        if r.toggle(
+            ui,
+            "keyboard",
+            l("Shortcuts for modes", "اختصارات للأوضاع"),
+            l("Ctrl+Alt+1 for the first one, and so on. Again: back.", "للأول Ctrl+Alt+1 وهكذا، ومرة أخرى للعودة"),
+            &mut cx.cfg.modes.keys,
+        ) {
+            cx.act(Act::Keys);
+            *save = true;
+        }
+        *save |= r.toggle(
+            ui,
+            "app-window",
+            l("Put windows at their places", "وضع النوافذ في أماكنها"),
+            l("Going back moves them to where they were", "عند العودة ترجع إلى حيث كانت"),
+            &mut cx.cfg.modes.place,
+        );
+        let count = cx.cfg.modes.list.len();
+        if r.find.is_empty() {
+            // Which one is changed below.
+            let n = count + (count < 9) as usize;
+            let w = ((r.w - (n as f32 - 1.0) * 8.0) / n as f32).min(150.0);
+            for i in 0..n {
+                let b = rect(r.x + i as f32 * (w + 8.0), r.y + 4.0, w, 44.0);
+                let m = cx.cfg.modes.list.get(i).cloned();
+                let (icon, name) = m.as_ref().map_or(("plus".to_string(), l("New", "جديد").to_string()), |m| (m.icon.clone(), dusk_core::modes::name(m, ar)));
+                let h = ui.hit(id("pick", i), b);
+                let me = i == self.mode && m.is_some();
+                ui.fill(b, 12.0, if me { t.accent.a(0.45) } else { t.fill });
+                ui.stroke(b, 12.0, t.line, 1.0);
+                ui.wash(id("pick", i), b, 12.0, &h);
+                ui.icon(&icon, b.x + 13.0, b.cy(), 17.0, t.text);
+                ui.text(rect(b.x + 38.0, b.y, b.w - 44.0, b.h), &name, t.body());
+                if h.click {
+                    let i = if m.is_some() { i } else { dusk_core::modes::add(&mut cx.cfg.modes) };
+                    if m.is_none() {
+                        cx.act(Act::Keys);
+                        *save = true;
+                    }
+                    self.choose_mode(i, cx);
+                    ui.again();
+                }
+            }
+            r.y += 62.0;
+        }
+        let Some(mut m) = cx.cfg.modes.list.get(self.mode).cloned() else {
+            self.mode = 0;
+            return ui.again();
+        };
+        let old = m.clone();
+        let (name, on) = (dusk_core::modes::name(&m, ar), cx.cfg.modes.now == m.id);
+        let what = crate::modes::about(cx, &m);
+        let what = if what.is_empty() { l("Nothing is chosen for it yet", "لم تختر له شيئًا بعد").to_string() } else { what };
+        let (a, b) = (("", if on { l("Do it again", "تطبيقه من جديد") } else { l("Start", "تشغيل") }, Btn::Primary), ("undo-2", l("Back", "العودة"), Btn::Glass));
+        let both = [b, a];
+        match r.buttons(ui, &m.icon, &name, &what, if on { &both } else { &both[1..] }) {
+            Some(0) if on => crate::modes::go(cx, ""),
+            Some(_) => {
+                let who = m.id.clone();
+                crate::modes::go(cx, &who)
+            }
+            None => {}
+        }
+        if let Some(b) = r.row(ui, "pencil", l("Name", "الاسم"), "") {
+            ui.field(id("mname", 0), rect(b.r() - 254.0, b.cy() - 17.0, 240.0, 34.0), "", &mut self.mode_name, &name);
+            m.name = self.mode_name.text().chars().take(24).collect();
+        }
+        if let Some(b) = r.row(ui, "palette", l("Sign", "الرمز"), "") {
+            let n = crate::modes::ICONS.len() as f32;
+            let w = ((b.w - 220.0) / n).min(34.0);
+            for (i, k) in crate::modes::ICONS.iter().enumerate() {
+                let q = rect(b.r() - 14.0 - (n - i as f32) * w, b.cy() - 16.0, w - 2.0, 32.0);
+                if m.icon == *k {
+                    ui.fill(q, 9.0, t.accent.a(0.5));
+                }
+                if ui.icon_button(id("micon", i), q, k, 16.0, "") {
+                    m.icon = k.to_string();
+                }
+            }
+        }
+        let c = [("", l("Take what is open now", "خذ المفتوح الآن"), Btn::Glass)];
+        if r.buttons(ui, "rocket", l("Programs", "البرامج"), l("Opened at their places. What runs is not closed.", "تُفتح في أماكنها. لا يُغلق ما يعمل."), &c).is_some()
+        {
+            m.apps = crate::modes::open_now(cx);
+            if m.apps.is_empty() {
+                cx.say(l("No program is open", "لا يوجد برنامج مفتوح").to_string());
+            }
+        }
+        if r.find.is_empty() {
+            let mut out = None;
+            for (i, a) in m.apps.iter().enumerate() {
+                let k = rect(r.x + 30.0, r.y, r.w - 30.0, 40.0);
+                let pic = cx.icon(ui.g, if a.target.is_empty() { &a.path } else { &a.target });
+                ui.image(&pic, rect(k.x + 10.0, k.y + 8.0, 24.0, 24.0), 4.0);
+                ui.text(rect(k.x + 46.0, k.y, k.w - 110.0, k.h), &a.name, t.body());
+                if ui.icon_button(id("mapp", i), rect(k.r() - 48.0, k.y + 3.0, 34.0, 34.0), "x", 15.0, l("Remove", "إزالة")) {
+                    out = Some(i);
+                }
+                r.y += 42.0;
+            }
+            if let Some(i) = out {
+                m.apps.remove(i);
+            }
+            if !m.apps.is_empty() {
+                r.y += 8.0;
+            }
+        }
+        let wall = if m.wall.is_empty() { l("Stays as it is", "تبقى كما هي").to_string() } else { m.wall.rsplit('\\').next().unwrap_or("").to_string() };
+        let c = [("x", "", Btn::Glass), ("folder-open", l("Choose", "اختيار"), Btn::Glass)];
+        match r.buttons(ui, "image", l("Wallpaper of this mode", "خلفية هذا الوضع"), &wall, if m.wall.is_empty() { &c[1..] } else { &c }) {
+            Some(0) if !m.wall.is_empty() => m.wall.clear(),
+            Some(_) => self.ask(cx, 4, &m.id, false, "", "*.jpg;*.jpeg;*.png;*.bmp;*.webp"),
+            None => {}
+        }
+        let mut f = m.volume.max(-5) as f32;
+        if m.volume < 0 {
+            f = -5.0;
+        }
+        if r.slider(
+            ui,
+            "volume-2",
+            l("Volume of this mode", "صوت هذا الوضع"),
+            l("Far left: it stays as it is", "أقصى البداية: يبقى كما هو"),
+            &mut f,
+            -5.0,
+            100.0,
+            |v| {
+                if v < 0.0 { "—".into() } else { format!("{v:.0}%") }
+            },
+        ) {
+            m.volume = if f < 0.0 { -1 } else { f.round() as i32 };
+        }
+        let mut k = ["", "dark", "light"].iter().position(|k| *k == m.look).unwrap_or(0);
+        if r.pick(ui, "moon", l("Look of Dusk", "مظهر Dusk"), "", &mut k, &[(l("As it is", "كما هو"), 0), (l("Dark", "داكن"), 1), (l("Light", "فاتح"), 2)])
+        {
+            m.look = ["", "dark", "light"][k].into();
+        }
+        r.toggle(
+            ui,
+            "bell-off",
+            l("Quiet", "هدوء"),
+            l("No songs, hints or offers. Timers, reminders and prayers still come.", "دون أغانٍ وتلميحات. تبقى المؤقتات والتذكيرات والصلاة."),
+            &mut m.quiet,
+        );
+        let mut gone = false;
+        if m.id.starts_with("own") {
+            let s = if self.drop_mode { l("Really delete", "تأكيد الحذف") } else { l("Delete", "حذف") };
+            if r.buttons(ui, "trash-2", l("Delete this mode", "حذف هذا الوضع"), "", &[("", s, if self.drop_mode { Btn::Danger } else { Btn::Glass })]).is_some()
+            {
+                gone = std::mem::replace(&mut self.drop_mode, true);
+                ui.again();
+            }
+        }
+        if gone {
+            if on {
+                crate::modes::go(cx, "");
+            }
+            cx.cfg.modes.list.remove(self.mode);
+            self.choose_mode(0, cx);
+            cx.act(Act::Keys);
+            *save = true;
+        } else if m != old {
+            cx.cfg.modes.list[self.mode] = m;
+            *save = true;
+            ui.again();
+        }
     }
     fn daily(&mut self, ui: &mut Ui, cx: &mut Cx, r: &mut Rows, save: &mut bool) {
         let ar = cx.ar();

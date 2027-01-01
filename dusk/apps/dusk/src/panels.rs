@@ -28,7 +28,7 @@ pub fn make(name: &'static str, cx: &mut Cx, s: &Screen, k: f32) -> Option<(Box<
         "control" => {
             cx.fetch_bright();
             let more = if cx.track.is_some() { 82.0 } else { 0.0 } + if cx.daily.bright.is_some() { 42.0 } else { 0.0 };
-            (Box::new(Control(cx.daily.bright.is_some())), (340.0, 338.0 + more), At::Anchor)
+            (Box::new(Control(cx.daily.bright.is_some())), (340.0, 338.0 + 58.0 + more), At::Anchor)
         }
         "timers" => (Box::new(crate::daily::Panel::new(cx)), crate::daily::SIZE, At::Anchor),
         "clips" => (Box::new(crate::clips::Panel::default()), crate::clips::SIZE, At::Anchor),
@@ -182,11 +182,11 @@ impl View for Control {
         let r = sheet(ui, cx, radius::PANEL, Glass::Panel);
         let c = r.inset(16.0, 0.0);
         let go = |s: &str| Act::Open(dusk_core::config::Pin { target: s.into(), ..Default::default() });
-        // ---- six switches
+        // ---- eight switches
         let net = cx.net.clone();
         let dark = ui.t.dark;
         let mic = cx.mic;
-        let cells: [(&str, String, bool, Option<Act>); 6] = [
+        let cells: [(&str, String, bool, Option<Act>); 8] = [
             (
                 if net.as_ref().is_some_and(|n| n.wireless) { "wifi" } else { "network" },
                 net.as_ref().map_or(cx.t("Offline", "غير متصل").into(), |n| n.name.clone()),
@@ -196,17 +196,19 @@ impl View for Control {
             ("bluetooth", "Bluetooth".into(), false, Some(go("ms-settings:bluetooth"))),
             (
                 if mic.is_some_and(|m| m.mute) { "mic-off" } else { "mic" },
-                cx.t("Microphone", "الميكروفون").into(),
+                cx.t("Mic", "الميكروفون").into(),
                 mic.is_some_and(|m| !m.mute),
                 mic.map(|m| Act::Mute(true, !m.mute)),
             ),
             ("moon", cx.t("Dark", "داكن").into(), dark, None),
             ("layout-panel-left", cx.t("Zones", "المناطق").into(), cx.cfg.zones.on, None),
             ("languages", if cx.ar() { "English".into() } else { "العربية".into() }, false, None),
+            ("lamp", cx.t("Night light", "ضوء ليلي").into(), crate::modes::lit(cx), None),
+            (if cx.cfg.quiet { "bell-off" } else { "bell" }, cx.t("Quiet", "هدوء").into(), cx.cfg.quiet, None),
         ];
-        let w = (c.w - 16.0) / 3.0;
+        let w = (c.w - 24.0) / 4.0;
         for (i, (icon, label, on, a)) in cells.into_iter().enumerate() {
-            let b = rect(c.x + (i % 3) as f32 * (w + 8.0), r.y + 16.0 + (i / 3) as f32 * 72.0, w, 64.0);
+            let b = rect(c.x + (i % 4) as f32 * (w + 8.0), r.y + 16.0 + (i / 4) as f32 * 72.0, w, 64.0);
             let h = ui.hit(id("cell", i), b);
             ui.fill(b, 13.0, if on { t.accent.a(0.62) } else { t.fill.fade(1.3) });
             ui.stroke(b, 13.0, t.line, 1.0);
@@ -231,11 +233,54 @@ impl View for Control {
                     cx.cfg.general.arabic = !cx.cfg.general.arabic;
                     cx.act(Act::Relook);
                 }
+                (6, _) => {
+                    let on = crate::modes::lit(cx);
+                    crate::modes::by_hand(cx, !on);
+                }
+                (7, _) => {
+                    cx.cfg.quiet = !cx.cfg.quiet;
+                    cx.save();
+                    ui.again();
+                }
                 _ => {}
             }
         }
+        // ---- modes: a click on the one that is on brings everything back
+        let list: Vec<_> = cx.cfg.modes.list.iter().map(|m| (m.id.clone(), m.icon.clone(), dusk_core::modes::name(m, cx.ar()), crate::modes::about(cx, m))).collect();
+        let n = list.len() as f32 + 1.0;
+        let w = (c.w - 46.0 - (n - 1.0) * 6.0) / (n - 1.0).max(1.0);
+        for (i, (who, icon, name, about)) in list.into_iter().enumerate() {
+            let b = rect(c.x + i as f32 * (w + 6.0), r.y + 164.0, w, 46.0);
+            let on = cx.cfg.modes.now == who;
+            let h = ui.hit(id("mode", i), b);
+            ui.fill(b, 13.0, if on { t.accent.a(0.62) } else { t.fill.fade(1.3) });
+            ui.stroke(b, 13.0, t.line, 1.0);
+            ui.wash(id("mode", i), b, 13.0, &h);
+            if w > 64.0 {
+                ui.icon(&icon, b.x + 11.0, b.cy(), 17.0, t.text);
+                ui.text(rect(b.x + 34.0, b.y, b.w - 40.0, b.h), &name, Style::new(12.5, t.text));
+            } else {
+                ui.icon_in(&icon, b, 17.0, t.text);
+            }
+            let tip = if on {
+                cx.t("Click: back to how it was", "انقر: العودة كما كان").to_string()
+            } else if about.is_empty() {
+                cx.t("Choose what it does", "اختر ما يفعله").to_string()
+            } else {
+                format!("{name}: {about}")
+            };
+            ui.tip(id("mode", i), b, h.hover, &tip);
+            if h.click {
+                crate::modes::toggle(cx, &who);
+                ui.again();
+            }
+        }
+        if ui.icon_button(id("modes", 0), rect(c.r() - 38.0, r.y + 168.0, 38.0, 38.0), "settings-2", 17.0, cx.t("Modes and night light", "الأوضاع والضوء الليلي"))
+        {
+            cx.act(Act::App("settings", "modes".into()));
+        }
         // ---- sound
-        let mut y = r.y + 168.0;
+        let mut y = r.y + 226.0;
         match cx.volume {
             Some(v) => {
                 if ui.icon_button(id("mute", 0), rect(c.x - 4.0, y, 34.0, 34.0), volume_icon(cx.volume), 18.0, cx.t("Mute", "كتم")) {

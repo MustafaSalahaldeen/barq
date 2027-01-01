@@ -220,6 +220,7 @@ impl Start {
         let mut put = |what, name: String, about: String| v.push(Found { what, name, about, group: 0 });
         if cx.cfg.daily.orders
             && let Some(o) = orders::read(q, now, sun.as_ref())
+                .or_else(|| dusk_core::modes::find(q, &cx.cfg.modes).map(|i| Order { what: orders::Do::Mode, n: Some(i as f64), at: None }))
         {
             let (_, name, mut about) = daily::describe(cx, &o);
             if self.sure.as_ref() == Some(&o) {

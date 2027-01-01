@@ -26,6 +26,17 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
   public static void Nudge() { mouse_event(1, 1, 1, 0, IntPtr.Zero); mouse_event(1, -3, -3, 0, IntPtr.Zero); }
+  [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateDC(string d, string n, string o, IntPtr i);
+  [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr h);
+  [DllImport("gdi32.dll")] static extern bool GetDeviceGammaRamp(IntPtr h, [Out] ushort[] r);
+  [DllImport("gdi32.dll")] static extern bool SetDeviceGammaRamp(IntPtr h, ushort[] r);
+  static T With<T>(string d, Func<IntPtr, T> f) { IntPtr h = CreateDC(d, null, null, IntPtr.Zero); try { return f(h); } finally { DeleteDC(h); } }
+  // White in red, green and blue; whether this display takes a warmer table at all.
+  public static string White(string d) { return With(d, h => { var r = new ushort[768]; return GetDeviceGammaRamp(h, r) ? (r[255] >> 8) + " " + (r[511] >> 8) + " " + (r[767] >> 8) : "none"; }); }
+  public static bool Obeys(string d) { return With(d, h => { var r = new ushort[768]; if (!GetDeviceGammaRamp(h, r)) return false; var q = (ushort[])r.Clone();
+    for (int i = 512; i < 768; i++) q[i] = (ushort)(q[i] * 0.8); bool ok = SetDeviceGammaRamp(h, q); var s = new ushort[768]; ok = ok && GetDeviceGammaRamp(h, s) && s[767] != r[767]; SetDeviceGammaRamp(h, r); return ok; }); }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfo(uint a, uint n, System.Text.StringBuilder s, uint f);
+  public static string Wall() { var s = new System.Text.StringBuilder(1024); SystemParametersInfo(0x73, 1024, s, 0); return s.ToString(); }
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 }
 '@
@@ -42,7 +53,10 @@ if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 Copy-Item $Dir $tmp -Recurse
 New-Item (Join-Path $tmp 'portable.flag') | Out-Null
 New-Item -ItemType Directory (Join-Path $tmp 'data') | Out-Null
-"[daily]`ncorners = ['start', '', '', '']`nsound = false" | Set-Content (Join-Path $tmp 'data\dusk.toml') -Encoding utf8NoBOM
+$pic = Join-Path $tmp 'mode.png'
+$i = New-Object System.Drawing.Bitmap 64, 64; $g = [System.Drawing.Graphics]::FromImage($i); $g.Clear([System.Drawing.Color]::DarkGreen); $i.Save($pic); $g.Dispose(); $i.Dispose()
+$modes = "[modes]`n[[modes.list]]`nid = 'work'`nicon = 'briefcase'`nlook = 'light'`nquiet = true`nwall = '$pic'`n[[modes.list.apps]]`nname = 'Character Map'`npath = '$env:SystemRoot\System32\charmap.exe'`n[[modes.list.apps.spots]]`nat = [100, 200, 400, 500]`n"
+"$modes[daily]`ncorners = ['start', '', '', '']`nsound = false" | Set-Content (Join-Path $tmp 'data\dusk.toml') -Encoding utf8NoBOM
 $p = Start-Process (Join-Path $tmp 'dusk.exe') -PassThru
 Start-Sleep 8
 Check 'starts and keeps running' (-not $p.HasExited)
@@ -107,12 +121,38 @@ Check 'Start is closed' (-not (There 'start'))
 [void][W]::SetCursorPos(0, 0); [W]::Nudge(); Pump 1500
 Check 'a corner of the screen opens Start' (There 'start')
 [W]::Keys(0x1B); [void][W]::SetCursorPos(400, 400); Pump 800
+# ---- a mode, and back
+$cfg = Join-Path $tmp 'data\dusk.toml'
+$disp = [System.Windows.Forms.Screen]::PrimaryScreen.DeviceName; $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$wall = [W]::Wall(); Say "the wallpaper of Windows is '$wall'"
+[W]::Keys(0x11, 0x12, 0x31); Pump 10000; Shot 'live-mode'
+$n = Get-Process charmap -ErrorAction SilentlyContinue | Select-Object -First 1
+Check 'a mode opens its program' ($null -ne $n)
+if ($n) { Say "its window is at $([W]::Place($n.MainWindowHandle)), the free area is $($wa.X),$($wa.Y) $($wa.Width)x$($wa.Height)"
+    $r = New-Object W+R; [void][W]::GetWindowRect($n.MainWindowHandle, [ref]$r)
+    Check 'and puts it at its place' ([Math]::Abs($r.l - $wa.X - $wa.Width * 0.1) -lt 20 -and [Math]::Abs($r.t - $wa.Y - $wa.Height * 0.2) -lt 20) }
+$t = Get-Content $cfg -Raw
+Check 'the way back is written down' ($t -match 'now = "work"' -and $t -match 'look = "dark"')
+if ($t -match '"wall:') { Check 'the mode changes the wallpaper' ([W]::Wall() -eq $pic) } else { Say 'the wallpaper here is no single picture, so the mode left it alone' }
+[W]::Keys(0x11, 0x12, 0x31); Pump 3000; Shot 'live-mode-back'
+Check 'the same shortcut brings wallpaper and look back' ([W]::Wall() -eq $wall -and (Get-Content $cfg -Raw) -match 'now = ""' -and (Get-Content $cfg -Raw) -match 'mode = "Dark"')
+Get-Process charmap -ErrorAction SilentlyContinue | Stop-Process
 # ---- the worst case: killed while the taskbar of Windows is hidden
 $host_ = [W]::FindWindow('DuskWindow', 'Dusk host')
 Check 'answers to its name' ($host_ -ne [IntPtr]::Zero)
 [void][W]::PostMessage($host_, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 Check 'ends when asked' ($p.WaitForExit(8000))
-$cfg = Join-Path $tmp 'data\dusk.toml'
+# ---- night light: on, ended, and killed while it is on
+$white = [W]::White($disp); Say "white on $disp is $white"
+if ([W]::Obeys($disp)) {
+    "[night]`non = true`nwarm = 1.0`nsun = false`nfrom = 0`nto = 1439`nslow = 0" | Set-Content $cfg -Encoding utf8NoBOM
+    foreach ($how in 'asked', 'killed') {
+        $p = Start-Process (Join-Path $tmp 'dusk.exe') -PassThru; Pump 7000
+        $now = [W]::White($disp); Check "night light warms the display (white $now)" ($now -ne $white)
+        if ($how -eq 'asked') { [void][W]::PostMessage([W]::FindWindow('DuskWindow', 'Dusk host'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero); [void]$p.WaitForExit(8000) } else { Stop-Process $p -Force; Pump 3000 }
+        Check "its colors are back after Dusk was $how" ([W]::White($disp) -eq $white -and -not (Test-Path (Join-Path $tmp 'data\night.txt')))
+    }
+} else { Say 'this display takes no color table: the night light was not tried' }
 $bar = [W]::FindWindow('Shell_TrayWnd', [NullString]::Value)
 if ($bar -ne [IntPtr]::Zero -and [W]::IsWindowVisible($bar)) {
     # Dusk writes its settings only once something was changed, so this file is made here.

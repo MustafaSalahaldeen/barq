@@ -41,6 +41,24 @@ pub fn set_volume(level: f32) {
         }
     }
 }
+/// The speakers in use, by their stable name, and how loud they are.
+pub fn speakers() -> Option<(String, f32)> {
+    // SAFETY: COM is running on this thread; the name is freed by `take`.
+    unsafe {
+        let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let id = crate::util::take(e.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?.GetId().ok()?);
+        Some((id, volume()?.level))
+    }
+}
+/// Of speakers that need not be the ones in use.
+pub fn set_volume_of(id: &str, level: f32) -> Result<()> {
+    // SAFETY: COM is running on this thread; the value is kept inside its range.
+    unsafe {
+        let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let v: IAudioEndpointVolume = e.GetDevice(&HSTRING::from(id))?.Activate(CLSCTX_ALL, None)?;
+        v.SetMasterVolumeLevelScalar(level.clamp(0.0, 1.0), std::ptr::null())
+    }
+}
 pub fn set_mute(microphone: bool, on: bool) {
     // SAFETY: a plain switch.
     unsafe {

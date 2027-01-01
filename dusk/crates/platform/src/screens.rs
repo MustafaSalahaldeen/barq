@@ -4,6 +4,7 @@ use dusk_core::geom::PxRect;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::*;
+use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -109,6 +110,31 @@ pub fn set_wallpaper(s: Option<&Screen>, file: &str) -> Result<()> {
             Some(s) => d.SetWallpaper(&hs(&s.id), &hs(file)),
             None => d.SetWallpaper(None, &hs(file)),
         }
+    }
+}
+pub fn set_wallpaper_of(id: &str, file: &str) -> Result<()> {
+    // SAFETY: COM is running on this thread.
+    unsafe { CoCreateInstance::<_, IDesktopWallpaper>(&DesktopWallpaper, None, CLSCTX_ALL)?.SetWallpaper(&hs(id), &hs(file)) }
+}
+/// The picture of each display, but only if all of it can be brought back later: a slideshow, Spotlight and a plain
+/// color end when a picture is set, and nobody could start them again.
+pub fn wallpapers(all: &[Screen]) -> Option<Vec<(String, String)>> {
+    let kind = crate::util::Key::open(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers").and_then(|k| k.dword("BackgroundType"));
+    if kind.is_some_and(|k| k != 0) {
+        return None;
+    }
+    // SAFETY: COM is running on this thread.
+    unsafe {
+        let d: IDesktopWallpaper = CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL).ok()?;
+        if d.GetStatus().is_ok_and(|s| s.0 & DSS_SLIDESHOW.0 != 0) {
+            return None;
+        }
+        all.iter()
+            .map(|s| {
+                let p = crate::util::take(d.GetWallpaper(&hs(&s.id)).ok()?);
+                std::path::Path::new(&p).is_file().then(|| (s.id.clone(), p))
+            })
+            .collect()
     }
 }
 /// Makes another display the main one. The others keep their place beside it.

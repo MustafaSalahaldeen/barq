@@ -47,7 +47,7 @@ pub fn hide() -> bool {
     }
     // SAFETY: no arguments.
     let me = unsafe { GetCurrentProcessId() };
-    if std::fs::create_dir_all(data_dir()).is_err() || std::fs::write(&f, format!("by {me}\nbar {was}\n")).is_err() || !guard(me) {
+    if std::fs::create_dir_all(data_dir()).is_err() || std::fs::write(&f, format!("by {me}\nbar {was}\n")).is_err() || !guarded() {
         let _ = std::fs::remove_file(&f);
         return false; // without a guard it stays where it is
     }
@@ -72,7 +72,7 @@ pub fn parse_note(s: &str) -> Option<u32> {
 }
 /// Shows it whatever the notes say: for the recovery tool.
 pub fn force_show() {
-    restore();
+    put_back();
     all(SW_SHOWNA);
 }
 pub fn recovery_exe() -> Option<PathBuf> {
@@ -85,6 +85,19 @@ fn guard(pid: u32) -> bool {
     };
     std::process::Command::new(exe).args(["--guard", &pid.to_string()]).creation_flags(CREATE_NO_WINDOW.0 | DETACHED_PROCESS.0).spawn().is_ok()
 }
+/// A guard for what else is changed while Dusk runs. One is enough, it looks after everything.
+pub(crate) fn guarded() -> bool {
+    static ONE: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+    let mut one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: no arguments.
+    *one = *one || guard(unsafe { GetCurrentProcessId() });
+    *one
+}
+/// Everything that Dusk changes only while it runs: the taskbar and the colors of the displays.
+pub fn put_back() {
+    restore();
+    crate::gamma::restore(None);
+}
 /// What the guard does: sleeps until Dusk is gone, then tidies up if that is still needed.
 pub fn watch(pid: u32) {
     // SAFETY: the handle is closed by its guard.
@@ -94,6 +107,7 @@ pub fn watch(pid: u32) {
         }
     }
     std::thread::sleep(std::time::Duration::from_millis(300));
+    crate::gamma::restore(Some(pid));
     let mine = std::fs::read_to_string(note_file()).is_ok_and(|s| s.starts_with(&format!("by {pid}\n")));
     if mine && restore() {
         for _ in 0..12 {

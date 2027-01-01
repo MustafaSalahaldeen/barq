@@ -157,6 +157,60 @@ settings!(Daily {
     /// Folder for the photo card.
     photos: String = String::new(),
 });
+settings!(
+    /// Warmer displays in the evening. Off at first.
+    Night {
+        on: bool = false,
+        /// 0 to 1.
+        warm: f32 = 0.5,
+        /// From Maghrib to Fajr, once the town is known; otherwise between the two times below.
+        sun: bool = true,
+        /// Minutes after midnight.
+        from: i32 = 19 * 60,
+        to: i32 = 6 * 60,
+        /// Minutes from one to the other.
+        slow: i32 = 45,
+        /// A game gets its real colors.
+        games: bool = true,
+    }
+);
+settings!(
+    /// Where a window stood, in thousandths of the free area of its display.
+    Spot { display: String = String::new(), at: [i32; 4] = [0; 4], max: bool = false }
+);
+settings!(ModeApp {
+    name: String = String::new(),
+    /// The program itself: by this its windows are known.
+    path: String = String::new(),
+    /// What starts it, if that is something else, as with apps from the Store.
+    target: String = String::new(),
+    args: String = String::new(),
+    spots: Vec<Spot> = vec![],
+});
+settings!(ModeSet {
+    id: String = String::new(),
+    /// Empty: the name it has from the start, in the language of Dusk.
+    name: String = String::new(),
+    icon: String = String::new(),
+    /// Percent; below 0 the sound stays as it is.
+    volume: i32 = -1,
+    /// "dark", "light" or nothing.
+    look: String = String::new(),
+    /// A picture for all displays.
+    wall: String = String::new(),
+    quiet: bool = false,
+    apps: Vec<ModeApp> = vec![],
+});
+settings!(Modes {
+    /// Ctrl+Alt+1 and so on.
+    keys: bool = true,
+    /// Windows go to where they stood.
+    place: bool = true,
+    now: String = String::new(),
+    /// How things were before the first mode: the way back.
+    was: BTreeMap<String, String> = BTreeMap::new(),
+    list: Vec<ModeSet> = default_modes(),
+});
 settings!(Keys {
     start: String = "Ctrl+Alt+Space".into(),
     windows: String = "Ctrl+Alt+W".into(),
@@ -201,6 +255,10 @@ settings!(Config {
     money: Money = Money::default(),
     clipboard: Clipboard = Clipboard::default(),
     daily: Daily = Daily::default(),
+    /// No songs, hints and offers; what was asked for (timers, reminders, prayers) still comes.
+    quiet: bool = false,
+    night: Night = Night::default(),
+    modes: Modes = Modes::default(),
     /// By the stable name of the display, so they come back with it.
     displays: BTreeMap<String, Display> = BTreeMap::new(),
     pins: Vec<Pin> = default_pins(),
@@ -212,6 +270,11 @@ settings!(Config {
     places: BTreeMap<String, crate::geom::PxRect> = BTreeMap::new(),
 });
 
+pub fn default_modes() -> Vec<ModeSet> {
+    [("work", "briefcase"), ("study", "book-open"), ("play", "gamepad-2")]
+        .map(|(id, icon)| ModeSet { id: id.into(), icon: icon.into(), quiet: id == "study", ..Default::default() })
+        .to_vec()
+}
 pub fn default_pins() -> Vec<Pin> {
     [("File Explorer", "dusk:files"), ("Task Manager", "dusk:tasks"), ("Settings", "dusk:settings")]
         .map(|(a, b)| Pin { name: a.into(), target: b.into(), args: String::new() })
@@ -279,6 +342,11 @@ impl Config {
         self.daily.focus_min = self.daily.focus_min.clamp(5, 180);
         self.daily.break_min = self.daily.break_min.clamp(1, 60);
         self.daily.cities.retain(|c| crate::cities::by_id(c).is_some());
+        let n = &mut self.night;
+        n.warm = num(n.warm, 0.05, 1.0, 0.5);
+        (n.from, n.to, n.slow) = (n.from.rem_euclid(1440), n.to.rem_euclid(1440), n.slow.clamp(0, 120));
+        self.modes.list.retain(|m| !m.id.is_empty());
+        self.modes.list.truncate(9);
         self.zones.gap = self.zones.gap.clamp(0, 80);
         self.zones.margin = self.zones.margin.clamp(0, 80);
         self.zones.layouts.retain(Layout::valid);

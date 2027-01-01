@@ -33,6 +33,13 @@ pub enum Do {
     Next,
     Previous,
     Shot,
+    Night,
+    NightOff,
+    /// `n` is its place in the list.
+    Mode,
+    ModeEnd,
+    Quiet,
+    QuietOff,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Order {
@@ -64,6 +71,11 @@ const PHRASES: &[(Do, &str)] = &[
     (Do::MicOn, "unmute mic|unmute the mic|unmute my mic|mic on|unmute microphone|unmute the microphone|turn on the mic|افتح المايك|شغل المايك|رجع المايك|افتح المايكروفون"),
     (Do::Dark, "dark|dark mode|dark theme|go dark|windows dark|غامق|داكن|الوضع الغامق|الوضع الداكن|الوضع الليلي|وضع ليلي|دارك مود|خلي الويندوز غامق"),
     (Do::Bright, "light mode|light theme|windows light|dark mode off|الوضع الفاتح|وضع فاتح|لايت مود|خلي الويندوز فاتح"),
+    (Do::Night, "night light|night light on|turn on night light|turn on the night light|warm colors|warm screen|ضوء الليل|الضوء الليلي|شغل ضوء الليل|شغل الضوء الليلي|دفي الشاشة|الوان دافئة"),
+    (Do::NightOff, "night light off|turn off night light|turn off the night light|normal colors|طفي ضوء الليل|طفي الضوء الليلي|وقف الضوء الليلي|الوان عادية"),
+    (Do::ModeEnd, "normal mode|end the mode|end mode|stop mode|stop the mode|leave the mode|mode off|as it was|الوضع العادي|وقف الوضع|انهي الوضع|اطلع من الوضع|رجع كل شي|رجع زي ما كان"),
+    (Do::Quiet, "quiet|be quiet|do not disturb|don't disturb|dont disturb|عدم الازعاج|لا تزعجني|بدون ازعاج"),
+    (Do::QuietOff, "quiet off|disturb me|do not disturb off|الغي عدم الازعاج|وقف عدم الازعاج"),
     (Do::Focus, "focus|focus mode|start focus|start focusing|ركز|تركيز|ابدا تركيز|شغل التركيز|بدي اركز"),
     (Do::FocusEnd, "stop focus|end focus|stop focusing|focus off|وقف التركيز|الغي التركيز|خلص تركيز"),
     (Do::Play, "play music|play the music|resume music|شغل الموسيقى|شغل الاغنية|كمل الاغنية"),
@@ -283,6 +295,12 @@ mod tests {
         ("set brightness to 60 percent", Do::Light, 60.0, 0),
         ("mute the mic", Do::MicOff, -1.0, 0),
         ("focus", Do::Focus, -1.0, 0),
+        ("turn on the night light", Do::Night, -1.0, 0),
+        ("night light off", Do::NightOff, -1.0, 0),
+        ("الضوء الليلي", Do::Night, -1.0, 0),
+        ("طفي الضوء الليلي", Do::NightOff, -1.0, 0),
+        ("رجّع كل شي", Do::ModeEnd, -1.0, 0),
+        ("do not disturb", Do::Quiet, -1.0, 0),
         ("pause", Do::Pause, -1.0, 0),
         ("next song", Do::Next, -1.0, 0),
         ("screenshot", Do::Shot, -1.0, 0),

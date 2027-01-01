@@ -1,18 +1,19 @@
 # Feature parity
 
 Every module of Barq 0.11.0 against Dusk. **Dusk is a redesign of the desktop, not yet a replacement for all of Barq:**
-of 113 modules with a feature, 31 are carried over, 17 partly, 65 not. Barq therefore stays in this repository, complete, and
+of 113 modules with a feature, 32 are carried over, 18 partly, 63 not. Barq therefore stays in this repository, complete, and
 can run on the same PC (with one of the two bars switched off).
 
 "Tested" says how: *tests* are automatic ones, *Wine* means used in the running program under Wine, which is not Windows.
 What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
 
-## Carried over (31)
+## Carried over (32)
 
 | Feature | Barq | Dusk | Tested | Limits |
 |---|---|---|---|---|
 | Windows, pinned and installed programs, icons | `apps.cpp` | `platform/wins.rs`, `platform/apps.rs` | Wine |  |
 | Backup of all settings | `archive.cpp` | Settings, export and import | tests, Wine | Settings only, in TOML |
+| Night light | `night.cpp` | `core/night.rs`, `platform/gamma.rs` | tests | Own times as well; no effect on displays whose driver refuses, or in HDR |
 | Arranging by hand | `arrange.cpp` | Dock and cards by dragging, bar in the settings | Wine |  |
 | Who uses the net | `conns.cpp` | Task Manager, Network and Connections | Wine | Amount per program is not measurable without an administrator |
 | What takes up room, health of disks | `disks.cpp` | Task Manager, Drives and Storage | Wine |  |
@@ -65,7 +66,7 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Cleaning, quieter Windows, startup, installing | `tools.cpp` | Startup in Task Manager, `dusk-recovery.exe --install` | Wine | No cleaning: Dusk never deletes by itself |
 | Zones, always in front, corners | `wintools.cpp` | `zones.rs`, title bar and navigator menus | Wine | No see-through windows |
 
-## Not carried over (65)
+## Not carried over (63)
 
 | Feature | Barq | Note |
 |---|---|---|
@@ -97,11 +98,9 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Layered wallpapers | `made.cpp` |  |
 | Cards of one's own | `mine.cpp` |  |
 | Small games | `minis.cpp` |  |
-| Modes (work, study, play) | `modes.cpp` |  |
 | Good morning card | `morning.cpp` |  |
 | A home for every program | `nest.cpp` | Dusk remembers only its own windows |
 | Notifications of Windows in the island | `news.cpp` |  |
-| Night light | `night.cpp` |  |
 | Occasions and birthdays | `occasion.cpp` |  |
 | Start that learns by the hour | `often.cpp` |  |
 | Care for OLED screens | `oled.cpp` |  |

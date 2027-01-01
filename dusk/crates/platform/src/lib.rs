@@ -9,6 +9,7 @@ pub mod bench;
 pub mod brightness;
 pub mod disks;
 pub mod files;
+pub mod gamma;
 pub mod hardware;
 pub mod input;
 pub mod install;

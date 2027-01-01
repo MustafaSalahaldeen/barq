@@ -329,6 +329,7 @@ impl Cx {
         };
         if let Some((en, ar)) = what
             && self.cfg.tasks.alerts
+            && !self.cfg.quiet
             && self.alerted.is_none_or(|t| t.elapsed().as_secs() > 600)
         {
             self.alerted = Some(Instant::now());

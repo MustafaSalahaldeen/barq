@@ -22,6 +22,8 @@ fn reset() -> std::io::Result<()> {
     let d = util::data_dir();
     let f = d.join("dusk.toml");
     if f.exists() {
+        let _com = util::Com::window();
+        install::give_back(&f);
         std::fs::rename(&f, d.join("dusk.before-reset.toml"))?;
     }
     Ok(())

@@ -113,12 +113,22 @@ fn shortcut(exe: &Path, at: &Path) -> windows::core::Result<()> {
         l.cast::<IPersistFile>()?.Save(&hs(&at.display().to_string()), true)
     }
 }
+/// The wallpapers from before a mode. Written down in these settings, so call it before they are put aside.
+pub fn give_back(settings: &Path) {
+    let Some(c) = std::fs::read_to_string(settings).ok().and_then(|s| dusk_core::config::Config::from_toml(&s)) else { return };
+    for (k, v) in c.modes.was {
+        if let Some(s) = k.strip_prefix("wall:") {
+            let _ = crate::screens::set_wallpaper_of(s, &v);
+        }
+    }
+}
 /// The settings stay. Returns where they are.
 pub fn uninstall() -> Result<PathBuf, String> {
     if !end_running() {
         return Err("Dusk is still running. End it first.".into());
     }
     taskbar::force_show();
+    give_back(&crate::util::data_dir().join("dusk.toml"));
     session::set_autostart(false).map_err(|e| e.message())?;
     if let Some(l) = link().filter(|l| l.exists()) {
         std::fs::remove_file(l).map_err(|e| e.to_string())?;

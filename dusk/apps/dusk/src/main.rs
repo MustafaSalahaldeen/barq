@@ -10,6 +10,7 @@ mod dock;
 mod files;
 mod files_view;
 mod menu;
+mod modes;
 mod panels;
 mod settings;
 mod shell;
@@ -58,15 +59,15 @@ fn main() {
     let Some(_one) = session::only_one("Dusk desktop") else { return };
     std::panic::set_hook(Box::new(|i| {
         util::log(&format!("stopped by a fault: {i}"));
-        // Whatever happens to us, the taskbar of Windows comes back. The guard does the same should this fail.
+        // Whatever happens to us, the taskbar of Windows and the colors come back. The guard does the same should this fail.
         if std::thread::current().name() == Some("main") {
-            taskbar::restore();
+            taskbar::put_back();
         }
     }));
     let dir = util::data_dir();
     let _ = std::fs::create_dir_all(&dir);
     // Left over from a day on which neither we nor the guard could tidy up.
-    taskbar::restore();
+    taskbar::put_back();
     let safe = has("--safe") || taskbar::crashes(&dir, 1) > 3;
     let mut s = match Shell::new(None) {
         Ok(s) => s,
@@ -110,6 +111,7 @@ fn main() {
     let again = with(|s| s.restart).unwrap_or(false);
     // Windows, the strip at the top and the shortcuts go with it.
     APP.set(None);
+    dusk_platform::gamma::end();
     taskbar::restore();
     if again && let Ok(e) = std::env::current_exe() {
         let _ = std::process::Command::new(e).arg("--restarted").spawn();
