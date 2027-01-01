@@ -24,7 +24,12 @@ const PAGES: [(&str, &str, &str, &str); 12] = [
     ("recovery", "shield-check", "Recovery and about", "الاستعادة وحول"),
 ];
 const ACCENTS: [u32; 8] = [0x409CFF, 0x5B8CFF, 0xAC91FF, 0xE879C6, 0xFF6577, 0xFF9F5A, 0x3FC79A, 0x35BFD6];
-const LEFT: [(&str, &str, &str); 4] = [("app", "Program in front", "البرنامج الحالي"), ("media", "Music", "الموسيقى"), ("prayer", "Next prayer", "الصلاة القادمة"), ("numbers", "Processor and memory", "المعالج والذاكرة")];
+const LEFT: [(&str, &str, &str); 4] = [
+    ("app", "Program in front", "البرنامج الحالي"),
+    ("media", "Music", "الموسيقى"),
+    ("prayer", "Next prayer", "الصلاة القادمة"),
+    ("numbers", "Processor and memory", "المعالج والذاكرة"),
+];
 const RIGHT: [(&str, &str, &str); 9] = [
     ("search", "Search", "بحث"),
     ("windows", "Window navigator", "متصفح النوافذ"),
@@ -178,7 +183,12 @@ impl Settings {
         cx.file.with_file_name("profiles")
     }
     fn read_profiles(&mut self, cx: &Cx) {
-        self.profiles = std::fs::read_dir(Self::profile_dir(cx)).into_iter().flatten().flatten().filter_map(|f| f.file_name().to_str()?.strip_suffix(".toml").map(String::from)).collect();
+        self.profiles = std::fs::read_dir(Self::profile_dir(cx))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|f| f.file_name().to_str()?.strip_suffix(".toml").map(String::from))
+            .collect();
         self.profiles.sort();
     }
     /// Takes settings from elsewhere. Notes and places of windows are not settings and stay.
@@ -310,7 +320,16 @@ impl View for Settings {
                     1 => self.take(cx, std::path::Path::new(&p)),
                     _ => {
                         let s = cx.screens.iter().find(|s| s.id == whom).cloned();
-                        cx.work.run(move || screens::set_wallpaper(s.as_ref(), &p).is_ok(), |ok, cx, _| if ok { cx.act(Act::Relook) } else { cx.say(cx.t("Windows did not take this picture", "لم يقبل ويندوز هذه الصورة").to_string()) });
+                        cx.work.run(
+                            move || screens::set_wallpaper(s.as_ref(), &p).is_ok(),
+                            |ok, cx, _| {
+                                if ok {
+                                    cx.act(Act::Relook)
+                                } else {
+                                    cx.say(cx.t("Windows did not take this picture", "لم يقبل ويندوز هذه الصورة").to_string())
+                                }
+                            },
+                        );
                     }
                 }
             }
@@ -365,10 +384,23 @@ impl Settings {
         match page {
             "general" => {
                 let g = &mut cx.cfg.general;
-                look |= r.pick(ui, "languages", l("Language", "اللغة"), l("Of Dusk itself. Windows keeps its own.", "لغة Dusk فقط. يبقى ويندوز كما هو."), &mut g.arabic, &[("English", false), ("العربية", true)]);
+                look |= r.pick(
+                    ui,
+                    "languages",
+                    l("Language", "اللغة"),
+                    l("Of Dusk itself. Windows keeps its own.", "لغة Dusk فقط. يبقى ويندوز كما هو."),
+                    &mut g.arabic,
+                    &[("English", false), ("العربية", true)],
+                );
                 look |= r.toggle(ui, "clock", l("24-hour clock", "نظام 24 ساعة"), "", &mut g.clock_24h);
                 look |= r.toggle(ui, "timer", l("Show seconds", "إظهار الثواني"), l("In the upper bar", "في الشريط العلوي"), &mut cx.cfg.bar.seconds);
-                if r.toggle(ui, "power", l("Start with Windows", "التشغيل مع ويندوز"), l("Only for you. No administrator rights are needed.", "لحسابك فقط ودون صلاحيات المسؤول."), &mut self.auto) {
+                if r.toggle(
+                    ui,
+                    "power",
+                    l("Start with Windows", "التشغيل مع ويندوز"),
+                    l("Only for you. No administrator rights are needed.", "لحسابك فقط ودون صلاحيات المسؤول."),
+                    &mut self.auto,
+                ) {
                     if let Err(e) = session::set_autostart(self.auto) {
                         cx.say(e.message());
                     }
@@ -377,14 +409,33 @@ impl Settings {
                     save = true;
                 }
                 let mut hide = cx.cfg.general.hide_taskbar;
-                if r.toggle(ui, "panel-left", l("Hide the Windows taskbar", "إخفاء شريط مهام ويندوز"), l("While Dusk runs. It comes back when Dusk ends, even after a crash.", "أثناء عمل Dusk. ويعود عند إغلاقه حتى بعد الأعطال."), &mut hide) {
+                if r.toggle(
+                    ui,
+                    "panel-left",
+                    l("Hide the Windows taskbar", "إخفاء شريط مهام ويندوز"),
+                    l("While Dusk runs. It comes back when Dusk ends, even after a crash.", "أثناء عمل Dusk. ويعود عند إغلاقه حتى بعد الأعطال."),
+                    &mut hide,
+                ) {
                     cx.act(Act::ExplorerBar(hide));
                 }
-                save |= r.toggle(ui, "gauge", l("Gaming mode", "وضع الألعاب"), l("Something that fills the screen gets everything: Dusk hides and stops measuring.", "عند ملء الشاشة يختفي Dusk ويوقف القياس."), &mut cx.cfg.general.gaming_mode);
+                save |= r.toggle(
+                    ui,
+                    "gauge",
+                    l("Gaming mode", "وضع الألعاب"),
+                    l("Something that fills the screen gets everything: Dusk hides and stops measuring.", "عند ملء الشاشة يختفي Dusk ويوقف القياس."),
+                    &mut cx.cfg.general.gaming_mode,
+                );
             }
             "appearance" => {
                 let a = &mut cx.cfg.appearance;
-                look |= r.pick(ui, "moon", l("Mode", "الوضع"), l("System follows Windows", "النظام يتبع ويندوز"), &mut a.mode, &[(l("Dark", "داكن"), Mode::Dark), (l("Light", "فاتح"), Mode::Light), (l("System", "النظام"), Mode::System)]);
+                look |= r.pick(
+                    ui,
+                    "moon",
+                    l("Mode", "الوضع"),
+                    l("System follows Windows", "النظام يتبع ويندوز"),
+                    &mut a.mode,
+                    &[(l("Dark", "داكن"), Mode::Dark), (l("Light", "فاتح"), Mode::Light), (l("System", "النظام"), Mode::System)],
+                );
                 if let Some(c) = r.row(ui, "palette", l("Accent color", "لون التمييز"), "") {
                     for (i, k) in ACCENTS.iter().enumerate() {
                         let b = rect(c.r() - 18.0 - (ACCENTS.len() - i) as f32 * 32.0 + 4.0, c.cy() - 13.0, 26.0, 26.0);
@@ -401,15 +452,36 @@ impl Settings {
                 }
                 let pc = |v: f32| format!("{:.0}%", v * 100.0);
                 look |= r.slider(ui, "type", l("Size", "الحجم"), l("On top of what fits each display", "إضافة إلى ما يناسب كل شاشة"), &mut a.scale, 0.7, 1.5, pc);
-                look |= r.slider(ui, "layers", l("Glass tint", "تعتيم الزجاج"), l("Less lets more of the wallpaper through", "الأقل يُظهر الخلفية أكثر"), &mut a.tint, 0.0, 1.0, pc);
+                look |= r.slider(
+                    ui,
+                    "layers",
+                    l("Glass tint", "تعتيم الزجاج"),
+                    l("Less lets more of the wallpaper through", "الأقل يُظهر الخلفية أكثر"),
+                    &mut a.tint,
+                    0.0,
+                    1.0,
+                    pc,
+                );
                 look |= r.slider(ui, "circle", l("Blur", "الضبابية"), "", &mut a.blur, 0.0, 48.0, |v| format!("{v:.0}"));
                 look |= r.slider(ui, "sun", l("Color behind glass", "تشبع الألوان خلف الزجاج"), "", &mut a.saturation, 0.0, 2.0, pc);
                 r.head(ui, l("Easier to see", "سهولة الرؤية"));
-                look |= r.toggle(ui, "square", l("Reduce transparency", "تقليل الشفافية"), l("Solid surfaces instead of glass", "أسطح مصمتة بدل الزجاج"), &mut a.reduce_transparency);
+                look |= r.toggle(
+                    ui,
+                    "square",
+                    l("Reduce transparency", "تقليل الشفافية"),
+                    l("Solid surfaces instead of glass", "أسطح مصمتة بدل الزجاج"),
+                    &mut a.reduce_transparency,
+                );
                 look |= r.toggle(ui, "eye", l("High contrast", "تباين عالٍ"), l("Brighter text and clear edges", "نص أوضح وحواف بارزة"), &mut a.high_contrast);
                 look |= r.toggle(ui, "activity", l("Reduce motion", "تقليل الحركة"), l("Things appear at once", "تظهر العناصر مباشرة"), &mut a.reduce_motion);
                 let mut gpu = a.gpu;
-                if r.toggle(ui, "gpu", l("Draw with the graphics card", "الرسم بكرت الشاشة"), l("From the next start on. Uses more memory.", "من التشغيل القادم. يستهلك ذاكرة أكثر."), &mut gpu) {
+                if r.toggle(
+                    ui,
+                    "gpu",
+                    l("Draw with the graphics card", "الرسم بكرت الشاشة"),
+                    l("From the next start on. Uses more memory.", "من التشغيل القادم. يستهلك ذاكرة أكثر."),
+                    &mut gpu,
+                ) {
                     a.gpu = gpu;
                     save = true;
                 }
@@ -419,11 +491,32 @@ impl Settings {
                     let name = cx.screen_name(&s);
                     r.head(ui, &format!("{name} · {} × {} · {} Hz", s.full.w, s.full.h, s.hz));
                     let d = cx.cfg.displays.entry(s.id.clone()).or_default();
-                    look |= r.slider(ui, "maximize", &format!("{} · {name}", l("Size", "الحجم")), l("Of everything Dusk shows there", "لكل ما يعرضه Dusk عليها"), &mut d.scale, 0.6, 1.6, |v| format!("{:.0}%", v * 100.0));
+                    look |= r.slider(
+                        ui,
+                        "maximize",
+                        &format!("{} · {name}", l("Size", "الحجم")),
+                        l("Of everything Dusk shows there", "لكل ما يعرضه Dusk عليها"),
+                        &mut d.scale,
+                        0.6,
+                        1.6,
+                        |v| format!("{:.0}%", v * 100.0),
+                    );
                     look |= r.toggle(ui, "panels-top-left", &format!("{} · {name}", l("Upper bar", "الشريط العلوي")), "", &mut d.bar);
-                    look |= r.toggle(ui, "app-window", &format!("{} · {name}", l("Dock", "المرسى")), l("If it is not only on the main display", "إن لم يكن على الرئيسية فقط"), &mut d.dock);
+                    look |= r.toggle(
+                        ui,
+                        "app-window",
+                        &format!("{} · {name}", l("Dock", "المرسى")),
+                        l("If it is not only on the main display", "إن لم يكن على الرئيسية فقط"),
+                        &mut d.dock,
+                    );
                 }
-                match r.buttons(ui, "monitor", l("Resolution and order", "الدقة والترتيب"), l("Windows keeps these", "يتولاها ويندوز"), &[("eye", l("Identify", "تعريف"), Btn::Glass), ("external-link", l("Open", "فتح"), Btn::Glass)]) {
+                match r.buttons(
+                    ui,
+                    "monitor",
+                    l("Resolution and order", "الدقة والترتيب"),
+                    l("Windows keeps these", "يتولاها ويندوز"),
+                    &[("eye", l("Identify", "تعريف"), Btn::Glass), ("external-link", l("Open", "فتح"), Btn::Glass)],
+                ) {
                     Some(0) => cx.act(Act::Identify),
                     Some(_) => cx.act(Act::Open(Pin { name: "Windows".into(), target: "ms-settings:display".into(), args: String::new() })),
                     None => {}
@@ -433,7 +526,13 @@ impl Settings {
                 let b = &mut cx.cfg.bar;
                 look |= r.toggle(ui, "panels-top-left", l("Upper bar", "الشريط العلوي"), "", &mut b.on);
                 look |= r.toggle(ui, "monitor", l("Upper bar on every display", "الشريط على كل الشاشات"), "", &mut b.all_screens);
-                look |= r.toggle(ui, "maximize", l("Keep room for the bar", "حجز مكان للشريط"), l("Maximized windows end below it", "تنتهي النوافذ المكبرة أسفله"), &mut b.reserve);
+                look |= r.toggle(
+                    ui,
+                    "maximize",
+                    l("Keep room for the bar", "حجز مكان للشريط"),
+                    l("Maximized windows end below it", "تنتهي النوافذ المكبرة أسفله"),
+                    &mut b.reserve,
+                );
                 r.head(ui, l("At the start", "في البداية"));
                 look |= parts(ui, r, &mut b.left, &LEFT, l);
                 r.head(ui, l("At the end", "في النهاية"));
@@ -443,10 +542,25 @@ impl Settings {
                 let d = &mut cx.cfg.dock;
                 look |= r.toggle(ui, "app-window", l("Dock", "المرسى"), "", &mut d.on);
                 look |= r.toggle(ui, "monitor", l("Dock on every display", "المرسى على كل الشاشات"), "", &mut d.all_screens);
-                look |= r.pick(ui, "eye", l("Hide", "الإخفاء"), l("Smart: while a window needs the room", "الذكي: عندما تحتاج نافذة إلى المكان"), &mut d.hide, &[(l("Never", "أبدًا"), Hide::Never), (l("Smart", "ذكي"), Hide::Smart), (l("Always", "دائمًا"), Hide::Always)]);
-                look |= r.toggle(ui, "activity", l("Show running programs", "إظهار البرامج المفتوحة"), l("Also those that are not pinned", "حتى غير المثبتة"), &mut d.show_running);
+                look |= r.pick(
+                    ui,
+                    "eye",
+                    l("Hide", "الإخفاء"),
+                    l("Smart: while a window needs the room", "الذكي: عندما تحتاج نافذة إلى المكان"),
+                    &mut d.hide,
+                    &[(l("Never", "أبدًا"), Hide::Never), (l("Smart", "ذكي"), Hide::Smart), (l("Always", "دائمًا"), Hide::Always)],
+                );
+                look |= r.toggle(
+                    ui,
+                    "activity",
+                    l("Show running programs", "إظهار البرامج المفتوحة"),
+                    l("Also those that are not pinned", "حتى غير المثبتة"),
+                    &mut d.show_running,
+                );
                 look |= r.slider(ui, "image", l("Icon size", "حجم الأيقونات"), "", &mut d.icon, 32.0, 72.0, |v| format!("{v:.0}"));
-                look |= r.slider(ui, "search", l("Magnification", "التكبير"), l("Under the mouse", "تحت المؤشر"), &mut d.magnify, 0.0, 0.8, |v| format!("{:.0}%", v * 100.0));
+                look |= r.slider(ui, "search", l("Magnification", "التكبير"), l("Under the mouse", "تحت المؤشر"), &mut d.magnify, 0.0, 0.8, |v| {
+                    format!("{:.0}%", v * 100.0)
+                });
             }
             "desktop" => {
                 r.head(ui, l("Cards on the desktop", "بطاقات سطح المكتب"));
@@ -462,14 +576,26 @@ impl Settings {
                     };
                     let mut on = cx.cfg.widgets.iter().any(|w| w.kind == k);
                     if r.toggle(ui, icon, l(en, a), "", &mut on) {
-                        if on { crate::desk::add(cx, k) } else { cx.cfg.widgets.retain(|w| w.kind != k) }
+                        if on {
+                            crate::desk::add(cx, k)
+                        } else {
+                            cx.cfg.widgets.retain(|w| w.kind != k)
+                        }
                         look = true;
                     }
                 }
                 r.head(ui, l("Wallpaper", "الخلفية"));
                 for s in cx.screens.clone() {
                     let n = cx.screen_name(&s);
-                    if r.buttons(ui, "image", &format!("{} · {n}", l("Wallpaper", "الخلفية")), l("Changes the wallpaper of Windows", "يغيّر خلفية ويندوز"), &[("folder-open", l("Choose", "اختيار"), Btn::Glass)]).is_some() {
+                    if r.buttons(
+                        ui,
+                        "image",
+                        &format!("{} · {n}", l("Wallpaper", "الخلفية")),
+                        l("Changes the wallpaper of Windows", "يغيّر خلفية ويندوز"),
+                        &[("folder-open", l("Choose", "اختيار"), Btn::Glass)],
+                    )
+                    .is_some()
+                    {
                         self.ask(cx, 2, &s.id, false, "", "*.jpg;*.jpeg;*.png;*.bmp;*.webp");
                     }
                 }
@@ -477,16 +603,27 @@ impl Settings {
             "prayer" => self.prayer(ui, cx, r, &mut look, &mut save),
             "zones" => {
                 let z = &mut cx.cfg.zones;
-                if r.toggle(ui, "layout-grid", l("Zones", "المناطق"), l("Windows that are dragged snap into them", "تنطبق فيها النوافذ عند سحبها"), &mut z.on) {
+                if r.toggle(ui, "layout-grid", l("Zones", "المناطق"), l("Windows that are dragged snap into them", "تنطبق فيها النوافذ عند سحبها"), &mut z.on)
+                {
                     save = true;
                     cx.cmds.push(Act::Keys);
                 }
                 let mut k = ["shift", "ctrl", "alt"].iter().position(|k| *k == z.key).unwrap_or(0);
-                if r.pick(ui, "keyboard", l("Key while dragging", "المفتاح أثناء السحب"), l("The zones show while it is held", "تظهر المناطق أثناء الضغط عليه"), &mut k, &[("Shift", 0), ("Ctrl", 1), ("Alt", 2)]) {
+                if r.pick(
+                    ui,
+                    "keyboard",
+                    l("Key while dragging", "المفتاح أثناء السحب"),
+                    l("The zones show while it is held", "تظهر المناطق أثناء الضغط عليه"),
+                    &mut k,
+                    &[("Shift", 0), ("Ctrl", 1), ("Alt", 2)],
+                ) {
                     z.key = ["shift", "ctrl", "alt"][k].into();
                     save = true;
                 }
-                for (icon, n, v) in [("columns-3", l("Space between zones", "المسافة بين المناطق"), &mut z.gap), ("maximize", l("Space at the edge", "المسافة عند الحافة"), &mut z.margin)] {
+                for (icon, n, v) in [
+                    ("columns-3", l("Space between zones", "المسافة بين المناطق"), &mut z.gap),
+                    ("maximize", l("Space at the edge", "المسافة عند الحافة"), &mut z.margin),
+                ] {
                     let mut f = *v as f32;
                     if r.slider(ui, icon, n, "", &mut f, 0.0, 48.0, |v| format!("{v:.0}")) {
                         *v = f.round() as i32;
@@ -502,31 +639,74 @@ impl Settings {
                         let k = rect(b.r() - 14.0 - w, b.cy() - 17.0, w, 34.0);
                         if ui.button(id(&s.id, 3), k, "chevron-down", &now, Btn::Glass) {
                             self.choice = Some(Choice::Zone(s.id.clone()));
-                            let v = cx.cfg.zones.layouts.iter().enumerate().map(|(i, x)| Item::new("layout-grid", x.name.clone(), Act::Tell(i as u32)).checked(x.name == now)).collect();
+                            let v = cx
+                                .cfg
+                                .zones
+                                .layouts
+                                .iter()
+                                .enumerate()
+                                .map(|(i, x)| Item::new("layout-grid", x.name.clone(), Act::Tell(i as u32)).checked(x.name == now))
+                                .collect();
                             let at = cx.px(ui, k.x, k.b() + 4.0);
                             cx.act(Act::Menu(v, at));
                         }
                     }
                 }
-                if r.buttons(ui, "pencil", l("Layouts", "التخطيطات"), l("Make your own, for any display", "أنشئ تخطيطاتك لأي شاشة"), &[("layout-grid", l("Open the editor", "فتح المحرر"), Btn::Primary)]).is_some() {
+                if r.buttons(
+                    ui,
+                    "pencil",
+                    l("Layouts", "التخطيطات"),
+                    l("Make your own, for any display", "أنشئ تخطيطاتك لأي شاشة"),
+                    &[("layout-grid", l("Open the editor", "فتح المحرر"), Btn::Primary)],
+                )
+                .is_some()
+                {
                     cx.act(Act::ZoneEditor);
                 }
             }
             "apps" => {
                 r.head(ui, l("File Explorer", "مستكشف الملفات"));
                 let f = &mut cx.cfg.files;
-                save |= r.pick(ui, "list", l("View", "العرض"), "", &mut f.view, &[(l("Details", "تفاصيل"), Look::Details), (l("Icons", "أيقونات"), Look::Grid), (l("List", "قائمة"), Look::List), (l("Columns", "أعمدة"), Look::Columns)]);
+                save |= r.pick(
+                    ui,
+                    "list",
+                    l("View", "العرض"),
+                    "",
+                    &mut f.view,
+                    &[
+                        (l("Details", "تفاصيل"), Look::Details),
+                        (l("Icons", "أيقونات"), Look::Grid),
+                        (l("List", "قائمة"), Look::List),
+                        (l("Columns", "أعمدة"), Look::Columns),
+                    ],
+                );
                 save |= r.toggle(ui, "eye", l("Show hidden files", "إظهار الملفات المخفية"), "", &mut f.hidden);
                 save |= r.toggle(ui, "panel-right", l("Preview", "المعاينة"), "", &mut f.preview);
-                save |= r.toggle(ui, "trash-2", l("Ask before deleting", "السؤال قبل الحذف"), l("Deleting for good always asks", "الحذف النهائي يسأل دائمًا"), &mut f.confirm_delete);
+                save |= r.toggle(
+                    ui,
+                    "trash-2",
+                    l("Ask before deleting", "السؤال قبل الحذف"),
+                    l("Deleting for good always asks", "الحذف النهائي يسأل دائمًا"),
+                    &mut f.confirm_delete,
+                );
                 r.head(ui, l("Task Manager", "مدير المهام"));
                 let k = &mut cx.cfg.tasks;
                 save |= r.pick(ui, "refresh-cw", l("Measure", "القياس"), "", &mut k.interval_ms, &[("0.5 s", 500), ("1 s", 1000), ("2 s", 2000), ("5 s", 5000)]);
-                save |= r.toggle(ui, "bell", l("Tell me when something runs out", "التنبيه عند نفاد الموارد"), l("Memory, processor or a drive, while they are measured", "الذاكرة أو المعالج أو القرص أثناء القياس"), &mut k.alerts);
+                save |= r.toggle(
+                    ui,
+                    "bell",
+                    l("Tell me when something runs out", "التنبيه عند نفاد الموارد"),
+                    l("Memory, processor or a drive, while they are measured", "الذاكرة أو المعالج أو القرص أثناء القياس"),
+                    &mut k.alerts,
+                );
                 let now = crate::tasks::PAGES.iter().find(|p| p.0 == k.first).map_or("", |p| l(p.2, p.3));
                 if r.buttons(ui, "app-window", l("Opens with", "يفتح على"), "", &[("chevron-down", now, Btn::Glass)]).is_some() {
                     self.choice = Some(Choice::FirstPage);
-                    let v = crate::tasks::PAGES.iter().enumerate().map(|(i, p)| Item::new(p.1, l(p.2, p.3), Act::Tell(i as u32)).checked(p.0 == cx.cfg.tasks.first)).collect();
+                    let v = crate::tasks::PAGES
+                        .iter()
+                        .enumerate()
+                        .map(|(i, p)| Item::new(p.1, l(p.2, p.3), Act::Tell(i as u32)).checked(p.0 == cx.cfg.tasks.first))
+                        .collect();
                     let at = cx.px(ui, ui.mouse().0 - 160.0, ui.mouse().1 + 16.0);
                     cx.act(Act::Menu(v, at));
                 }
@@ -536,7 +716,13 @@ impl Settings {
                     let (en, a, v) = key_of(cx, i);
                     let v = v.clone();
                     let here = self.catching == Some(i);
-                    let about = if here { l("Press the keys now. Esc leaves it, Delete switches it off.", "اضغط المفاتيح الآن. Esc للإلغاء وDelete للتعطيل.") } else if i == 6 { l("With an arrow. Write only what is held.", "مع سهم. المفاتيح المضغوطة فقط.") } else { "" };
+                    let about = if here {
+                        l("Press the keys now. Esc leaves it, Delete switches it off.", "اضغط المفاتيح الآن. Esc للإلغاء وDelete للتعطيل.")
+                    } else if i == 6 {
+                        l("With an arrow. Write only what is held.", "مع سهم. المفاتيح المضغوطة فقط.")
+                    } else {
+                        ""
+                    };
                     if i == 6 {
                         let mut k = ["Ctrl+Alt", "Win+Ctrl", ""].iter().position(|k| *k == v).unwrap_or(0);
                         if r.pick(ui, "keyboard", l(en, a), about, &mut k, &[("Ctrl+Alt", 0), ("Win+Ctrl", 1), (l("Off", "معطل"), 2)]) {
@@ -546,7 +732,13 @@ impl Settings {
                         }
                         continue;
                     }
-                    let s = if here { l("Listening…", "بانتظار المفاتيح…").to_string() } else if v.is_empty() { l("Off", "معطل").into() } else { v };
+                    let s = if here {
+                        l("Listening…", "بانتظار المفاتيح…").to_string()
+                    } else if v.is_empty() {
+                        l("Off", "معطل").into()
+                    } else {
+                        v
+                    };
                     if r.buttons(ui, "keyboard", l(en, a), about, &[("", &s, if here { Btn::Primary } else { Btn::Glass })]).is_some() {
                         self.catching = if here { None } else { Some(i) };
                         ui.mem.focus = None;
@@ -555,13 +747,20 @@ impl Settings {
                 }
             }
             "backup" => {
-                match r.buttons(ui, "save", l("All settings as a file", "كل الإعدادات في ملف"), l("To keep or to take to another PC", "للحفظ أو النقل إلى جهاز آخر"), &[("arrow-up", l("Export", "تصدير"), Btn::Glass), ("download", l("Import", "استيراد"), Btn::Glass)]) {
+                match r.buttons(
+                    ui,
+                    "save",
+                    l("All settings as a file", "كل الإعدادات في ملف"),
+                    l("To keep or to take to another PC", "للحفظ أو النقل إلى جهاز آخر"),
+                    &[("arrow-up", l("Export", "تصدير"), Btn::Glass), ("download", l("Import", "استيراد"), Btn::Glass)],
+                ) {
                     Some(0) => self.ask(cx, 0, "", true, "dusk-settings.toml", "*.toml"),
                     Some(_) => self.ask(cx, 1, "", false, "", "*.toml"),
                     None => {}
                 }
                 r.head(ui, l("Profiles", "الملفات الشخصية"));
-                if let Some(b) = r.row(ui, "user", l("Save as a profile", "حفظ كملف شخصي"), l("Work, home, presentation…", "العمل، المنزل، العرض…")) {
+                if let Some(b) = r.row(ui, "user", l("Save as a profile", "حفظ كملف شخصي"), l("Work, home, presentation…", "العمل، المنزل، العرض…"))
+                {
                     let s = l("Save", "حفظ");
                     let w = ui.button_width("", s);
                     let did = ui.field(id("profile", 0), rect(b.r() - 24.0 - w - 190.0, b.cy() - 17.0, 190.0, 34.0), "pencil", &mut self.name, l("Name", "الاسم"));
@@ -594,10 +793,44 @@ impl Settings {
                 }
             }
             _ => {
+                // Lies beside the program when Dusk came as a whole.
+                if let Some(d) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("edge"))).filter(|d| d.exists())
+                    && r.buttons(
+                        ui,
+                        "globe",
+                        "Microsoft Edge",
+                        l("A theme and a glass new tab. Edge adds them itself: how is in README.", "سمة وتبويب زجاجي. يضيفهما Edge بنفسه، والخطوات في README."),
+                        &[("folder-open", l("Show", "إظهار"), Btn::Glass)],
+                    )
+                    .is_some()
+                {
+                    cx.act(Act::App("files", d.display().to_string()));
+                }
                 let go = [
-                    ("app-window", l("Bring lost windows back", "استعادة النوافذ الضائعة"), l("Moves windows that no display shows", "ينقل النوافذ الخارجة عن الشاشات"), "undo-2", l("Bring back", "استعادة"), Act::RecoverWindows),
-                    ("panel-left", l("Show the Windows taskbar", "إظهار شريط مهام ويندوز"), l("dusk-recovery.exe does the same without Dusk", "يقوم dusk-recovery.exe بالأمر نفسه دون Dusk"), "eye", l("Show", "إظهار"), Act::ExplorerBar(false)),
-                    ("folder", l("Settings and log", "الإعدادات والسجل"), l("Both stay on this PC", "يبقيان على هذا الجهاز"), "folder-open", l("Open folder", "فتح المجلد"), Act::App("files", cx.file.parent().map_or(String::new(), |p| p.display().to_string()))),
+                    (
+                        "app-window",
+                        l("Bring lost windows back", "استعادة النوافذ الضائعة"),
+                        l("Moves windows that no display shows", "ينقل النوافذ الخارجة عن الشاشات"),
+                        "undo-2",
+                        l("Bring back", "استعادة"),
+                        Act::RecoverWindows,
+                    ),
+                    (
+                        "panel-left",
+                        l("Show the Windows taskbar", "إظهار شريط مهام ويندوز"),
+                        l("dusk-recovery.exe does the same without Dusk", "يقوم dusk-recovery.exe بالأمر نفسه دون Dusk"),
+                        "eye",
+                        l("Show", "إظهار"),
+                        Act::ExplorerBar(false),
+                    ),
+                    (
+                        "folder",
+                        l("Settings and log", "الإعدادات والسجل"),
+                        l("Both stay on this PC", "يبقيان على هذا الجهاز"),
+                        "folder-open",
+                        l("Open folder", "فتح المجلد"),
+                        Act::App("files", cx.file.parent().map_or(String::new(), |p| p.display().to_string())),
+                    ),
                     ("refresh-cw", l("Start Dusk again", "إعادة تشغيل Dusk"), "", "refresh-cw", l("Restart", "إعادة التشغيل"), Act::Restart),
                     ("power", l("End Dusk", "إنهاء Dusk"), l("Windows is as it was before", "يعود ويندوز كما كان"), "power", l("Quit", "إنهاء"), Act::Quit),
                 ];
@@ -606,7 +839,12 @@ impl Settings {
                         cx.act(act);
                     }
                 }
-                r.row(ui, "info", &format!("Dusk {}", env!("CARGO_PKG_VERSION")), l("Icons: Lucide (ISC licence). Weather and towns: Open-Meteo.", "الأيقونات: Lucide (رخصة ISC). الطقس والمدن: Open-Meteo."));
+                r.row(
+                    ui,
+                    "info",
+                    &format!("Dusk {}", env!("CARGO_PKG_VERSION")),
+                    l("Icons: Lucide (ISC licence). Weather and towns: Open-Meteo.", "الأيقونات: Lucide (رخصة ISC). الطقس والمدن: Open-Meteo."),
+                );
             }
         }
         self.relook |= look;
@@ -617,9 +855,19 @@ impl Settings {
         let l = move |en: &'static str, a: &'static str| if ar { a } else { en };
         let t = ui.t.clone();
         let p = cx.cfg.prayer.place.clone();
-        let about = if p.known() { format!("{} · {:.2}°, {:.2}°", p.name, p.lat, p.lon) } else { l("None yet. Without one there are no prayer times and no weather.", "لم تُحدد بعد. بدونها لا تظهر المواقيت ولا الطقس.").into() };
+        let about = if p.known() {
+            format!("{} · {:.2}°, {:.2}°", p.name, p.lat, p.lon)
+        } else {
+            l("None yet. Without one there are no prayer times and no weather.", "لم تُحدد بعد. بدونها لا تظهر المواقيت ولا الطقس.").into()
+        };
         if let Some(b) = r.row(ui, "globe", l("Town", "المدينة"), &about) {
-            let did = ui.field(id("town", 0), rect(b.r() - 254.0, b.cy() - 17.0, 240.0, 34.0), "search", &mut self.town, l("Name of a town, then Enter", "اسم المدينة ثم Enter"));
+            let did = ui.field(
+                id("town", 0),
+                rect(b.r() - 254.0, b.cy() - 17.0, 240.0, 34.0),
+                "search",
+                &mut self.town,
+                l("Name of a town, then Enter", "اسم المدينة ثم Enter"),
+            );
             let q = self.town.text().trim().to_string();
             if did.enter && q.chars().count() > 1 {
                 let u = dusk_core::weather::city_url(&q, ar);
@@ -660,7 +908,13 @@ impl Settings {
                 r.y += 8.0;
             }
         }
-        if r.toggle(ui, "cloud", l("Weather", "الطقس"), l("Asks Open-Meteo for the town above, every half hour", "يسأل Open-Meteo عن المدينة أعلاه كل نصف ساعة"), &mut cx.cfg.weather.on) {
+        if r.toggle(
+            ui,
+            "cloud",
+            l("Weather", "الطقس"),
+            l("Asks Open-Meteo for the town above, every half hour", "يسأل Open-Meteo عن المدينة أعلاه كل نصف ساعة"),
+            &mut cx.cfg.weather.on,
+        ) {
             cx.fetch_weather();
             *look = true;
         }
@@ -685,10 +939,23 @@ impl Settings {
         }
         *look |= r.pick(ui, "sun", l("Asr", "العصر"), "", &mut cx.cfg.prayer.hanafi, &[(l("Majority", "الجمهور"), false), (l("Hanafi", "الحنفي"), true)]);
         let q = &mut cx.cfg.prayer;
-        *save |= r.pick(ui, "bell", l("Tell me before", "التنبيه قبل"), l("Minutes before each prayer", "بالدقائق قبل كل صلاة"), &mut q.notify_before, &[(l("Off", "معطل"), 0), ("5", 5), ("10", 10), ("15", 15)]);
+        *save |= r.pick(
+            ui,
+            "bell",
+            l("Tell me before", "التنبيه قبل"),
+            l("Minutes before each prayer", "بالدقائق قبل كل صلاة"),
+            &mut q.notify_before,
+            &[(l("Off", "معطل"), 0), ("5", 5), ("10", 10), ("15", 15)],
+        );
         for (i, n) in prayer::NAMES[ar as usize].iter().enumerate() {
             let s = if q.adjust[i] == 0 { "0".to_string() } else { format!("{:+}", q.adjust[i]) };
-            match r.buttons(ui, prayer::ICONS[i], &format!("{} · {n}", l("Correction", "تصحيح")), l("In minutes", "بالدقائق"), &[("minus", "", Btn::Plain), ("", &s, Btn::Plain), ("plus", "", Btn::Plain)]) {
+            match r.buttons(
+                ui,
+                prayer::ICONS[i],
+                &format!("{} · {n}", l("Correction", "تصحيح")),
+                l("In minutes", "بالدقائق"),
+                &[("minus", "", Btn::Plain), ("", &s, Btn::Plain), ("plus", "", Btn::Plain)],
+            ) {
                 Some(0) => q.adjust[i] = (q.adjust[i] - 1).max(-60),
                 Some(2) => q.adjust[i] = (q.adjust[i] + 1).min(60),
                 Some(_) => q.adjust[i] = 0,
@@ -696,11 +963,24 @@ impl Settings {
             }
             *look = true;
         }
-        *look |= r.pick(ui, "calendar", l("Hijri date", "التاريخ الهجري"), l("Days to add, where the moon was seen on another day", "أيام تُضاف عند اختلاف الرؤية"), &mut q.hijri_shift, &[("−1", -1), ("0", 0), ("+1", 1)]);
+        *look |= r.pick(
+            ui,
+            "calendar",
+            l("Hijri date", "التاريخ الهجري"),
+            l("Days to add, where the moon was seen on another day", "أيام تُضاف عند اختلاف الرؤية"),
+            &mut q.hijri_shift,
+            &[("−1", -1), ("0", 0), ("+1", 1)],
+        );
     }
 }
 /// What stands at one end of the bar: on or off, and its place in the order.
-fn parts(ui: &mut Ui, r: &mut Rows, v: &mut Vec<String>, all: &[(&'static str, &'static str, &'static str)], l: impl Fn(&'static str, &'static str) -> &'static str) -> bool {
+fn parts(
+    ui: &mut Ui,
+    r: &mut Rows,
+    v: &mut Vec<String>,
+    all: &[(&'static str, &'static str, &'static str)],
+    l: impl Fn(&'static str, &'static str) -> &'static str,
+) -> bool {
     let mut did = false;
     let mut order: Vec<_> = all.to_vec();
     order.sort_by_key(|a| v.iter().position(|x| x == a.0).unwrap_or(99));
@@ -709,7 +989,11 @@ fn parts(ui: &mut Ui, r: &mut Rows, v: &mut Vec<String>, all: &[(&'static str, &
         let at = v.iter().position(|x| x == k);
         let mut on = at.is_some();
         if ui.toggle(id(k, 21), b.r() - 18.0, b.cy(), &mut on) {
-            if on { v.push(k.into()) } else { v.retain(|x| x != k) }
+            if on {
+                v.push(k.into())
+            } else {
+                v.retain(|x| x != k)
+            }
             did = true;
         }
         let Some(at) = at else { continue };

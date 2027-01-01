@@ -143,3 +143,16 @@ pub fn crashes(dir: &Path, change: i32) -> i32 {
     let _ = std::fs::write(f, m.to_string());
     m
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn notes_and_starts() {
+        assert_eq!((parse_note("by 12\nbar 3\n"), parse_note("by 12\n"), parse_note("bar x")), (Some(3), None, None));
+        let d = std::env::temp_dir().join(format!("dusk-starts-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        assert_eq!((crashes(&d, 1), crashes(&d, 1), crashes(&d, 0), crashes(&d, 1)), (1, 2, 0, 1));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

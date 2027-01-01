@@ -10,6 +10,7 @@ pub mod disks;
 pub mod files;
 pub mod hardware;
 pub mod input;
+pub mod install;
 pub mod media;
 pub mod net;
 pub mod processes;

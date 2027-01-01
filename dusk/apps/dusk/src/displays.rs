@@ -69,7 +69,13 @@ impl View for Displays {
         }
         let mut x = c.r();
         if r.w > 800.0 {
-            for (i, (icon, label, a)) in [("settings-2", cx.t("Display settings", "إعدادات العرض"), Act::Open(Pin { target: "ms-settings:display".into(), ..Default::default() })), ("monitor", cx.t("Identify", "تعريف"), Act::Identify)].into_iter().enumerate() {
+            for (i, (icon, label, a)) in [
+                ("settings-2", cx.t("Display settings", "إعدادات العرض"), Act::Open(Pin { target: "ms-settings:display".into(), ..Default::default() })),
+                ("monitor", cx.t("Identify", "تعريف"), Act::Identify),
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let w = ui.button_width(icon, label);
                 if ui.button(id("top", i), rect(x - w, r.y + 30.0, w, 34.0), icon, label, Btn::Glass) {
                     cx.act(a);
@@ -107,7 +113,13 @@ impl View for Displays {
             }
             // The one in front is drawn last.
             for w in cx.wins.clone().iter().rev().filter(|w| w.screen == m.handle && !w.minimized) {
-                let q = rect(pic.x + (w.rect.x - m.full.x) as f32 * k * pic.w / b.w, pic.y + (w.rect.y - m.full.y) as f32 * k * pic.h / b.h, w.rect.w as f32 * k * pic.w / b.w, w.rect.h as f32 * k * pic.h / b.h).intersect(&pic);
+                let q = rect(
+                    pic.x + (w.rect.x - m.full.x) as f32 * k * pic.w / b.w,
+                    pic.y + (w.rect.y - m.full.y) as f32 * k * pic.h / b.h,
+                    w.rect.w as f32 * k * pic.w / b.w,
+                    w.rect.h as f32 * k * pic.h / b.h,
+                )
+                .intersect(&pic);
                 if q.w < 6.0 || q.h < 6.0 {
                     continue;
                 }
@@ -149,7 +161,13 @@ impl View for Displays {
             if m.primary {
                 ui.chip(x + w + 12.0, b.b() + 21.0, &chip, t.accent2);
             }
-            let info = format!("{} × {}{}{}", m.full.w, m.full.h, if m.hz > 1 { format!(" · {} Hz", m.hz) } else { String::new() }, if m.portrait() { cx.t(" · Portrait", " · طولية") } else { "" });
+            let info = format!(
+                "{} × {}{}{}",
+                m.full.w,
+                m.full.h,
+                if m.hz > 1 { format!(" · {} Hz", m.hz) } else { String::new() },
+                if m.portrait() { cx.t(" · Portrait", " · طولية") } else { "" }
+            );
             ui.text(rect(b.cx() - 150.0, b.b() + 34.0, 300.0, 26.0), &info, t.small().center());
         }
         if let Some((w, q)) = moving {
@@ -165,7 +183,11 @@ impl View for Displays {
         ui.rtl = rtl;
         ui.divider(r.x + 34.0, r.b() - 94.0, r.w - 68.0);
         ui.icon("app-window", c.x - 4.0, r.b() - 58.0, 18.0, t.blue);
-        ui.text(rect(c.x + 26.0, r.b() - 74.0, c.w - 220.0, 32.0), cx.t("Drag a window to move it between displays.", "اسحب نافذة لنقلها بين الشاشات."), t.body().color(t.text2));
+        ui.text(
+            rect(c.x + 26.0, r.b() - 74.0, c.w - 220.0, 32.0),
+            cx.t("Drag a window to move it between displays.", "اسحب نافذة لنقلها بين الشاشات."),
+            t.body().color(t.text2),
+        );
         let s = cx.t("Arrange displays", "ترتيب الشاشات");
         let w = ui.button_width("layout-panel-left", s);
         if ui.button(id("arrange", 0), rect(c.r() - w + 4.0, r.b() - 75.0, w, 34.0), "layout-panel-left", s, Btn::Glass) {
@@ -242,6 +264,10 @@ impl Displays {
             x += w + 12.0;
         }
         ui.text(rect(x, r.b() - 56.0, 240.0, 30.0), cx.t("Switch desktop", "تبديل سطح المكتب"), t.small());
-        ui.text(rect(c.x, r.b() - 56.0, c.w, 30.0), &format!("{n} {}", if n == 1 { cx.t("desktop", "سطح مكتب") } else { cx.t("desktops", "أسطح مكتب") }), t.small().end());
+        ui.text(
+            rect(c.x, r.b() - 56.0, c.w, 30.0),
+            &format!("{n} {}", if n == 1 { cx.t("desktop", "سطح مكتب") } else { cx.t("desktops", "أسطح مكتب") }),
+            t.small().end(),
+        );
     }
 }

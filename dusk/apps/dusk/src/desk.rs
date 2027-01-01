@@ -10,7 +10,15 @@ use dusk_ui::ui::vk;
 use dusk_ui::*;
 
 const P: f32 = 12.0;
-pub const KINDS: [(&str, &str, &str); 7] = [("clock", "Clock and weather", "الساعة والطقس"), ("prayer", "Next prayer", "الصلاة القادمة"), ("notes", "Notes", "ملاحظات"), ("system", "System", "النظام"), ("media", "Now playing", "يُشغَّل الآن"), ("calendar", "Calendar", "التقويم"), ("weather", "Forecast", "توقعات الطقس")];
+pub const KINDS: [(&str, &str, &str); 7] = [
+    ("clock", "Clock and weather", "الساعة والطقس"),
+    ("prayer", "Next prayer", "الصلاة القادمة"),
+    ("notes", "Notes", "ملاحظات"),
+    ("system", "System", "النظام"),
+    ("media", "Now playing", "يُشغَّل الآن"),
+    ("calendar", "Calendar", "التقويم"),
+    ("weather", "Forecast", "توقعات الطقس"),
+];
 
 pub fn place(w: &Widget, s: &Screen, k: f32, size: (f32, f32)) -> PxRect {
     let (ww, hh) = (((size.0 + 2.0 * P) * k) as i32, ((size.1 + 2.0 * P) * k) as i32);
@@ -118,7 +126,12 @@ pub fn add(cx: &mut Cx, kind: &str) {
 impl Desk {
     fn menu(&self, cx: &Cx) -> Vec<Item> {
         let locked = cx.cfg.widgets.get(self.i).is_some_and(|w| w.locked);
-        let mut v: Vec<Item> = KINDS.iter().enumerate().filter(|(_, k)| !cx.cfg.widgets.iter().any(|w| w.kind == k.0)).map(|(i, k)| Item::new("plus", cx.t(k.1, k.2), Act::Tell(10 + i as u32))).collect();
+        let mut v: Vec<Item> = KINDS
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| !cx.cfg.widgets.iter().any(|w| w.kind == k.0))
+            .map(|(i, k)| Item::new("plus", cx.t(k.1, k.2), Act::Tell(10 + i as u32)))
+            .collect();
         if !v.is_empty() {
             v.push(Item::line());
         }
@@ -195,7 +208,7 @@ fn clock(ui: &mut Ui, cx: &mut Cx, r: Rect) {
     let day = format!("{}{} {} {}", weekday_name(n.day.weekday(), ar, false), if ar { "،" } else { "," }, n.day.d, month_name(n.day.m, ar, false));
     ui.text(rect(r.x, r.y + 17.0, r.w, 22.0), &day, t.small());
     let s = cx.clock(n.sec / 60);
-    let (s, half) = s.split_once(' ').map_or((s.as_str(), ""), |x| x);
+    let (s, half) = s.split_once(' ').unwrap_or((s.as_str(), ""));
     let st = Style::new(61.0, t.text).weight(450).tab();
     let w = ui.text(rect(r.x - 2.0, r.y + 33.0, 210.0, 80.0), s, st);
     ui.text(rect(r.x + w + 6.0, r.y + 76.0, 40.0, 22.0), half, t.small());
@@ -244,7 +257,11 @@ fn system(ui: &mut Ui, cx: &mut Cx, r: Rect) {
     ui.icon("activity", r.x, r.y + 31.0, 19.0, t.ok);
     ui.text(rect(r.x + 31.0, r.y + 14.0, 200.0, 34.0), cx.t("System", "النظام"), t.head());
     let mem = s.mem_used as f32 / s.mem_total.max(1) as f32;
-    let rows = [("CPU", s.cpu / 100.0, format!("{:.0}%", s.cpu), t.blue), (cx.t("Memory", "الذاكرة"), mem, text::size(s.mem_used), t.purple), ("GPU", s.gpu.unwrap_or(0.0) / 100.0, s.gpu.map_or("—".into(), |g| format!("{g:.0}%")), t.bad)];
+    let rows = [
+        ("CPU", s.cpu / 100.0, format!("{:.0}%", s.cpu), t.blue),
+        (cx.t("Memory", "الذاكرة"), mem, text::size(s.mem_used), t.purple),
+        ("GPU", s.gpu.unwrap_or(0.0) / 100.0, s.gpu.map_or("—".into(), |g| format!("{g:.0}%")), t.bad),
+    ];
     for (i, (n, v, w, c)) in rows.into_iter().enumerate() {
         let y = r.y + 54.0 + i as f32 * 41.0;
         ui.text(rect(r.x, y, r.w, 22.0), n, t.small());
@@ -294,7 +311,22 @@ pub fn calendar(ui: &mut Ui, cx: &mut Cx, r: Rect, off: i32) {
         if day == now {
             ui.circle(b.cx(), b.cy(), h.min(w) / 2.0 - 1.0, t.accent);
         }
-        ui.text(b, &day.d.to_string(), Style::new(13.0, if day == now { t.on_accent } else if c == 5 || c == 6 { t.text2 } else { t.text }).center().tab());
+        ui.text(
+            b,
+            &day.d.to_string(),
+            Style::new(
+                13.0,
+                if day == now {
+                    t.on_accent
+                } else if c == 5 || c == 6 {
+                    t.text2
+                } else {
+                    t.text
+                },
+            )
+            .center()
+            .tab(),
+        );
     }
 }
 fn forecast(ui: &mut Ui, cx: &mut Cx, r: Rect) {

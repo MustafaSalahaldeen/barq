@@ -28,7 +28,17 @@ pub fn mini(ui: &mut Ui, base: Id, r: Rect, l: &Layout, on: bool, single: bool) 
         let h = if single { Resp::default() } else { ui.touch(base.wrapping_add(i as u64), b, false) };
         let first = on && i == 0;
         let q = (b.w.min(b.h) * 0.2).clamp(2.5, 7.0);
-        ui.fill(b, q, if h.hover { ui.t.accent.a(0.8) } else if first { ui.t.accent.a(0.62) } else { ui.t.text.a(0.10) });
+        ui.fill(
+            b,
+            q,
+            if h.hover {
+                ui.t.accent.a(0.8)
+            } else if first {
+                ui.t.accent.a(0.62)
+            } else {
+                ui.t.text.a(0.10)
+            },
+        );
         ui.stroke(b, q, if first || h.hover { ui.t.accent2 } else { ui.t.text.a(0.28) }, 1.0);
         over |= h.hover;
         if h.click {
@@ -72,12 +82,24 @@ impl Chrome {
         ui.fill(pill, 12.0, t.fill.fade(0.9));
         let b = |i: usize| rect(pill.x + i as f32 * 40.0, pill.y, 40.0, pill.h);
         let mut hover = false;
-        for (i, (icon, tip)) in [("minus", cx.t("Minimize", "تصغير")), (if cx.my_max { "copy" } else { "square" }, ""), ("x", cx.t("Close", "إغلاق"))].into_iter().enumerate() {
+        for (i, (icon, tip)) in
+            [("minus", cx.t("Minimize", "تصغير")), (if cx.my_max { "copy" } else { "square" }, ""), ("x", cx.t("Close", "إغلاق"))].into_iter().enumerate()
+        {
             let (r, n) = (b(i), id("caption", i));
             let h = ui.hit(n, r);
             let k = ui.glow(n, h.hover, r);
             let red = i == 2;
-            ui.fill(r, 12.0, if red { C::hex(0xE5384F).a(if h.down { 0.75 } else { k }) } else if h.down { t.press } else { t.hover.fade(k * 1.6) });
+            ui.fill(
+                r,
+                12.0,
+                if red {
+                    C::hex(0xE5384F).a(if h.down { 0.75 } else { k })
+                } else if h.down {
+                    t.press
+                } else {
+                    t.hover.fade(k * 1.6)
+                },
+            );
             ui.icon_in(icon, r, if i == 1 { 13.5 } else { 16.0 }, if red && h.hover { C::hex(0xFFFFFF) } else { t.text });
             ui.ring(r, 12.0, h.focus);
             ui.tip(n, r, h.hover, tip);
@@ -145,7 +167,8 @@ impl Chrome {
         let y = p.y + 60.0 + rows * 63.0;
         ui.divider(p.x + 20.0, y, p.w - 40.0);
         let many = cx.screens.len() > 1;
-        for (i, (icon, label)) in [("monitor", cx.t("Move to display", "نقل إلى شاشة")), ("pin", cx.t("Always on top", "دائمًا في المقدمة"))].into_iter().enumerate() {
+        for (i, (icon, label)) in [("monitor", cx.t("Move to display", "نقل إلى شاشة")), ("pin", cx.t("Always on top", "دائمًا في المقدمة"))].into_iter().enumerate()
+        {
             let r = rect(p.x + 12.0, y + 7.0 + i as f32 * 35.0, p.w - 24.0, 34.0);
             let n = id("flyrow", i);
             let h = ui.hit(n, r);
@@ -161,7 +184,13 @@ impl Chrome {
                     let top = cx.wins.iter().any(|w| w.hwnd == me && w.top);
                     cx.act(Act::Top(me, !top));
                 } else if many {
-                    let v = cx.screens.clone().iter().filter(|s| s.handle != cx.my_screen).map(|s| Item::new("monitor", cx.screen_name(s), Act::MoveTo(me, s.handle))).collect();
+                    let v = cx
+                        .screens
+                        .clone()
+                        .iter()
+                        .filter(|s| s.handle != cx.my_screen)
+                        .map(|s| Item::new("monitor", cx.screen_name(s), Act::MoveTo(me, s.handle)))
+                        .collect();
                     let at = cx.px(ui, r.x, r.b());
                     cx.act(Act::Menu(v, at));
                 }

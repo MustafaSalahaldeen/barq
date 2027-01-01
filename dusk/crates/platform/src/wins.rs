@@ -238,7 +238,7 @@ pub fn full_screen() -> Option<isize> {
         GetWindowThreadProcessId(h(w), Some(&mut pid));
         if w == 0
             || pid == GetCurrentProcessId()
-            || matches!(text(&c).as_str(), "Progman" | "WorkerW")
+            || matches!(text(&c).as_str(), "Progman" | "WorkerW" | "#32769")
             || IsZoomed(h(w)).as_bool() && GetWindowLongW(h(w), GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0
         {
             return None;
@@ -322,8 +322,10 @@ pub fn desktops() -> (Vec<Desktop>, usize) {
     let v: Vec<Desktop> = k
         .bytes("VirtualDesktopIDs")
         .unwrap_or_default()
-        .chunks_exact(16)
-        .filter_map(id)
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .filter_map(|b| id(b))
         .map(|g| Desktop { id: g.to_u128(), name: Key::open(root, &format!("{P}\\Desktops\\{{{g:?}}}")).and_then(|k| k.str("Name")).unwrap_or_default() })
         .collect();
     let now = k.bytes("CurrentVirtualDesktop").and_then(|b| id(&b)).map(|g| g.to_u128());
@@ -361,11 +363,20 @@ pub fn watch(tell: fn(u32, isize)) -> bool {
     TELL.set(Some(tell));
     // SAFETY: out of context, so nothing of ours is loaded into other programs; the hooks end with the process.
     unsafe {
-        [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)]
-            .iter()
-            .all(|(a, b)| !SetWinEventHook(*a, *b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS).is_invalid())
+        [
+            (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
+            (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND),
+            (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+            (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE),
+            (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE),
+            (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
+        ]
+        .iter()
+        .all(|(a, b)| !SetWinEventHook(*a, *b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS).is_invalid())
     }
 }
 pub mod event {
-    pub use windows::Win32::UI::WindowsAndMessaging::{EVENT_OBJECT_LOCATIONCHANGE as MOVED, EVENT_SYSTEM_FOREGROUND as FRONT, EVENT_SYSTEM_MOVESIZEEND as DRAG_END, EVENT_SYSTEM_MOVESIZESTART as DRAG_START};
+    pub use windows::Win32::UI::WindowsAndMessaging::{
+        EVENT_OBJECT_LOCATIONCHANGE as MOVED, EVENT_SYSTEM_FOREGROUND as FRONT, EVENT_SYSTEM_MOVESIZEEND as DRAG_END, EVENT_SYSTEM_MOVESIZESTART as DRAG_START,
+    };
 }

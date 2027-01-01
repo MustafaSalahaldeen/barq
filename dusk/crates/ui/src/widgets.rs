@@ -167,9 +167,9 @@ impl Ui<'_> {
             }
             let col = if *at == n || h.hover { self.t.text } else { self.t.text2 };
             if icons {
-                self.icon_in(t, c, 16.0, col)
+                self.icon_in(t, c, 16.0, col);
             } else {
-                drop(self.text(c, t, Style::new(13.5, col).weight(500).center()))
+                self.text(c, t, Style::new(13.5, col).weight(500).center());
             }
             self.ring(c, 8.5, h.focus);
         }

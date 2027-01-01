@@ -83,7 +83,7 @@ impl Pdh {
     fn one(&self, i: usize) -> Option<f64> {
         let mut v = PDH_FMT_COUNTERVALUE::default();
         // SAFETY: asked for a double, so a double is read.
-        unsafe { (PdhGetFormattedCounterValue(self.c[i]?, PDH_FMT_DOUBLE, None, &mut v) == 0 && v.CStatus == 0).then(|| v.Anonymous.doubleValue) }
+        unsafe { (PdhGetFormattedCounterValue(self.c[i]?, PDH_FMT_DOUBLE, None, &mut v) == 0 && v.CStatus == 0).then_some(v.Anonymous.doubleValue) }
     }
     /// Of a counter with a star: every instance with its name.
     fn all(&self, i: usize) -> Vec<(String, f64)> {
@@ -340,18 +340,18 @@ mod nvml {
         fn get(&self, name: &str) -> Option<u32> {
             let mut v = 0;
             // SAFETY: all of these have the same shape.
-            unsafe { (std::mem::transmute::<_, Get>(self.f(name)?)(self.dev, &mut v) == 0).then_some(v) }
+            unsafe { (std::mem::transmute::<unsafe extern "system" fn() -> isize, Get>(self.f(name)?)(self.dev, &mut v) == 0).then_some(v) }
         }
         fn get2(&self, name: &str, what: u32) -> Option<u32> {
             let mut v = 0;
             // SAFETY: all of these have the same shape.
-            unsafe { (std::mem::transmute::<_, Get2>(self.f(name)?)(self.dev, what, &mut v) == 0).then_some(v) }
+            unsafe { (std::mem::transmute::<unsafe extern "system" fn() -> isize, Get2>(self.f(name)?)(self.dev, what, &mut v) == 0).then_some(v) }
         }
         pub fn read(&self) -> Nvidia {
             let mut m = [0u64; 3]; // total, free, used
             if let Some(f) = self.f("nvmlDeviceGetMemoryInfo") {
                 // SAFETY: the struct is three numbers of 64 bits.
-                unsafe { std::mem::transmute::<_, unsafe extern "C" fn(Dev, *mut u64) -> i32>(f)(self.dev, m.as_mut_ptr()) };
+                unsafe { std::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "C" fn(Dev, *mut u64) -> i32>(f)(self.dev, m.as_mut_ptr()) };
             }
             Nvidia {
                 temp: self.get2("nvmlDeviceGetTemperature", 0),

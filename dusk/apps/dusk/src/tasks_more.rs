@@ -59,7 +59,13 @@ impl Scan {
         let (path, parts, stop, done) = (s.path.clone(), s.parts.clone(), s.stop.clone(), s.done.clone());
         std::thread::spawn(move || {
             for i in dusk_platform::files::list(&path).unwrap_or_default() {
-                let bytes = if i.link { 0 } else if i.dir { dusk_platform::files::folder_size(&i.path, &stop).0 } else { i.size };
+                let bytes = if i.link {
+                    0
+                } else if i.dir {
+                    dusk_platform::files::folder_size(&i.path, &stop).0
+                } else {
+                    i.size
+                };
                 if stop.load(Relaxed) != 0 {
                     return;
                 }
@@ -182,7 +188,12 @@ impl Tasks {
         }
         let keys: Vec<u64> = v.iter().map(key).collect();
         let cols = [col(cx.t("Application", "التطبيق"), 2.4), col(cx.t("Publisher", "الناشر"), 1.8), col(cx.t("Status", "الحالة"), 1.2), col(cx.t("For", "لمن"), 1.2)];
-        let (en, dis, all, me) = (cx.t("Enabled", "مفعّل").to_string(), cx.t("Disabled", "معطّل").to_string(), cx.t("All users", "كل المستخدمين").to_string(), cx.t("Only you", "أنت فقط").to_string());
+        let (en, dis, all, me) = (
+            cx.t("Enabled", "مفعّل").to_string(),
+            cx.t("Disabled", "معطّل").to_string(),
+            cx.t("All users", "كل المستخدمين").to_string(),
+            cx.t("Only you", "أنت فقط").to_string(),
+        );
         let did = self.t[5].show(ui, id("startups", 0), rect(r.x, r.y + 81.0, r.w, r.h - 130.0), 48.0, &cols, &keys, |ui, i, c, b| {
             let s = &v[i];
             match c {
@@ -211,7 +222,11 @@ impl Tasks {
             );
             self.more.startups.again();
         }
-        ui.text(rect(r.x, r.b() - 42.0, r.w, 24.0), cx.t("Windows does not tell other programs how much each one slows the start.", "لا يخبر ويندوز البرامج الأخرى بمقدار ما يبطئ كل تطبيق بدء التشغيل."), t.small());
+        ui.text(
+            rect(r.x, r.b() - 42.0, r.w, 24.0),
+            cx.t("Windows does not tell other programs how much each one slows the start.", "لا يخبر ويندوز البرامج الأخرى بمقدار ما يبطئ كل تطبيق بدء التشغيل."),
+            t.small(),
+        );
     }
     fn services(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect) {
         let t = ui.t.clone();
@@ -232,7 +247,12 @@ impl Tasks {
             if down { o.reverse() } else { o }
         });
         let sel = v.iter().find(|s| Some(hash(&s.name)) == self.t[6].sel).cloned();
-        match Tasks::head(ui, r, title, &[("rotate-cw", cx.t("Restart service", "إعادة تشغيل الخدمة"), Btn::Glass), ("arrow-up-right", cx.t("Open Services", "فتح الخدمات"), Btn::Glass)]) {
+        match Tasks::head(
+            ui,
+            r,
+            title,
+            &[("rotate-cw", cx.t("Restart service", "إعادة تشغيل الخدمة"), Btn::Glass), ("arrow-up-right", cx.t("Open Services", "فتح الخدمات"), Btn::Glass)],
+        ) {
             Some(1) => cx.act(go("services.msc")),
             Some(_) => match &sel {
                 Some(s) => self.ask = Some(Ask::Service(s.name.clone(), if s.running() { Do::Restart } else { Do::Start })),
@@ -244,7 +264,14 @@ impl Tasks {
             return Tasks::loading(ui, r);
         }
         let keys: Vec<u64> = v.iter().map(|s| hash(&s.name)).collect();
-        let cols = [col(cx.t("Name", "الاسم"), 1.9), col("PID", 0.7), col(cx.t("Description", "الوصف"), 2.6), col(cx.t("Status", "الحالة"), 1.1), col(cx.t("Starts", "البدء"), 1.0), col(cx.t("Group", "المجموعة"), 1.4)];
+        let cols = [
+            col(cx.t("Name", "الاسم"), 1.9),
+            col("PID", 0.7),
+            col(cx.t("Description", "الوصف"), 2.6),
+            col(cx.t("Status", "الحالة"), 1.1),
+            col(cx.t("Starts", "البدء"), 1.0),
+            col(cx.t("Group", "المجموعة"), 1.4),
+        ];
         let did = self.t[6].show(ui, id("services", 0), rect(r.x, r.y + 81.0, r.w, r.h - 95.0), 46.0, &cols, &keys, |ui, i, c, b| {
             let s = &v[i];
             match c {
@@ -283,17 +310,50 @@ impl Tasks {
         let (cores, threads) = (cx.t("cores", "أنوية"), cx.t("threads", "خيوط"));
         let modules = {
             let m = &h.modules;
-            if !m.is_empty() && m.iter().all(|x| *x == m[0]) { format!("{} × {}", m.len(), text::size(m[0])) } else { m.iter().map(|m| text::size(*m)).collect::<Vec<_>>().join(" + ") }
+            if !m.is_empty() && m.iter().all(|x| *x == m[0]) {
+                format!("{} × {}", m.len(), text::size(m[0]))
+            } else {
+                m.iter().map(|m| text::size(*m)).collect::<Vec<_>>().join(" + ")
+            }
         };
         let some = |s: String| if s.trim().is_empty() { "—".to_string() } else { s };
         let join = |v: &[String]| v.iter().filter(|s| !s.trim().is_empty()).cloned().collect::<Vec<_>>().join(" · ");
         let v: Vec<(&str, &str, String, String)> = vec![
-            ("cpu", cx.t("Processor", "المعالج"), some(h.cpu.clone()), join(&[format!("{} {cores}", h.cores), format!("{} {threads}", h.logical), if h.cache[2] > 0 { format!("L3 {}", text::size(h.cache[2])) } else { String::new() }])),
-            ("gpu", cx.t("Graphics", "الرسومات"), some(g.name.clone()), if g.memory > 0 { format!("{} {}", text::size(g.memory), cx.t("dedicated memory", "ذاكرة مخصصة")) } else { String::new() }),
-            ("memory-stick", cx.t("Memory", "الذاكرة"), format!("{} {}", text::size(h.memory.max(cx.live.now.mem_total)), h.mem_kind), join(&[modules, if h.mem_speed > 0 { format!("{} MT/s", h.mem_speed) } else { String::new() }])),
+            (
+                "cpu",
+                cx.t("Processor", "المعالج"),
+                some(h.cpu.clone()),
+                join(&[
+                    format!("{} {cores}", h.cores),
+                    format!("{} {threads}", h.logical),
+                    if h.cache[2] > 0 { format!("L3 {}", text::size(h.cache[2])) } else { String::new() },
+                ]),
+            ),
+            (
+                "gpu",
+                cx.t("Graphics", "الرسومات"),
+                some(g.name.clone()),
+                if g.memory > 0 { format!("{} {}", text::size(g.memory), cx.t("dedicated memory", "ذاكرة مخصصة")) } else { String::new() },
+            ),
+            (
+                "memory-stick",
+                cx.t("Memory", "الذاكرة"),
+                format!("{} {}", text::size(h.memory.max(cx.live.now.mem_total)), h.mem_kind),
+                join(&[modules, if h.mem_speed > 0 { format!("{} MT/s", h.mem_speed) } else { String::new() }]),
+            ),
             ("microchip", cx.t("Motherboard", "اللوحة الأم"), some(h.board.clone()), join(&[h.maker.clone(), h.bios.clone()])),
-            ("monitor", cx.t("Primary display", "الشاشة الأساسية"), s.as_ref().map_or("—".into(), |s| format!("{} × {}", s.full.w, s.full.h)), s.as_ref().map_or(String::new(), |s| format!("{} Hz · {}", s.hz, if s.portrait() { cx.t("Portrait", "طولية") } else { cx.t("Landscape", "عرضية") }))),
-            ("app-window", cx.t("Operating system", "نظام التشغيل"), some(h.windows.clone()), join(&[h.build.clone(), format!("{} {}", cx.t("up", "يعمل منذ"), text::duration(dusk_platform::session::uptime()))])),
+            (
+                "monitor",
+                cx.t("Primary display", "الشاشة الأساسية"),
+                s.as_ref().map_or("—".into(), |s| format!("{} × {}", s.full.w, s.full.h)),
+                s.as_ref().map_or(String::new(), |s| format!("{} Hz · {}", s.hz, if s.portrait() { cx.t("Portrait", "طولية") } else { cx.t("Landscape", "عرضية") })),
+            ),
+            (
+                "app-window",
+                cx.t("Operating system", "نظام التشغيل"),
+                some(h.windows.clone()),
+                join(&[h.build.clone(), format!("{} {}", cx.t("up", "يعمل منذ"), text::duration(dusk_platform::session::uptime()))]),
+            ),
         ];
         if Tasks::head(ui, r, title, &[("copy", cx.t("Copy details", "نسخ التفاصيل"), Btn::Glass)]).is_some() {
             let mut out: String = v.iter().map(|(_, a, b, c)| format!("{a}: {b} ({c})\r\n")).collect();
@@ -335,17 +395,39 @@ impl Tasks {
         let hh = (r.h * 0.44).clamp(200.0, 290.0);
         let mhz = if s.mhz.is_some() { l.series(|s| s.mhz.unwrap_or(0.0)) } else { vec![] };
         let top = mhz.iter().fold(3000f32, |a, b| a.max(*b)) * 1.1;
-        Tasks::graph_card(ui, cx, rect(r.x, r.y + 81.0, w, hh), cx.t("CPU frequency", "تردد المعالج"), &s.mhz.map_or("—".into(), |m| format!("{:.2} GHz", m / 1000.0)), &mhz, top, t.blue);
+        Tasks::graph_card(
+            ui,
+            cx,
+            rect(r.x, r.y + 81.0, w, hh),
+            cx.t("CPU frequency", "تردد المعالج"),
+            &s.mhz.map_or("—".into(), |m| format!("{:.2} GHz", m / 1000.0)),
+            &mhz,
+            top,
+            t.blue,
+        );
         let watts = l.series(|s| s.nv.and_then(|n| n.watt).unwrap_or(0.0));
         let limit = s.nv.and_then(|n| n.watt_limit).unwrap_or(200.0);
         let b = rect(r.x + w + 14.0, r.y + 81.0, w, hh);
         if s.nv.and_then(|n| n.watt).is_some() {
-            Tasks::graph_card(ui, cx, b, cx.t("GPU power, measured by the card", "طاقة البطاقة كما تقيسها هي"), &format!("{:.0} W", watts.last().unwrap_or(&0.0)), &watts, limit, t.warn);
+            Tasks::graph_card(
+                ui,
+                cx,
+                b,
+                cx.t("GPU power, measured by the card", "طاقة البطاقة كما تقيسها هي"),
+                &format!("{:.0} W", watts.last().unwrap_or(&0.0)),
+                &watts,
+                limit,
+                t.warn,
+            );
         } else {
             ui.card(b);
             ui.text(rect(b.x + 19.0, b.y + 12.0, b.w, 34.0), cx.t("GPU power", "طاقة بطاقة الرسومات"), t.head().size(16.5));
             ui.icon_in("zap", rect(b.x, b.y + 30.0, b.w, b.h - 70.0), 28.0, t.text3);
-            ui.text(rect(b.x + 30.0, b.cy() + 22.0, b.w - 60.0, 44.0), cx.t("Only NVIDIA drivers tell this, and none is installed.", "لا يخبر بذلك إلا تعريف NVIDIA، وهو غير مثبت."), t.small().center().wrap());
+            ui.text(
+                rect(b.x + 30.0, b.cy() + 22.0, b.w - 60.0, 44.0),
+                cx.t("Only NVIDIA drivers tell this, and none is installed.", "لا يخبر بذلك إلا تعريف NVIDIA، وهو غير مثبت."),
+                t.small().center().wrap(),
+            );
         }
         let o = |v: Option<String>| v.unwrap_or_else(|| "—".into());
         let v = [
@@ -357,10 +439,17 @@ impl Tasks {
         let y = b.b() + 14.0;
         facts(ui, rect(r.x, y, r.w, 50.0), &v.map(|(a, b)| (a.to_string(), b)), 4);
         let a = line(ui, rect(r.x, y + 60.0, r.w, 64.0), "battery", cx.t("Battery", "البطارية"), cx.t("Charge that Windows reports", "الشحن كما يعرضه ويندوز"));
-        ui.text(a, &cx.battery.as_ref().map_or(cx.t("None", "لا توجد").into(), |b| format!("{}%{}", b.percent, if b.charging { " ⚡" } else { "" })), t.body().end().tab());
+        ui.text(
+            a,
+            &cx.battery.as_ref().map_or(cx.t("None", "لا توجد").into(), |b| format!("{}%{}", b.percent, if b.charging { " ⚡" } else { "" })),
+            t.body().end().tab(),
+        );
         ui.text(
             rect(r.x + 8.0, y + 134.0, r.w - 16.0, 44.0),
-            cx.t("CPU power, CPU temperature and case fans need a driver with full control of the PC. Dusk installs none, and shows no estimate in their place.", "طاقة المعالج وحرارته ومراوح الصندوق تحتاج إلى تعريف له سيطرة كاملة على الجهاز. لا يثبّت Dusk شيئًا كهذا ولا يعرض تقديرًا مكانها."),
+            cx.t(
+                "CPU power, CPU temperature and case fans need a driver with full control of the PC. Dusk installs none, and shows no estimate in their place.",
+                "طاقة المعالج وحرارته ومراوح الصندوق تحتاج إلى تعريف له سيطرة كاملة على الجهاز. لا يثبّت Dusk شيئًا كهذا ولا يعرض تقديرًا مكانها.",
+            ),
             t.small().wrap(),
         );
     }
@@ -390,7 +479,10 @@ impl Tasks {
                     move || {
                         let d = dusk_platform::files::known().into_iter().find(|k| k.0 == "Documents").map(|k| k.1).ok_or("no folder for documents")?;
                         let d = std::path::Path::new(&d).join("Dusk");
-                        std::fs::create_dir_all(&d).and_then(|()| std::fs::write(d.join(format!("{n}.csv")), csv)).and_then(|()| std::fs::write(d.join(format!("{n}.json")), json)).map_err(|e| e.to_string())?;
+                        std::fs::create_dir_all(&d)
+                            .and_then(|()| std::fs::write(d.join(format!("{n}.csv")), csv))
+                            .and_then(|()| std::fs::write(d.join(format!("{n}.json")), json))
+                            .map_err(|e| e.to_string())?;
                         Ok::<_, String>(d.to_string_lossy().into_owned())
                     },
                     |r, cx, _| match r {
@@ -411,14 +503,22 @@ impl Tasks {
             let w = ui.chip(r.x, r.y + 91.0, if paused { cx.t("Paused", "متوقف مؤقتًا") } else { cx.t("Recording", "يسجّل") }, if paused { t.warn } else { t.bad });
             ui.text(rect(r.x + w + 14.0, r.y + 78.0, 200.0, 26.0), &cx.live.rec_from.map_or(String::new(), |t| text::duration(t.elapsed().as_secs())), t.strong().tab());
         } else {
-            ui.text(rect(r.x, r.y + 78.0, r.w, 26.0), cx.t("Keeps what the PC does for up to an hour, to find what made it slow.", "يحفظ ما يفعله الجهاز حتى ساعة، لمعرفة سبب البطء."), t.small());
+            ui.text(
+                rect(r.x, r.y + 78.0, r.w, 26.0),
+                cx.t("Keeps what the PC does for up to an hour, to find what made it slow.", "يحفظ ما يفعله الجهاز حتى ساعة، لمعرفة سبب البطء."),
+                t.small(),
+            );
         }
         ui.text(rect(r.x, r.y + 78.0, r.w, 26.0), cx.t("1 second interval", "كل ثانية"), t.small().end());
         let b = rect(r.x, r.y + 114.0, r.w, (r.h * 0.40).clamp(180.0, 255.0));
         let d: Vec<f32> = if any { rec.samples.iter().map(|s| s.cpu).collect() } else { vec![] };
         ui.card(b);
         ui.text(rect(b.x + 19.0, b.y + 12.0, b.w, 34.0), cx.t("CPU activity", "نشاط المعالج"), t.head().size(16.5));
-        ui.text(rect(b.x, b.y + 12.0, b.w - 19.0, 34.0), &d.last().map_or(String::new(), |v| format!("{v:.0}% {}", cx.t("utilization", "استخدام"))), t.small().end().tab());
+        ui.text(
+            rect(b.x, b.y + 12.0, b.w - 19.0, 34.0),
+            &d.last().map_or(String::new(), |v| format!("{v:.0}% {}", cx.t("utilization", "استخدام"))),
+            t.small().end().tab(),
+        );
         let p = rect(b.x + 19.0, b.y + 54.0, b.w - 38.0, b.h - 54.0 - 38.0);
         ui.grid(p, 10, 4);
         ui.chart(p, &d, d.len().max(60), 100.0, t.blue, 1.8, 0.22);
@@ -426,7 +526,12 @@ impl Tasks {
         ui.text(rect(p.x, p.b() + 5.0, p.w, 24.0), cx.t("Now", "الآن"), t.small().end());
         let ev: Vec<_> = rec.events.iter().rev().cloned().collect();
         let keys: Vec<u64> = (0..ev.len() as u64).collect();
-        let cols = [col(cx.t("Time", "الوقت"), 1.0), col(cx.t("Event", "الحدث"), 2.0), col(cx.t("Busiest program", "البرنامج الأكثر نشاطًا"), 2.0), col(cx.t("After", "بعد"), 1.0)];
+        let cols = [
+            col(cx.t("Time", "الوقت"), 1.0),
+            col(cx.t("Event", "الحدث"), 2.0),
+            col(cx.t("Busiest program", "البرنامج الأكثر نشاطًا"), 2.0),
+            col(cx.t("After", "بعد"), 1.0),
+        ];
         let y = b.b() + 12.0;
         self.t[8].sort = None;
         self.t[8].show(ui, id("events", 0), rect(r.x, y, r.w, r.b() - y - 10.0), 42.0, &cols, &keys, |ui, i, c, b| {
@@ -478,7 +583,13 @@ impl Tasks {
             (if down { o.reverse() } else { o }).then_with(|| a.0.local.cmp(&b.0.local))
         });
         let keys: Vec<u64> = v.iter().map(|(c, ..)| hash(&format!("{}{}{}{}", c.pid, c.local, c.remote, c.udp))).collect();
-        let cols = [col(cx.t("Application", "التطبيق"), 2.2), col(cx.t("Protocol", "البروتوكول"), 0.8), col(cx.t("Status", "الحالة"), 1.1), col(cx.t("Remote address", "العنوان البعيد"), 2.0), col(cx.t("Local address", "العنوان المحلي"), 2.0)];
+        let cols = [
+            col(cx.t("Application", "التطبيق"), 2.2),
+            col(cx.t("Protocol", "البروتوكول"), 0.8),
+            col(cx.t("Status", "الحالة"), 1.1),
+            col(cx.t("Remote address", "العنوان البعيد"), 2.0),
+            col(cx.t("Local address", "العنوان المحلي"), 2.0),
+        ];
         let y = r.y + 81.0 + hh + 14.0;
         let did = self.t[3].show(ui, id("conns", 0), rect(r.x, y, r.w, r.b() - y - 12.0), 43.0, &cols, &keys, |ui, i, c, b| {
             let (k, n, p) = &v[i];
@@ -503,12 +614,14 @@ impl Tasks {
         let t = ui.t.clone();
         let title = self.page_name(cx);
         self.more.programs.get(cx, None, services::programs);
-        if Tasks::head(ui, r, title, &[("rotate-cw", cx.t("Refresh", "تحديث"), Btn::Glass), ("arrow-up-right", cx.t("Windows settings", "إعدادات ويندوز"), Btn::Glass)]).is_some_and(|i| {
-            if i == 0 {
-                self.more.programs.again();
-            }
-            i == 1
-        }) {
+        if Tasks::head(ui, r, title, &[("rotate-cw", cx.t("Refresh", "تحديث"), Btn::Glass), ("arrow-up-right", cx.t("Windows settings", "إعدادات ويندوز"), Btn::Glass)])
+            .is_some_and(|i| {
+                if i == 0 {
+                    self.more.programs.again();
+                }
+                i == 1
+            })
+        {
             cx.act(go("ms-settings:appsfeatures"));
         }
         if self.more.programs.first() {
@@ -527,7 +640,13 @@ impl Tasks {
             (if down { o.reverse() } else { o }).then_with(|| a.name.cmp(&b.name))
         });
         let keys: Vec<u64> = v.iter().map(|p| hash(&format!("{}{}", p.name, p.version))).collect();
-        let cols = [col(cx.t("Application", "التطبيق"), 3.2), col(cx.t("Version", "الإصدار"), 1.4), col(cx.t("Installed on", "تاريخ التثبيت"), 1.3), col(cx.t("Size", "الحجم"), 1.0), col("", 0.4)];
+        let cols = [
+            col(cx.t("Application", "التطبيق"), 3.2),
+            col(cx.t("Version", "الإصدار"), 1.4),
+            col(cx.t("Installed on", "تاريخ التثبيت"), 1.3),
+            col(cx.t("Size", "الحجم"), 1.0),
+            col("", 0.4),
+        ];
         let mut dots = None;
         let did = self.t[7].show(ui, id("programs", 0), rect(r.x, r.y + 81.0, r.w, r.h - 95.0), 54.0, &cols, &keys, |ui, i, c, b| {
             let p = &v[i];
@@ -595,7 +714,13 @@ impl Tasks {
         ui.text(rect(r.x, y, r.w, 34.0), cx.t("About the drives", "عن الأقراص"), t.head().size(16.5));
         let info = self.more.disks.data.clone();
         let keys: Vec<u64> = (0..real.len() as u64).collect();
-        let cols = [col(cx.t("Volume", "وحدة التخزين"), 1.8), col(cx.t("Model", "الطراز"), 2.2), col(cx.t("Type", "النوع"), 1.1), col(cx.t("Temperature", "الحرارة"), 1.0), col(cx.t("File system", "نظام الملفات"), 1.0)];
+        let cols = [
+            col(cx.t("Volume", "وحدة التخزين"), 1.8),
+            col(cx.t("Model", "الطراز"), 2.2),
+            col(cx.t("Type", "النوع"), 1.1),
+            col(cx.t("Temperature", "الحرارة"), 1.0),
+            col(cx.t("File system", "نظام الملفات"), 1.0),
+        ];
         self.t[8].sort = None;
         self.t[8].show(ui, id("disks", 0), rect(r.x, y + 38.0, r.w, r.b() - y - 90.0), 48.0, &cols, &keys, |ui, i, c, b| {
             let d = real[i];
@@ -609,7 +734,11 @@ impl Tasks {
             let s = [d.title(), dash(k.model.clone()), kind, k.temp.map_or("—".into(), |t| format!("{t} °C")), d.system.clone()][c].clone();
             ui.text(b, &s, t.body());
         });
-        ui.text(rect(r.x, r.b() - 42.0, r.w, 24.0), cx.t("A dash means that the drive does not tell it without administrator rights.", "الشرطة تعني أن القرص لا يخبر بذلك دون صلاحيات المسؤول."), t.small());
+        ui.text(
+            rect(r.x, r.b() - 42.0, r.w, 24.0),
+            cx.t("A dash means that the drive does not tell it without administrator rights.", "الشرطة تعني أن القرص لا يخبر بذلك دون صلاحيات المسؤول."),
+            t.small(),
+        );
     }
     fn space(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect) {
         let t = ui.t.clone();
@@ -652,7 +781,11 @@ impl Tasks {
             }
             from = to;
         }
-        let (big, small) = if at_root { (text::size(d.total - d.free), format!("{} {}", cx.t("used of", "مستخدم من"), text::size(d.total))) } else { (text::size(known), cx.t("in this folder", "في هذا المجلد").into()) };
+        let (big, small) = if at_root {
+            (text::size(d.total - d.free), format!("{} {}", cx.t("used of", "مستخدم من"), text::size(d.total)))
+        } else {
+            (text::size(known), cx.t("in this folder", "في هذا المجلد").into())
+        };
         ui.text(rect(c.x, cy0 - 27.0, c.w, 34.0), &big, Style::new(28.0, t.text).weight(550).center().tab());
         ui.text(rect(c.x, cy0 + 8.0, c.w, 24.0), &small, t.small().center());
         ui.text(rect(c.x + 40.0, c.b() - 50.0, c.w, 26.0), &d.title(), t.small());
@@ -660,7 +793,14 @@ impl Tasks {
         let q = rect(c.r() + 35.0, c.y, r.r() - c.r() - 35.0, r.b() - c.y - 40.0);
         match &self.more.scan {
             None => {
-                ui.text(rect(q.x, q.y + 16.0, q.w, 60.0), cx.t("Dusk can measure what is in every folder of this drive. Nothing is changed, and nothing is ever deleted from here.", "يمكن لـ Dusk قياس محتوى كل مجلد في هذا القرص. لا يُغيَّر شيء ولا يُحذف شيء من هنا أبدًا."), t.body().color(t.text2).wrap());
+                ui.text(
+                    rect(q.x, q.y + 16.0, q.w, 60.0),
+                    cx.t(
+                        "Dusk can measure what is in every folder of this drive. Nothing is changed, and nothing is ever deleted from here.",
+                        "يمكن لـ Dusk قياس محتوى كل مجلد في هذا القرص. لا يُغيَّر شيء ولا يُحذف شيء من هنا أبدًا.",
+                    ),
+                    t.body().color(t.text2).wrap(),
+                );
                 let s = cx.t("Measure folders", "قياس المجلدات");
                 let w = ui.button_width("chart-pie", s);
                 if ui.button(id("scan", 0), rect(q.x, q.y + 86.0, w, 34.0), "chart-pie", s, Btn::Primary) {
@@ -703,7 +843,14 @@ impl Tasks {
                     }
                     if h.right {
                         let at = cx.px(ui, ui.mouse().0, ui.mouse().1);
-                        cx.act(Act::Menu(vec![Item::new("folder-open", cx.t("Show in File Explorer", "إظهار في المستكشف"), Act::App("files", if p.dir { p.path.clone() } else { path.clone() }))], at));
+                        cx.act(Act::Menu(
+                            vec![Item::new(
+                                "folder-open",
+                                cx.t("Show in File Explorer", "إظهار في المستكشف"),
+                                Act::App("files", if p.dir { p.path.clone() } else { path.clone() }),
+                            )],
+                            at,
+                        ));
                     }
                 }
                 ui.unclip();
@@ -713,13 +860,25 @@ impl Tasks {
                 }
             }
         }
-        ui.text(rect(r.x, r.b() - 30.0, r.w, 22.0), cx.t("Folders only administrators may read are not counted.", "لا تُحسب المجلدات التي لا يقرؤها إلا المسؤول."), t.small().size(12.0));
+        ui.text(
+            rect(r.x, r.b() - 30.0, r.w, 22.0),
+            cx.t("Folders only administrators may read are not counted.", "لا تُحسب المجلدات التي لا يقرؤها إلا المسؤول."),
+            t.small().size(12.0),
+        );
     }
     fn bench(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect) {
         let t = ui.t.clone();
         let title = self.page_name(cx);
         let busy = self.more.bench.is_some();
-        if Tasks::head(ui, r, title, &[("play", if busy { cx.t("Running…", "قيد التشغيل…") } else { cx.t("Run benchmark", "بدء القياس") }, if busy { Btn::Glass } else { Btn::Primary })]).is_some() && !busy {
+        if Tasks::head(
+            ui,
+            r,
+            title,
+            &[("play", if busy { cx.t("Running…", "قيد التشغيل…") } else { cx.t("Run benchmark", "بدء القياس") }, if busy { Btn::Glass } else { Btn::Primary })],
+        )
+        .is_some()
+            && !busy
+        {
             let step = Arc::new(AtomicU32::new(0));
             let s = step.clone();
             self.more.bench = Some((step, cx.work.slot("tasks", move || bench::run(&s))));
@@ -737,7 +896,11 @@ impl Tasks {
         let (a, b, chip) = match (&self.more.bench, &self.more.last) {
             (Some((s, _)), _) => (cx.t("Measuring", "جارٍ القياس").to_string(), steps[s.load(Relaxed).min(3) as usize].to_string(), None),
             (_, Some((b, at))) => (cx.t("Last benchmark", "آخر قياس").into(), format!("{at} · {:.0} s", b.took), Some(cx.t("Completed", "اكتمل"))),
-            _ => (cx.t("Not measured yet", "لم يُقس بعد").into(), cx.t("Takes about ten seconds and keeps the whole PC busy.", "يستغرق نحو عشر ثوانٍ ويشغل الجهاز كله.").into(), None),
+            _ => (
+                cx.t("Not measured yet", "لم يُقس بعد").into(),
+                cx.t("Takes about ten seconds and keeps the whole PC busy.", "يستغرق نحو عشر ثوانٍ ويشغل الجهاز كله.").into(),
+                None,
+            ),
         };
         ui.text(rect(c.x + 74.0, c.y + 15.0, c.w, 30.0), &a, t.head().size(20.0));
         ui.text(rect(c.x + 74.0, c.y + 44.0, c.w, 24.0), &b, t.small());
@@ -751,17 +914,49 @@ impl Tasks {
         let none = || "—".to_string();
         let sys = cx.drives.first().map_or("C:".into(), |d| d.title());
         let rows = [
-            ("cpu", cx.t("CPU, one core", "المعالج، نواة واحدة"), cx.t("Dusk points: the same calculation, timed", "نقاط Dusk: عملية حسابية ثابتة بزمنها"), if l.single > 0.0 { format!("{} pts", text::thousands((l.single / 100.0) as u64)) } else { none() }),
-            ("cpu", cx.t("CPU, all cores", "المعالج، كل الأنوية"), cx.t("Dusk points", "نقاط Dusk"), if l.multi > 0.0 { format!("{} pts", text::thousands((l.multi / 100.0) as u64)) } else { none() }),
-            ("memory-stick", cx.t("Memory", "الذاكرة"), cx.t("Sequential read with one core", "قراءة متسلسلة بنواة واحدة"), if l.memory > 0.0 { format!("{:.1} GB/s", l.memory / 1e9) } else { none() }),
-            ("hard-drive", sys.as_str(), cx.t("Sequential read, past the cache of Windows", "قراءة متسلسلة دون ذاكرة ويندوز المؤقتة"), l.disk.map_or(none(), |d| format!("{} MB/s", text::thousands((d / 1e6) as u64)))),
-            ("clock", cx.t("Storage latency", "زمن وصول التخزين"), cx.t("4 KB from random places", "4 كيلوبايت من مواضع عشوائية"), l.wait.map_or(none(), |w| format!("{:.3} ms", w * 1000.0))),
+            (
+                "cpu",
+                cx.t("CPU, one core", "المعالج، نواة واحدة"),
+                cx.t("Dusk points: the same calculation, timed", "نقاط Dusk: عملية حسابية ثابتة بزمنها"),
+                if l.single > 0.0 { format!("{} pts", text::thousands((l.single / 100.0) as u64)) } else { none() },
+            ),
+            (
+                "cpu",
+                cx.t("CPU, all cores", "المعالج، كل الأنوية"),
+                cx.t("Dusk points", "نقاط Dusk"),
+                if l.multi > 0.0 { format!("{} pts", text::thousands((l.multi / 100.0) as u64)) } else { none() },
+            ),
+            (
+                "memory-stick",
+                cx.t("Memory", "الذاكرة"),
+                cx.t("Sequential read with one core", "قراءة متسلسلة بنواة واحدة"),
+                if l.memory > 0.0 { format!("{:.1} GB/s", l.memory / 1e9) } else { none() },
+            ),
+            (
+                "hard-drive",
+                sys.as_str(),
+                cx.t("Sequential read, past the cache of Windows", "قراءة متسلسلة دون ذاكرة ويندوز المؤقتة"),
+                l.disk.map_or(none(), |d| format!("{} MB/s", text::thousands((d / 1e6) as u64))),
+            ),
+            (
+                "clock",
+                cx.t("Storage latency", "زمن وصول التخزين"),
+                cx.t("4 KB from random places", "4 كيلوبايت من مواضع عشوائية"),
+                l.wait.map_or(none(), |w| format!("{:.3} ms", w * 1000.0)),
+            ),
         ];
         for (i, (icon, a, b, v)) in rows.into_iter().enumerate() {
             let q = line(ui, rect(r.x, r.y + 172.0 + i as f32 * 68.0, r.w, 68.0), icon, a, b);
             ui.text(q, &v, t.strong().end().tab());
         }
-        ui.text(rect(r.x + 8.0, r.y + 524.0, r.w, 24.0), cx.t("Good for comparing this PC with itself. Graphics are not measured. The drive test writes a file of 256 MB and removes it.", "مناسب لمقارنة الجهاز بنفسه. لا تُقاس الرسومات. يكتب اختبار القرص ملفًا بحجم 256 ميغابايت ثم يزيله."), t.small());
+        ui.text(
+            rect(r.x + 8.0, r.y + 524.0, r.w, 24.0),
+            cx.t(
+                "Good for comparing this PC with itself. Graphics are not measured. The drive test writes a file of 256 MB and removes it.",
+                "مناسب لمقارنة الجهاز بنفسه. لا تُقاس الرسومات. يكتب اختبار القرص ملفًا بحجم 256 ميغابايت ثم يزيله.",
+            ),
+            t.small(),
+        );
     }
     fn settings(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect) {
         let t = ui.t.clone();
@@ -782,7 +977,11 @@ impl Tasks {
             ("pin", cx.t("Always on top", "دائمًا في المقدمة"), cx.t("Keep this window above other apps", "يبقي هذه النافذة فوق غيرها")),
             ("panel-left", cx.t("Compact sidebar", "شريط جانبي مضغوط"), cx.t("Show navigation icons only", "إظهار الأيقونات فقط")),
             ("palette", cx.t("Appearance", "المظهر"), cx.t("Use desktop colors and contrast", "ألوان سطح المكتب وتباينه")),
-            ("bell", cx.t("Resource alerts", "تنبيهات الموارد"), cx.t("Tell when the processor or memory stays above 90 %, while being measured", "تنبيه عند بقاء المعالج أو الذاكرة فوق 90% أثناء القياس")),
+            (
+                "bell",
+                cx.t("Resource alerts", "تنبيهات الموارد"),
+                cx.t("Tell when the processor or memory stays above 90 %, while being measured", "تنبيه عند بقاء المعالج أو الذاكرة فوق 90% أثناء القياس"),
+            ),
         ];
         for (i, (icon, a, b)) in rows.into_iter().enumerate() {
             let q = line(ui, rect(r.x, r.y + 76.0 + i as f32 * 68.0, r.w, 68.0), icon, a, b);
@@ -797,9 +996,23 @@ impl Tasks {
                 let b = rect(q.r() - w, q.cy() - 17.0, w, 34.0);
                 if ui.button(id("set", i), b, "chevron-down", s, Btn::Glass) {
                     let m = match i {
-                        0 => PAGES[..16].iter().enumerate().map(|(n, p)| Item::new(p.1, if ar { p.3 } else { p.2 }, Act::Tell(60 + n as u32)).checked(p.0 == first.0)).collect(),
-                        1 => speed.iter().enumerate().map(|(n, p)| Item::new("timer", if ar { p.2 } else { p.1 }, Act::Tell(80 + n as u32)).hint(&format!("{} s", p.0 as f32 / 1000.0)).checked(p.0 == sp.0)).collect(),
-                        _ => [cx.t("System", "النظام"), cx.t("Dark", "داكن"), cx.t("Light", "فاتح")].iter().enumerate().map(|(n, s)| Item::new("palette", *s, Act::Tell(90 + n as u32)).checked(*s == mode)).collect(),
+                        0 => PAGES[..16]
+                            .iter()
+                            .enumerate()
+                            .map(|(n, p)| Item::new(p.1, if ar { p.3 } else { p.2 }, Act::Tell(60 + n as u32)).checked(p.0 == first.0))
+                            .collect(),
+                        1 => speed
+                            .iter()
+                            .enumerate()
+                            .map(|(n, p)| {
+                                Item::new("timer", if ar { p.2 } else { p.1 }, Act::Tell(80 + n as u32)).hint(&format!("{} s", p.0 as f32 / 1000.0)).checked(p.0 == sp.0)
+                            })
+                            .collect(),
+                        _ => [cx.t("System", "النظام"), cx.t("Dark", "داكن"), cx.t("Light", "فاتح")]
+                            .iter()
+                            .enumerate()
+                            .map(|(n, s)| Item::new("palette", *s, Act::Tell(90 + n as u32)).checked(*s == mode))
+                            .collect(),
                     };
                     let at = cx.px(ui, b.x, b.b() + 4.0);
                     cx.act(Act::Menu(m, at));

@@ -265,3 +265,19 @@ pub fn clear_clipboard() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn what_is_caught_can_be_registered() {
+        for k in (0x30..0x5b).chain(0x70..0x88).chain([0x20, 0x09, 0x0d, 0x25, 0x26, 0x27, 0x28]) {
+            if let Some(n) = combo_name(true, true, true, k) {
+                assert_eq!(combo(&n), Some((MOD_CONTROL | MOD_ALT | MOD_SHIFT, k as u32)), "{n}");
+            }
+        }
+        assert_eq!(combo_name(false, false, true, 0x41), None); // or every capital A would be taken
+        assert_eq!(combo("A"), None);
+        assert_eq!(combo_name(true, false, false, 0x11), None);
+    }
+}

@@ -31,7 +31,9 @@ enum Entry {
 fn entries(cx: &Cx, screen: isize) -> Vec<Entry> {
     let same = |p: &Pin, w: &Win| {
         let file = |s: &str| s.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
-        p.target.eq_ignore_ascii_case(&w.path) || file(&w.path).ends_with(".exe") && file(&p.target) == file(&w.path) || cx.names.get(&w.path).is_some_and(|n| n.eq_ignore_ascii_case(&p.name) && !p.target.starts_with("dusk:"))
+        p.target.eq_ignore_ascii_case(&w.path)
+            || file(&w.path).ends_with(".exe") && file(&p.target) == file(&w.path)
+            || cx.names.get(&w.path).is_some_and(|n| n.eq_ignore_ascii_case(&p.name) && !p.target.starts_with("dusk:"))
     };
     let mut left: Vec<Win> = cx.wins.iter().filter(|w| !cx.cfg.dock.all_screens || w.screen == screen).cloned().collect();
     let mut v = vec![Entry::Start, Entry::Line];
@@ -114,7 +116,11 @@ impl View for Dock {
                 (c, w)
             })
             .collect();
-        let grow: Vec<f32> = v.iter().zip(&rest).map(|(e, (c, _))| if matches!(e, Entry::Line) { 1.0 } else { 1.0 + (magnify((mx - c) / pitch, cx.cfg.dock.magnify, 2.4) - 1.0) * amount }).collect();
+        let grow: Vec<f32> = v
+            .iter()
+            .zip(&rest)
+            .map(|(e, (c, _))| if matches!(e, Entry::Line) { 1.0 } else { 1.0 + (magnify((mx - c) / pitch, cx.cfg.dock.magnify, 2.4) - 1.0) * amount })
+            .collect();
         let extra: f32 = grow.iter().map(|g| (g - 1.0) * unit).sum();
         let at: f32 = {
             // The icon below the mouse stays below it.
@@ -177,7 +183,17 @@ impl View for Dock {
                     let pic = cx.icon(ui.g, &p.target);
                     ui.app_icon(r, &pic, &p.name);
                     let front = wins.iter().any(|w| w.hwnd == cx.front && !w.minimized);
-                    let w = ui.anim(key ^ 2, if front { 16.0 } else if wins.is_empty() { 0.0 } else { 4.5 }, speed::MENU);
+                    let w = ui.anim(
+                        key ^ 2,
+                        if front {
+                            16.0
+                        } else if wins.is_empty() {
+                            0.0
+                        } else {
+                            4.5
+                        },
+                        speed::MENU,
+                    );
                     if w > 0.5 {
                         ui.fill(rect(c - w / 2.0, base.b() - 11.0 * k, w, 4.3), 2.2, if front { ui.t.blue } else { ui.t.text.a(0.92) });
                     }
@@ -248,7 +264,11 @@ fn menu(cx: &mut Cx, p: &Pin, pinned: bool, wins: &[Win]) -> Vec<Item> {
             v.push(Item::new("folder-open", cx.t("Show in folder", "إظهار في المجلد"), Act::App("files", dusk_core::files::parent(&p.target).unwrap_or_default())));
         }
     }
-    v.push(if pinned { Item::new("pin-off", cx.t("Unpin from dock", "إلغاء التثبيت"), Act::Pin(p.clone(), false)) } else { Item::new("pin", cx.t("Keep in dock", "تثبيت في الشريط"), Act::Pin(p.clone(), true)) });
+    v.push(if pinned {
+        Item::new("pin-off", cx.t("Unpin from dock", "إلغاء التثبيت"), Act::Pin(p.clone(), false))
+    } else {
+        Item::new("pin", cx.t("Keep in dock", "تثبيت في الشريط"), Act::Pin(p.clone(), true))
+    });
     if let [w, ..] = wins {
         v.push(Item::line());
         v.push(Item::new("minus", cx.t("Minimize", "تصغير"), Act::Minimize(w.hwnd)));

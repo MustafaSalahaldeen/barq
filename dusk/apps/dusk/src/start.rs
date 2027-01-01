@@ -131,15 +131,39 @@ impl Start {
         for (k, en, a) in &OWN[..7] {
             let s = search::score(&search::normal(en), &n).max(search::score(&search::normal(a), &n));
             let name = if ar { a } else { en };
-            v.push((s * 11 / 10, Found { what: What::App(Pin { name: name.to_string(), target: format!("dusk:{k}"), args: String::new() }), name: name.to_string(), about: "Dusk".into(), group: 1 }));
+            v.push((
+                s * 11 / 10,
+                Found {
+                    what: What::App(Pin { name: name.to_string(), target: format!("dusk:{k}"), args: String::new() }),
+                    name: name.to_string(),
+                    about: "Dusk".into(),
+                    group: 1,
+                },
+            ));
         }
         for a in cx.apps.iter() {
-            v.push((search::score(&search::normal(&a.name), &n), Found { what: What::App(Pin { name: a.name.clone(), target: a.target.clone(), args: String::new() }), name: a.name.clone(), about: cx.t("App", "تطبيق").into(), group: 1 }));
+            v.push((
+                search::score(&search::normal(&a.name), &n),
+                Found {
+                    what: What::App(Pin { name: a.name.clone(), target: a.target.clone(), args: String::new() }),
+                    name: a.name.clone(),
+                    about: cx.t("App", "تطبيق").into(),
+                    group: 1,
+                },
+            ));
         }
         for (k, en, a) in PAGES {
             let s = search::score(&search::normal(en), &n).max(search::score(&search::normal(a), &n));
             let name = if ar { a } else { en };
-            v.push((s * 8 / 10, Found { what: What::Setting(Pin { name: name.into(), target: format!("ms-settings:{k}"), args: String::new() }), name: name.into(), about: cx.t("Windows settings", "إعدادات ويندوز").into(), group: 4 }));
+            v.push((
+                s * 8 / 10,
+                Found {
+                    what: What::Setting(Pin { name: name.into(), target: format!("ms-settings:{k}"), args: String::new() }),
+                    name: name.into(),
+                    about: cx.t("Windows settings", "إعدادات ويندوز").into(),
+                    group: 4,
+                },
+            ));
         }
         for i in self.found.lock().unwrap_or_else(|e| e.into_inner()).iter() {
             let s = search::score(&search::normal(&i.name), &n).max(1);
@@ -152,9 +176,19 @@ impl Start {
         let mut v: Vec<Found> = v.into_iter().map(|x| x.1).collect();
         if let Some(x) = calc::eval(&q) {
             let s = calc::show(x);
-            v.insert(0, Found { what: What::Sum(s.clone()), name: format!("= {s}"), about: cx.t("Calculator · Enter copies it", "الحاسبة · Enter للنسخ").into(), group: 0 });
+            v.insert(
+                0,
+                Found {
+                    what: What::Sum(s.clone()), name: format!("= {s}"), about: cx.t("Calculator · Enter copies it", "الحاسبة · Enter للنسخ").into(), group: 0
+                },
+            );
         }
-        v.push(Found { what: What::Web(q.clone()), name: format!("{} “{q}”", cx.t("Search for", "ابحث عن")), about: cx.t("In the browser", "في المتصفح").into(), group: 5 });
+        v.push(Found {
+            what: What::Web(q.clone()),
+            name: format!("{} “{q}”", cx.t("Search for", "ابحث عن")),
+            about: cx.t("In the browser", "في المتصفح").into(),
+            group: 5,
+        });
         // Best first, then by kind, and not too many of one.
         let want = |g: usize| match self.tab {
             0 => true,
@@ -216,8 +250,16 @@ impl Start {
             v.push(Item::new("shield-check", cx.t("Run as administrator", "تشغيل كمسؤول"), Act::RunAsAdmin(p.target.clone())));
         }
         v.push(Item::line());
-        v.push(if start { Item::new("pin-off", cx.t("Unpin from Start", "إلغاء التثبيت من ابدأ"), Act::PinStart(p.clone(), false)) } else { Item::new("pin", cx.t("Pin to Start", "تثبيت في ابدأ"), Act::PinStart(p.clone(), true)) });
-        v.push(if dock { Item::new("pin-off", cx.t("Unpin from dock", "إلغاء التثبيت من الشريط"), Act::Pin(p.clone(), false)) } else { Item::new("pin", cx.t("Keep in dock", "تثبيت في الشريط"), Act::Pin(p.clone(), true)) });
+        v.push(if start {
+            Item::new("pin-off", cx.t("Unpin from Start", "إلغاء التثبيت من ابدأ"), Act::PinStart(p.clone(), false))
+        } else {
+            Item::new("pin", cx.t("Pin to Start", "تثبيت في ابدأ"), Act::PinStart(p.clone(), true))
+        });
+        v.push(if dock {
+            Item::new("pin-off", cx.t("Unpin from dock", "إلغاء التثبيت من الشريط"), Act::Pin(p.clone(), false))
+        } else {
+            Item::new("pin", cx.t("Keep in dock", "تثبيت في الشريط"), Act::Pin(p.clone(), true))
+        });
         cx.act(Act::Menu(v, at));
     }
 }
@@ -261,7 +303,13 @@ impl View for Start {
         ui.fill(f, 16.0, if t.dark { C::hex(0x0C1830).a(0.55) } else { C::hex(0xFFFFFF).a(0.6) });
         ui.stroke(f, 16.0, t.line.fade(1.3), 1.0);
         ui.icon("search", f.x + 19.0, f.cy(), 19.0, t.text);
-        let e = ui.edit(id("q", 0), rect(f.x + 51.0, f.y + 1.0, f.w - 160.0, f.h - 2.0), &mut self.q, cx.t("Search apps, files, and settings", "ابحث عن التطبيقات والملفات والإعدادات"), t.body().size(16.5));
+        let e = ui.edit(
+            id("q", 0),
+            rect(f.x + 51.0, f.y + 1.0, f.w - 160.0, f.h - 2.0),
+            &mut self.q,
+            cx.t("Search apps, files, and settings", "ابحث عن التطبيقات والملفات والإعدادات"),
+            t.body().size(16.5),
+        );
         let x = ui.keycap(f.r() - 18.0, f.cy(), "K");
         ui.keycap(x - 5.0, f.cy(), "Ctrl");
         if e.changed {
@@ -384,7 +432,13 @@ impl Start {
             }
             if h.right {
                 let p = cx.px(ui, ui.mouse().0, ui.mouse().1);
-                cx.act(Act::Menu(vec![Item::new("folder-open", cx.t("Show in folder", "إظهار في المجلد"), Act::App("files", files::parent(path).unwrap_or_default())), Item::new("copy", cx.t("Copy path", "نسخ المسار"), Act::Copy(path.clone()))], p));
+                cx.act(Act::Menu(
+                    vec![
+                        Item::new("folder-open", cx.t("Show in folder", "إظهار في المجلد"), Act::App("files", files::parent(path).unwrap_or_default())),
+                        Item::new("copy", cx.t("Copy path", "نسخ المسار"), Act::Copy(path.clone())),
+                    ],
+                    p,
+                ));
             }
         }
     }
@@ -447,7 +501,13 @@ impl Start {
                 y += 34.0;
             }
             last = g;
-            let h = if i == 0 { 65.0 } else if f.group == 5 { 44.0 } else { 53.0 };
+            let h = if i == 0 {
+                65.0
+            } else if f.group == 5 {
+                44.0
+            } else {
+                53.0
+            };
             at.push((y, h, head));
             y += h;
         }
@@ -460,7 +520,11 @@ impl Start {
             let (y, h, head) = at[i];
             let b = rect(r.x, view.y + y - sc, lw, h);
             if head {
-                ui.text(rect(b.x + 12.0, b.y - 25.0, lw, 20.0), if i == 0 { cx.t("BEST MATCH", "أفضل نتيجة") } else { heads[f.group] }, Style::new(11.5, t.text2).weight(500));
+                ui.text(
+                    rect(b.x + 12.0, b.y - 25.0, lw, 20.0),
+                    if i == 0 { cx.t("BEST MATCH", "أفضل نتيجة") } else { heads[f.group] },
+                    Style::new(11.5, t.text2).weight(500),
+                );
             }
             if !ui.visible(b) {
                 continue;
@@ -515,7 +579,11 @@ impl Start {
             _ => (None, None),
         };
         if let Some(p) = pin {
-            rows.push(if cx.cfg.start_pins.iter().any(|x| x.target == p.target) { ("pin-off", cx.t("Unpin from Start", "إلغاء التثبيت"), Btn::Glass, Some(Act::PinStart(p, false))) } else { ("pin", cx.t("Pin to Start", "تثبيت في ابدأ"), Btn::Glass, Some(Act::PinStart(p, true))) });
+            rows.push(if cx.cfg.start_pins.iter().any(|x| x.target == p.target) {
+                ("pin-off", cx.t("Unpin from Start", "إلغاء التثبيت"), Btn::Glass, Some(Act::PinStart(p, false)))
+            } else {
+                ("pin", cx.t("Pin to Start", "تثبيت في ابدأ"), Btn::Glass, Some(Act::PinStart(p, true)))
+            });
         }
         if let What::App(p) = &f.what
             && !p.target.starts_with("dusk:")

@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "version": "0.1.0",
+  "default_locale": "en",
+  "description": "__MSG_about__",
+  "permissions": ["search", "storage", "topSites", "favicon", "unlimitedStorage"],
+  "chrome_url_overrides": { "newtab": "index.html" },
+  "icons": { "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Dusk", "default_popup": "panel.html", "default_icon": "icons/48.png" },
+  "content_security_policy": { "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:" }
+}

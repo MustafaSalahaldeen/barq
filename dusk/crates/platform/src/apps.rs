@@ -293,7 +293,7 @@ pub fn recent(most: usize) -> Vec<(String, u64)> {
     };
     let mut v: Vec<(u64, std::path::PathBuf)> =
         r.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "lnk")).filter_map(|e| Some((e.metadata().ok()?.last_write_time(), e.path()))).collect();
-    v.sort_by(|a, b| b.0.cmp(&a.0));
+    v.sort_by_key(|f| std::cmp::Reverse(f.0));
     let mut out: Vec<(String, u64)> = vec![];
     for (t, p) in v.into_iter().take(60) {
         if let Some(f) = resolve_link(&p.to_string_lossy())

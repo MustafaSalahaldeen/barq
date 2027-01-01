@@ -19,7 +19,17 @@ fn ask(h: HANDLE, what: STORAGE_PROPERTY_ID) -> Option<Vec<u8>> {
     let (mut b, mut n) = (vec![0u8; 1024], 0);
     // SAFETY: both buffers are as large as said.
     unsafe {
-        DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, Some(&q as *const _ as _), size_of_val(&q) as u32, Some(b.as_mut_ptr() as _), b.len() as u32, Some(&mut n), None).ok()?;
+        DeviceIoControl(
+            h,
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            Some(&q as *const _ as _),
+            size_of_val(&q) as u32,
+            Some(b.as_mut_ptr() as _),
+            b.len() as u32,
+            Some(&mut n),
+            None,
+        )
+        .ok()?;
     }
     b.truncate(n as usize);
     Some(b)
@@ -32,7 +42,9 @@ pub fn disk(letter: &str) -> Disk {
     let mut d = Disk::default();
     let name = wide(&format!("\\\\.\\{}", letter.trim_end_matches('\\')));
     // SAFETY: opened without any right, which is enough for questions.
-    let Some(h) = unsafe { CreateFileW(PCWSTR(name.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, Default::default(), None) }.ok().and_then(Handle::new) else {
+    let Some(h) =
+        unsafe { CreateFileW(PCWSTR(name.as_ptr()), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, Default::default(), None) }.ok().and_then(Handle::new)
+    else {
         return d;
     };
     let spins = ask(h.0, StorageDeviceSeekPenaltyProperty).and_then(|b| read::<DEVICE_SEEK_PENALTY_DESCRIPTOR>(&b)).map(|p| p.IncursSeekPenalty);
@@ -58,6 +70,10 @@ pub fn disk(letter: &str) -> Disk {
             _ => ssd.trim().into(),
         };
     }
-    d.temp = ask(h.0, StorageDeviceTemperatureProperty).and_then(|b| read::<STORAGE_TEMPERATURE_DATA_DESCRIPTOR>(&b)).filter(|t| t.InfoCount > 0).map(|t| t.TemperatureInfo[0].Temperature as i32).filter(|t| (1..120).contains(t));
+    d.temp = ask(h.0, StorageDeviceTemperatureProperty)
+        .and_then(|b| read::<STORAGE_TEMPERATURE_DATA_DESCRIPTOR>(&b))
+        .filter(|t| t.InfoCount > 0)
+        .map(|t| t.TemperatureInfo[0].Temperature as i32)
+        .filter(|t| (1..120).contains(t));
     d
 }

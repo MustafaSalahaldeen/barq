@@ -2,9 +2,10 @@
 //!
 //! Without arguments: shows the taskbar again and asks what to do next.
 //! `--guard <pid>`: waits for Dusk to end and undoes what it left behind. Dusk starts this itself.
+//! `--install`, `--uninstall`: for this user only; add `--quiet` for no questions.
 //! `--taskbar`: only brings the taskbar back. `--safe`: starts Dusk in safe mode. `--reset`: the settings begin anew.
 #![windows_subsystem = "windows"]
-use dusk_platform::{session, taskbar, util};
+use dusk_platform::{install, session, taskbar, util};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::HSTRING;
 
@@ -40,10 +41,48 @@ fn main() {
                 ask(&format!("The settings could not be moved: {e}"), MB_ICONERROR);
             }
         }
+        Some("--install") => {
+            let _com = util::Com::window();
+            let quiet = a.iter().any(|x| x == "--quiet");
+            match install::install(env!("CARGO_PKG_VERSION")) {
+                Ok(exe) if quiet || ask("Dusk is installed for your account. Start it now?", MB_YESNO | MB_ICONINFORMATION) == IDYES => {
+                    if !quiet {
+                        let _ = std::process::Command::new(exe).spawn();
+                    }
+                }
+                Ok(_) => {}
+                Err(e) if quiet => {
+                    util::log(&format!("not installed: {e}"));
+                    std::process::exit(1);
+                }
+                Err(e) => drop(ask(&format!("Dusk could not be installed: {e}"), MB_ICONERROR)),
+            }
+        }
+        Some("--uninstall") => {
+            let quiet = a.iter().any(|x| x == "--quiet");
+            if !quiet
+                && ask(
+                    "Remove Dusk? The Windows taskbar is shown again and nothing else in Windows stays changed. Your settings are kept.",
+                    MB_OKCANCEL | MB_ICONQUESTION,
+                ) != IDOK
+            {
+                return;
+            }
+            match install::uninstall() {
+                Ok(_) if quiet => {}
+                Ok(d) => drop(ask(&format!("Dusk is removed. Your settings are still in\n{}", d.display()), MB_ICONINFORMATION)),
+                Err(_) if quiet => std::process::exit(1),
+                Err(e) => drop(ask(&format!("Dusk could not be removed completely: {e}"), MB_ICONERROR)),
+            }
+        }
         _ => {
             taskbar::force_show();
             let running = session::only_one("Dusk desktop").is_none();
-            let s = if running { "The Windows taskbar is back.\n\nDusk is still running. To end it, right-click its bar and choose Quit, or end dusk.exe in Task Manager." } else { "The Windows taskbar is back.\n\nStart Dusk in safe mode? It then leaves the taskbar alone and uses no glass, no motion and no zones.\n\nYes: safe mode\nNo: put the settings aside and begin anew\nCancel: do nothing more" };
+            let s = if running {
+                "The Windows taskbar is back.\n\nDusk is still running. To end it, right-click its bar and choose Quit, or end dusk.exe in Task Manager."
+            } else {
+                "The Windows taskbar is back.\n\nStart Dusk in safe mode? It then leaves the taskbar alone and uses no glass, no motion and no zones.\n\nYes: safe mode\nNo: put the settings aside and begin anew\nCancel: do nothing more"
+            };
             if running {
                 ask(s, MB_ICONINFORMATION);
                 return;

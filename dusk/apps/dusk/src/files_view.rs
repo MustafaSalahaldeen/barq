@@ -12,7 +12,8 @@ use dusk_platform::stats::DriveKind;
 use dusk_ui::ui::vk;
 use dusk_ui::*;
 
-const SIGNS: [(&str, &str); 6] = [("Desktop", "monitor"), ("Downloads", "download"), ("Documents", "file-text"), ("Pictures", "image"), ("Music", "music"), ("Videos", "film")];
+const SIGNS: [(&str, &str); 6] =
+    [("Desktop", "monitor"), ("Downloads", "download"), ("Documents", "file-text"), ("Pictures", "image"), ("Music", "music"), ("Videos", "film")];
 fn sign(n: &str) -> &'static str {
     SIGNS.iter().find(|s| s.0 == n).map_or("folder", |s| s.1)
 }
@@ -169,7 +170,12 @@ impl Files {
         let sc = ui.scroll(id("side", 0), view, all);
         // The one that lies nearest above what is shown.
         let here = self.pane().place.to_lowercase();
-        let on = v.iter().enumerate().filter(|(_, i)| !i.1.is_empty() && (i.0.eq_ignore_ascii_case(&here) || here.starts_with(&format!("{}\\", i.0.trim_end_matches('\\').to_lowercase())))).max_by_key(|(_, i)| i.0.len()).map(|i| i.0);
+        let on = v
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| !i.1.is_empty() && (i.0.eq_ignore_ascii_case(&here) || here.starts_with(&format!("{}\\", i.0.trim_end_matches('\\').to_lowercase()))))
+            .max_by_key(|(_, i)| i.0.len())
+            .map(|i| i.0);
         ui.clip(view);
         let mut y = view.y - sc;
         for (n, (to, icon, name)) in v.iter().enumerate() {
@@ -243,10 +249,16 @@ impl Files {
         ui.vline(m.x + 60.0, 22.0, 20.0);
         let (b, f, u) = self.can();
         let searching = self.pane().searching();
-        for (i, (icon, on)) in [(ui.dir("chevron-right", "chevron-left"), b || searching), (ui.dir("chevron-left", "chevron-right"), f), ("arrow-up", u)].into_iter().enumerate() {
+        for (i, (icon, on)) in
+            [(ui.dir("chevron-right", "chevron-left"), b || searching), (ui.dir("chevron-left", "chevron-right"), f), ("arrow-up", u)].into_iter().enumerate()
+        {
             ui.fade = if on { 1.0 } else { 0.38 };
             if ui.icon_button(id("walk", i), rect(m.x + 68.0 + i as f32 * 30.0, y, 30.0, h), icon, 17.0, "") && on {
-                if i == 2 { self.up(cx) } else { self.step(cx, i == 1) }
+                if i == 2 {
+                    self.up(cx)
+                } else {
+                    self.step(cx, i == 1)
+                }
                 ui.again();
             }
             ui.fade = 1.0;
@@ -298,7 +310,8 @@ impl Files {
             return;
         }
         let p = self.pane().place.clone();
-        let mut v: Vec<(String, String)> = if self.pane().real() { core::crumbs(&p).into_iter().map(|c| (self.place_name(cx, &c.1), c.1)).collect() } else { vec![(name, p.clone())] };
+        let mut v: Vec<(String, String)> =
+            if self.pane().real() { core::crumbs(&p).into_iter().map(|c| (self.place_name(cx, &c.1), c.1)).collect() } else { vec![(name, p.clone())] };
         // From a folder of the user on, what lies above is left away.
         let base = self.known.iter().map(|k| &k.1).chain(self.cloud.iter()).filter(|k| p.to_lowercase().starts_with(&k.to_lowercase())).max_by_key(|k| k.len());
         if let Some(i) = base.and_then(|b| v.iter().position(|c| c.1.eq_ignore_ascii_case(b))) {
@@ -338,7 +351,11 @@ impl Files {
             ui.icon(if last { "chevron-down" } else { ui.dir("chevron-left", "chevron-right") }, x + 2.0, y + h / 2.0, 14.0, t.text2);
             x += 18.0;
             if hit.click {
-                if last { self.edit_address(ui) } else { self.go(cx, to) }
+                if last {
+                    self.edit_address(ui)
+                } else {
+                    self.go(cx, to)
+                }
                 ui.again();
             }
         }
@@ -409,7 +426,13 @@ impl Files {
             ui.fade = if real { 1.0 } else { 0.45 };
             if ui.button(id("new", 0), rect(x, y, w, h), "plus", s, Btn::Glass) && real {
                 let at = cx.px(ui, x, y + h + 4.0);
-                cx.act(Act::Menu(vec![Entry::new("folder-plus", cx.t("Folder", "مجلد"), Act::Tell(1)).hint("Ctrl+Shift+N"), Entry::new("file-text", cx.t("Text document", "مستند نصي"), Act::Tell(2))], at));
+                cx.act(Act::Menu(
+                    vec![
+                        Entry::new("folder-plus", cx.t("Folder", "مجلد"), Act::Tell(1)).hint("Ctrl+Shift+N"),
+                        Entry::new("file-text", cx.t("Text document", "مستند نصي"), Act::Tell(2)),
+                    ],
+                    at,
+                ));
             }
             ui.fade = 1.0;
             x += w + 24.0;
@@ -546,7 +569,8 @@ impl Files {
         let name = self.place_name(cx, &p);
         ui.folder(rect(r.x, r.y + 18.0, 28.0, 28.0), "");
         ui.text(rect(r.x + 40.0, r.y + 14.0, r.w - 90.0, 36.0), &name, t.head().size(17.0).color(if on { t.text } else { t.text2 }));
-        if ui.icon_button(id("unsplit", right as usize), rect(r.r() - 34.0, r.y + 15.0, 34.0, 34.0), "x", 15.0, cx.t("Close this side", "إغلاق هذا الجانب")) {
+        if ui.icon_button(id("unsplit", right as usize), rect(r.r() - 34.0, r.y + 15.0, 34.0, 34.0), "x", 15.0, cx.t("Close this side", "إغلاق هذا الجانب"))
+        {
             self.tabs[i].right = !right; // the other one stays
             self.split(cx, None);
             ui.again();
@@ -584,9 +608,19 @@ impl Files {
         if let Some(b) = self.pane().bad {
             let name = self.place_name(cx, &place);
             let (icon, head, about, out) = match b {
-                Trouble::Denied => ("lock", cx.t("Access denied", "الوصول مرفوض"), format!("{} {name}.", cx.t("Your account needs permission to open", "يحتاج حسابك إلى إذن لفتح")), cx.t("Open in Windows Explorer", "فتح في مستكشف ويندوز")),
+                Trouble::Denied => (
+                    "lock",
+                    cx.t("Access denied", "الوصول مرفوض"),
+                    format!("{} {name}.", cx.t("Your account needs permission to open", "يحتاج حسابك إلى إذن لفتح")),
+                    cx.t("Open in Windows Explorer", "فتح في مستكشف ويندوز"),
+                ),
                 Trouble::Offline => ("cloud-off", cx.t("Not connected", "غير متصل"), format!("{name}: {}", words(cx, b)), cx.t("Try again", "حاول مجددًا")),
-                Trouble::Missing => ("search-x", cx.t("This folder is gone", "المجلد غير موجود"), cx.t("It was moved, renamed or deleted.", "نُقل أو أُعيدت تسميته أو حُذف.").into(), cx.t("Go to Home", "إلى الرئيسية")),
+                Trouble::Missing => (
+                    "search-x",
+                    cx.t("This folder is gone", "المجلد غير موجود"),
+                    cx.t("It was moved, renamed or deleted.", "نُقل أو أُعيدت تسميته أو حُذف.").into(),
+                    cx.t("Go to Home", "إلى الرئيسية"),
+                ),
                 b => ("triangle-alert", cx.t("This folder cannot be opened", "تعذّر فتح المجلد"), words(cx, b), cx.t("Try again", "حاول مجددًا")),
             };
             if Files::nothing(ui, r, icon, t.warn, head, &about, out) {
@@ -628,7 +662,15 @@ impl Files {
             if searching && self.pane().looking() {
                 ui.spinner(r.cx(), r.cy() - 30.0, 32.0);
             } else if searching {
-                if Files::nothing(ui, r, "search-x", t.blue, &format!("{} “{}”", cx.t("No matches for", "لا نتائج لـ"), q.trim()), cx.t("Try another name, or search everywhere.", "جرّب اسمًا آخر أو ابحث في كل مكان."), cx.t("Search This PC", "البحث في الجهاز")) {
+                if Files::nothing(
+                    ui,
+                    r,
+                    "search-x",
+                    t.blue,
+                    &format!("{} “{}”", cx.t("No matches for", "لا نتائج لـ"), q.trim()),
+                    cx.t("Try another name, or search everywhere.", "جرّب اسمًا آخر أو ابحث في كل مكان."),
+                    cx.t("Search This PC", "البحث في الجهاز"),
+                ) {
                     (self.pane().only, self.pane().when) = (0, 0);
                     self.pane().look(cx, true);
                     ui.again();
@@ -638,7 +680,11 @@ impl Files {
                     "bin" => ("trash-2", cx.t("The Recycle Bin is empty", "سلة المحذوفات فارغة"), ""),
                     "gallery" => ("images", cx.t("No pictures yet", "لا صور بعد"), cx.t("What is in your folder Pictures appears here.", "يظهر هنا ما في مجلد الصور.")),
                     "home" => ("history", cx.t("Nothing recent", "لا شيء حديث"), ""),
-                    _ => ("folder-open", cx.t("This folder is empty", "هذا المجلد فارغ"), cx.t("Drop files here or create something new.", "أفلت الملفات هنا أو أنشئ شيئًا جديدًا.")),
+                    _ => (
+                        "folder-open",
+                        cx.t("This folder is empty", "هذا المجلد فارغ"),
+                        cx.t("Drop files here or create something new.", "أفلت الملفات هنا أو أنشئ شيئًا جديدًا."),
+                    ),
                 };
                 self.background(ui, cx, r);
                 let real = self.pane().real();
@@ -679,7 +725,11 @@ impl Files {
             }
             x -= 12.0;
         }
-        let w = ui.text(rect(r.x, r.y + 4.0, x - r.x - 40.0, 38.0), &format!("{} “{}”", if n >= 5000 { cx.t("The first 5,000 matches for", "أول 5000 نتيجة لـ") } else { cx.t("Matches for", "نتائج") }, q.trim()), t.head().size(17.0));
+        let w = ui.text(
+            rect(r.x, r.y + 4.0, x - r.x - 40.0, 38.0),
+            &format!("{} “{}”", if n >= 5000 { cx.t("The first 5,000 matches for", "أول 5000 نتيجة لـ") } else { cx.t("Matches for", "نتائج") }, q.trim()),
+            t.head().size(17.0),
+        );
         if busy {
             ui.spinner(r.x + w + 20.0, r.y + 23.0, 17.0);
         }
@@ -738,7 +788,11 @@ impl Files {
             let p = format!("{}\\", d.letter.trim_end_matches('\\'));
             if d.total > 0 {
                 ui.bar(rect(b.x + 21.0, b.y + 76.0, b.w - 42.0, 6.0), d.used(), if d.used() > 0.92 { t.bad } else { c });
-                ui.text(rect(b.x + 21.0, b.y + 91.0, b.w - 42.0, 26.0), &format!("{} {} {}", text::size(d.free), cx.t("free of", "متاح من"), text::size(d.total)), t.small());
+                ui.text(
+                    rect(b.x + 21.0, b.y + 91.0, b.w - 42.0, 26.0),
+                    &format!("{} {} {}", text::size(d.free), cx.t("free of", "متاح من"), text::size(d.total)),
+                    t.small(),
+                );
                 self.targets.push((b, p.clone()));
             } else {
                 ui.text(rect(b.x + 21.0, b.y + 80.0, b.w - 42.0, 26.0), cx.t("Empty", "فارغ"), t.small());
@@ -775,9 +829,23 @@ impl Files {
             ui.text(rect(r.x, y, r.w, 26.0), cx.t("No drive of the network has a letter on this PC.", "لا يوجد قرص شبكة له حرف على هذا الجهاز."), t.body().color(t.text2));
             y += 40.0;
         }
-        ui.text(rect(r.x, y + 4.0, r.w, 48.0), cx.t("A shared folder opens when its address, such as \\\\server\\folder, is typed above. Other PCs can be looked for in Windows Explorer.", "يُفتح المجلد المشترك بكتابة عنوانه في الأعلى، مثل ‎\\\\server\\folder. ويمكن البحث عن الأجهزة الأخرى في مستكشف ويندوز."), t.small().wrap());
+        ui.text(
+            rect(r.x, y + 4.0, r.w, 48.0),
+            cx.t(
+                "A shared folder opens when its address, such as \\\\server\\folder, is typed above. Other PCs can be looked for in Windows Explorer.",
+                "يُفتح المجلد المشترك بكتابة عنوانه في الأعلى، مثل ‎\\\\server\\folder. ويمكن البحث عن الأجهزة الأخرى في مستكشف ويندوز.",
+            ),
+            t.small().wrap(),
+        );
         let mut x = r.x;
-        for (i, (icon, s)) in [("pencil", cx.t("Type an address", "كتابة عنوان")), ("plus", cx.t("Connect a drive", "توصيل قرص")), ("external-link", cx.t("Look for PCs", "البحث عن أجهزة"))].into_iter().enumerate() {
+        for (i, (icon, s)) in [
+            ("pencil", cx.t("Type an address", "كتابة عنوان")),
+            ("plus", cx.t("Connect a drive", "توصيل قرص")),
+            ("external-link", cx.t("Look for PCs", "البحث عن أجهزة")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let w = ui.button_width(icon, s);
             if ui.button(id("net", i), rect(x, y + 62.0, w, 34.0), icon, s, Btn::Glass) {
                 match i {
@@ -820,7 +888,12 @@ impl Files {
         let status = self.pane().items.iter().take(4000).any(|i| i.cloud || i.readonly || i.hidden);
         // Title, share of the width, what it sorts by.
         let mut cols: Vec<(&str, f32, usize)> = if bin {
-            vec![(cx.t("Name", "الاسم"), 2.6, 0), (cx.t("Original location", "الموقع الأصلي"), 2.2, 9), (cx.t("Date deleted", "تاريخ الحذف"), 1.9, 1), (cx.t("Size", "الحجم"), 0.9, 3)]
+            vec![
+                (cx.t("Name", "الاسم"), 2.6, 0),
+                (cx.t("Original location", "الموقع الأصلي"), 2.2, 9),
+                (cx.t("Date deleted", "تاريخ الحذف"), 1.9, 1),
+                (cx.t("Size", "الحجم"), 0.9, 3),
+            ]
         } else {
             vec![(cx.t("Name", "الاسم"), 3.05, 0), (cx.t("Modified", "التعديل"), 1.95, 1), (cx.t("Type", "النوع"), 1.65, 2), (cx.t("Size", "الحجم"), 0.95, 3)]
         };
@@ -923,7 +996,16 @@ impl Files {
             let c = lay.cols as i64;
             let page = ((view.h / lay.h) as i64).max(1) * c;
             let side = if lay.cols > 1 { 1 } else { 0 };
-            let keys = [(vk::DOWN, c), (vk::UP, -c), (vk::RIGHT, if ui.rtl { -side } else { side }), (vk::LEFT, if ui.rtl { side } else { -side }), (vk::NEXT, page), (vk::PRIOR, -page), (vk::HOME, -1 << 40), (vk::END, 1 << 40)];
+            let keys = [
+                (vk::DOWN, c),
+                (vk::UP, -c),
+                (vk::RIGHT, if ui.rtl { -side } else { side }),
+                (vk::LEFT, if ui.rtl { side } else { -side }),
+                (vk::NEXT, page),
+                (vk::PRIOR, -page),
+                (vk::HOME, -1 << 40),
+                (vk::END, 1 << 40),
+            ];
             for (k, d) in keys {
                 for shift in [false, true] {
                     if d != 0 && ui.inp.combo(k, false, shift, false) {
@@ -957,7 +1039,11 @@ impl Files {
             if let Some((b, old)) = &band {
                 let on = b.x < c.r() && c.x < b.r() && b.y < c.b() && c.y < b.b();
                 let p = self.pane();
-                if on || old.contains(&item.path) { p.sel.insert(item.path.clone()) } else { p.sel.remove(&item.path) };
+                if on || old.contains(&item.path) {
+                    p.sel.insert(item.path.clone())
+                } else {
+                    p.sel.remove(&item.path)
+                };
             }
             let on = self.pane().sel.contains(&item.path);
             let q = if look == Look::Grid { 18.0 } else { 9.0 };
@@ -1191,7 +1277,12 @@ impl Files {
             self.drag = None;
             return cx.act(Act::DragOut(v)); // from here on it belongs to Windows
         }
-        let to = self.targets.iter().rev().find(|t| t.0.has(m.0, m.1) && !v.contains(&t.1) && !matches!(t.1.as_str(), "home" | "gallery" | "pc" | "network" | "")).map(|t| t.1.clone());
+        let to = self
+            .targets
+            .iter()
+            .rev()
+            .find(|t| t.0.has(m.0, m.1) && !v.contains(&t.1) && !matches!(t.1.as_str(), "home" | "gallery" | "pc" | "network" | ""))
+            .map(|t| t.1.clone());
         if !ui.inp.down {
             self.drag = None;
             ui.again();
@@ -1248,10 +1339,14 @@ impl Files {
         };
         if let Some((free, need)) = p.full {
             let (r, x) = dialog(ui, 522.0, 232.0, "files", cx.t("More space needed", "المساحة غير كافية"));
-            let name = self.place_name(cx, &to.get(..3).unwrap_or(&to).to_string());
+            let name = self.place_name(cx, to.get(..3).unwrap_or(&to));
             ui.text(rect(r.x, r.y, r.w, 26.0), &format!("{} {} {} {name}.", cx.t("Free up", "أفرغ"), text::size(need.saturating_sub(free)), cx.t("on", "على")), t.body());
             ui.bar(rect(r.x, r.y + 38.0, r.w, 6.0), 1.0 - free as f32 / need.max(1) as f32 * 0.1, t.bad);
-            ui.text(rect(r.x, r.y + 54.0, r.w, 24.0), &format!("{} {} · {} {}", text::size(free), cx.t("available", "متاح"), text::size(need), cx.t("required", "مطلوب")), t.small());
+            ui.text(
+                rect(r.x, r.y + 54.0, r.w, 24.0),
+                &format!("{} {} · {} {}", text::size(free), cx.t("available", "متاح"), text::size(need), cx.t("required", "مطلوب")),
+                t.small(),
+            );
             let a = answers(ui, r, &[(&cancel, Btn::Glass), (cx.t("Choose another place", "اختيار مكان آخر"), Btn::Primary)]);
             if x || a.is_some() {
                 let run = self.runs.remove(i);
@@ -1268,7 +1363,11 @@ impl Files {
                 picture(ui, cx, rect(r.x, r.y, 72.0, 72.0), &a);
                 ui.text(rect(r.x + 84.0, r.y + 4.0, r.w - 84.0, 28.0), &a.name, t.strong().size(16.0));
                 for (n, (w, i)) in [(cx.t("Incoming", "القادم"), &a), (cx.t("Existing", "الموجود"), &b)].into_iter().enumerate() {
-                    ui.text(rect(r.x + 84.0, r.y + 31.0 + n as f32 * 19.0, r.w - 84.0, 20.0), &format!("{w} · {} · {}", if i.dir { type_name(cx, i) } else { text::size(i.size) }, when(cx, i)), t.small());
+                    ui.text(
+                        rect(r.x + 84.0, r.y + 31.0 + n as f32 * 19.0, r.w - 84.0, 20.0),
+                        &format!("{w} · {} · {}", if i.dir { type_name(cx, i) } else { text::size(i.size) }, when(cx, i)),
+                        t.small(),
+                    );
                 }
                 ui.divider(r.x, r.y + 84.0, r.w);
                 let b = rect(r.x - 8.0, r.y + 90.0, r.w + 16.0, 36.0);
@@ -1291,10 +1390,20 @@ impl Files {
                 ui.again();
             }
             Some(JobAsk::Failed(path, why)) => {
-                let (r, x) = dialog(ui, 522.0, 246.0, "files", if why == Trouble::InUse { cx.t("File in use", "الملف قيد الاستخدام") } else { cx.t("This did not work", "لم ينجح ذلك") });
+                let (r, x) = dialog(
+                    ui,
+                    522.0,
+                    246.0,
+                    "files",
+                    if why == Trouble::InUse { cx.t("File in use", "الملف قيد الاستخدام") } else { cx.t("This did not work", "لم ينجح ذلك") },
+                );
                 file_icon(ui, cx, rect(r.x, r.y, 56.0, 56.0), &path, 0, false);
                 ui.text(rect(r.x + 70.0, r.y + 4.0, r.w - 70.0, 26.0), path.rsplit('\\').next().unwrap_or(&path), t.strong().size(16.0));
-                let s = if why == Trouble::InUse { cx.t("Close it in the other program, then try again.", "أغلقه في البرنامج الآخر ثم حاول مجددًا.").to_string() } else { words(cx, why) };
+                let s = if why == Trouble::InUse {
+                    cx.t("Close it in the other program, then try again.", "أغلقه في البرنامج الآخر ثم حاول مجددًا.").to_string()
+                } else {
+                    words(cx, why)
+                };
                 ui.text(rect(r.x + 70.0, r.y + 30.0, r.w - 70.0, 22.0), &s, t.small());
                 ui.text(rect(r.x + 2.0, r.y + 70.0, r.w, 32.0), cx.t("Skip everything that fails", "تخطي كل ما يفشل"), t.body());
                 ui.toggle(id("all", 0), r.r(), r.y + 86.0, &mut self.apply_all);
@@ -1325,7 +1434,13 @@ impl Files {
                     format!("{} {} {files}", if moving { cx.t("Moving", "نقل") } else { cx.t("Copying", "نسخ") }, text::thousands(n as u64))
                 };
                 let (r, x) = dialog(ui, 522.0, 246.0, "files", &title);
-                let c = if p.finished { t.ok } else if paused { t.warn } else { t.blue };
+                let c = if p.finished {
+                    t.ok
+                } else if paused {
+                    t.warn
+                } else {
+                    t.blue
+                };
                 ui.text(rect(r.x, r.y, 200.0, 38.0), &format!("{:.0}%", k * 100.0), Style::new(27.0, t.text).weight(450).tab());
                 let sec = began.elapsed().as_secs_f32();
                 let left = if p.finished {
@@ -1334,7 +1449,11 @@ impl Files {
                     cx.t("Paused", "متوقف").into()
                 } else if k > 0.02 && sec > 1.5 {
                     let s = (sec / k * (1.0 - k)).ceil() as u64;
-                    if s < 90 { format!("{s} {}", cx.t("seconds left", "ثانية متبقية")) } else { format!("{} {}", s / 60 + 1, cx.t("minutes left", "دقيقة متبقية")) }
+                    if s < 90 {
+                        format!("{s} {}", cx.t("seconds left", "ثانية متبقية"))
+                    } else {
+                        format!("{} {}", s / 60 + 1, cx.t("minutes left", "دقيقة متبقية"))
+                    }
                 } else {
                     cx.t("Measuring…", "جارٍ القياس…").into()
                 };
@@ -1345,7 +1464,11 @@ impl Files {
                 ui.icon(ui.dir("arrow-left", "arrow-right"), r.x + w + 14.0, r.y + 71.0, 15.0, t.text);
                 let name = self.place_name(cx, &to);
                 ui.text(rect(r.x + w + 42.0, r.y + 58.0, r.w * 0.33, 26.0), &name, t.body());
-                ui.text(rect(r.x, r.y + 58.0, r.w, 26.0), &if p.bytes > 0 { format!("{} / {}", text::size(p.done), text::size(p.bytes)) } else { String::new() }, t.small().end().tab());
+                ui.text(
+                    rect(r.x, r.y + 58.0, r.w, 26.0),
+                    &if p.bytes > 0 { format!("{} / {}", text::size(p.done), text::size(p.bytes)) } else { String::new() },
+                    t.small().end().tab(),
+                );
                 let now = if p.finished { String::new() } else { p.now };
                 ui.text(rect(r.x, r.y + 84.0, r.w, 22.0), &now, t.small());
                 if p.finished {
@@ -1381,12 +1504,33 @@ impl Files {
             Ask::Delete(v, forever) => {
                 let bin = self.pane().place == "bin";
                 let gone = *forever || bin;
-                let (r, x) = dialog(ui, 522.0, 226.0, "files", if gone { cx.t("Delete permanently?", "حذف نهائي؟") } else { cx.t("Move to Recycle Bin?", "نقل إلى سلة المحذوفات؟") });
+                let (r, x) = dialog(
+                    ui,
+                    522.0,
+                    226.0,
+                    "files",
+                    if gone { cx.t("Delete permanently?", "حذف نهائي؟") } else { cx.t("Move to Recycle Bin?", "نقل إلى سلة المحذوفات؟") },
+                );
                 picture(ui, cx, rect(r.x, r.y, 56.0, 56.0), &v[0]);
                 let s = if v.len() == 1 { v[0].name.clone() } else { format!("{} {}", v.len(), cx.t("items", "عناصر")) };
                 ui.text(rect(r.x + 70.0, r.y + 4.0, r.w - 70.0, 26.0), &s, t.strong().size(16.0));
-                ui.text(rect(r.x + 70.0, r.y + 30.0, r.w - 70.0, 22.0), if gone { cx.t("This cannot be undone.", "لا يمكن التراجع عن هذا.") } else { cx.t("You can restore it later.", "يمكنك استعادته لاحقًا.") }, t.small());
-                let a = answers(ui, r, &[(&cancel, Btn::Glass), (if gone { cx.t("Delete", "حذف") } else { cx.t("Move to bin", "نقل إلى السلة") }, if gone { Btn::Danger } else { Btn::Primary })]);
+                ui.text(
+                    rect(r.x + 70.0, r.y + 30.0, r.w - 70.0, 22.0),
+                    if gone {
+                        cx.t("This cannot be undone.", "لا يمكن التراجع عن هذا.")
+                    } else {
+                        cx.t("You can restore it later.", "يمكنك استعادته لاحقًا.")
+                    },
+                    t.small(),
+                );
+                let a = answers(
+                    ui,
+                    r,
+                    &[
+                        (&cancel, Btn::Glass),
+                        (if gone { cx.t("Delete", "حذف") } else { cx.t("Move to bin", "نقل إلى السلة") }, if gone { Btn::Danger } else { Btn::Primary }),
+                    ],
+                );
                 if a == Some(1) {
                     self.delete_now(cx, v.clone(), *forever);
                 }
@@ -1395,7 +1539,15 @@ impl Files {
             Ask::EmptyBin => {
                 let (r, x) = dialog(ui, 522.0, 196.0, "files", cx.t("Empty the Recycle Bin?", "إفراغ سلة المحذوفات؟"));
                 let n = self.pane().items.len();
-                ui.text(rect(r.x, r.y, r.w, 26.0), &format!("{} {}", if n > 0 { text::thousands(n as u64) } else { String::new() }, cx.t("items will be deleted for good, on every drive.", "عناصر ستُحذف نهائيًا من كل الأقراص.")), t.body());
+                ui.text(
+                    rect(r.x, r.y, r.w, 26.0),
+                    &format!(
+                        "{} {}",
+                        if n > 0 { text::thousands(n as u64) } else { String::new() },
+                        cx.t("items will be deleted for good, on every drive.", "عناصر ستُحذف نهائيًا من كل الأقراص.")
+                    ),
+                    t.body(),
+                );
                 let a = answers(ui, r, &[(&cancel, Btn::Glass), (cx.t("Empty bin", "إفراغ السلة"), Btn::Danger)]);
                 if a == Some(1) {
                     self.empty_bin(cx);
@@ -1473,7 +1625,14 @@ impl Files {
                 ui.text(rect(r.x + 74.0, r.y + 32.0, r.w - 74.0, 22.0), &text::size(v.iter().map(|i| i.size).sum()), t.small());
                 ui.divider(r.x, r.y + 74.0, r.w);
                 ui.icon("users", r.x + 2.0, r.y + 102.0, 17.0, t.text2);
-                ui.text(rect(r.x + 32.0, r.y + 82.0, r.w - 32.0, 44.0), cx.t("Windows shows the people, devices and apps it can be sent to. Dusk sends nothing itself.", "يعرض ويندوز الأشخاص والأجهزة والتطبيقات المتاحة. لا يرسل Dusk شيئًا بنفسه."), t.small().wrap());
+                ui.text(
+                    rect(r.x + 32.0, r.y + 82.0, r.w - 32.0, 44.0),
+                    cx.t(
+                        "Windows shows the people, devices and apps it can be sent to. Dusk sends nothing itself.",
+                        "يعرض ويندوز الأشخاص والأجهزة والتطبيقات المتاحة. لا يرسل Dusk شيئًا بنفسه.",
+                    ),
+                    t.small().wrap(),
+                );
                 let a = answers(ui, r, &[(cx.t("Copy file", "نسخ الملف"), Btn::Glass), (cx.t("Share", "مشاركة"), Btn::Primary)]);
                 match a {
                     Some(0) => drop(dusk_platform::input::set_clipboard_files(&v.iter().map(|i| i.path.clone()).collect::<Vec<_>>(), false)),
@@ -1544,7 +1703,11 @@ impl Files {
         } else if dirs.is_empty() {
             ui.text(rect(view.x, view.y + 20.0, view.w, 30.0), cx.t("No folders in here", "لا مجلدات هنا"), t.small().center());
         }
-        let answer = answers(ui, r, &[(cx.t("Cancel", "إلغاء"), Btn::Glass), (if *moving { cx.t("Move here", "نقل إلى هنا") } else { cx.t("Copy here", "نسخ إلى هنا") }, Btn::Primary)]);
+        let answer = answers(
+            ui,
+            r,
+            &[(cx.t("Cancel", "إلغاء"), Btn::Glass), (if *moving { cx.t("Move here", "نقل إلى هنا") } else { cx.t("Copy here", "نسخ إلى هنا") }, Btn::Primary)],
+        );
         if answer == Some(1) {
             if let Some(to) = sel.clone() {
                 self.transfer(cx, from.clone(), to, *moving);

@@ -100,7 +100,17 @@ impl Tasks {
             page: 0,
             find: Edit::default(),
             ask: None,
-            t: [Table::by(2, true), Table::by(2, true), Table::by(1, true), Table::by(0, false), Table::by(4, true), Table::by(0, false), Table::by(0, false), Table::by(3, true), Table::default()],
+            t: [
+                Table::by(2, true),
+                Table::by(2, true),
+                Table::by(1, true),
+                Table::by(0, false),
+                Table::by(4, true),
+                Table::by(0, false),
+                Table::by(0, false),
+                Table::by(3, true),
+                Table::default(),
+            ],
             open: Default::default(),
             graph: 0,
             cores: false,
@@ -152,7 +162,11 @@ impl Tasks {
         ];
         if v.len() == 1 {
             for (i, (en, ar)) in PRIORITY.iter().enumerate() {
-                m.push(Item::new("", format!("{}: {}", cx.t("Priority", "الأولوية"), cx.t(en, ar)), Act::Tell(10 + i as u32)).checked(processes::priority_name(p.priority) == *en).off(p.critical));
+                m.push(
+                    Item::new("", format!("{}: {}", cx.t("Priority", "الأولوية"), cx.t(en, ar)), Act::Tell(10 + i as u32))
+                        .checked(processes::priority_name(p.priority) == *en)
+                        .off(p.critical),
+                );
             }
         }
         m.push(Item::line());
@@ -161,7 +175,11 @@ impl Tasks {
             m.push(Item::new("folder-open", cx.t("Show in folder", "إظهار في المجلد"), Act::App("files", dusk_core::files::parent(&p.path).unwrap_or_default())));
             m.push(Item::new("copy", cx.t("Copy path", "نسخ المسار"), Act::Copy(p.path.clone())));
         }
-        m.push(Item::new("globe", cx.t("Search online", "البحث على الإنترنت"), Act::Open(Pin { name: p.exe.clone(), target: format!("https://www.google.com/search?q={}", crate::start::escape(&p.exe)), args: String::new() })));
+        m.push(Item::new(
+            "globe",
+            cx.t("Search online", "البحث على الإنترنت"),
+            Act::Open(Pin { name: p.exe.clone(), target: format!("https://www.google.com/search?q={}", crate::start::escape(&p.exe)), args: String::new() }),
+        ));
         self.picked = v;
         cx.act(Act::Menu(m, at));
     }
@@ -193,7 +211,10 @@ impl Tasks {
         if let Some(u) = mine {
             v.retain(|g| g.all.iter().any(|i| procs[*i].user.eq_ignore_ascii_case(u)));
         }
-        v.retain(|g| (!only_windows || g.window) && (Tasks::fits(&q, &[&g.name, &g.path]) || g.all.iter().any(|i| procs[*i].exe.to_lowercase().contains(&q) || procs[*i].pid.to_string() == q)));
+        v.retain(|g| {
+            (!only_windows || g.window)
+                && (Tasks::fits(&q, &[&g.name, &g.path]) || g.all.iter().any(|i| procs[*i].exe.to_lowercase().contains(&q) || procs[*i].pid.to_string() == q))
+        });
         let tb = &self.t[n];
         let down = tb.down;
         v.sort_by(|a, b| {
@@ -218,13 +239,21 @@ impl Tasks {
             }
         }
         let keys: Vec<u64> = rows.iter().map(|(g, p)| p.map_or_else(|| hash(&format!("{}{}", v[*g].path, v[*g].name)), |p| procs[p].pid as u64)).collect();
-        let cols = [col(cx.t("Name", "الاسم"), 3.0), col(cx.t("Status", "الحالة"), 1.25), col("CPU", 0.9), col(cx.t("Memory", "الذاكرة"), 1.15), col(cx.t("Disk", "القرص"), 1.15), col("GPU", 0.8)];
+        let cols = [
+            col(cx.t("Name", "الاسم"), 3.0),
+            col(cx.t("Status", "الحالة"), 1.25),
+            col("CPU", 0.9),
+            col(cx.t("Memory", "الذاكرة"), 1.15),
+            col(cx.t("Disk", "القرص"), 1.15),
+            col("GPU", 0.8),
+        ];
         let (run, eff) = (cx.t("Running", "قيد التشغيل").to_string(), cx.t("Efficiency", "كفاءة").to_string());
         let mut toggle = None;
         let mut tb = std::mem::take(&mut self.t[n]);
         let did = tb.show(ui, id("apps", n), r, row, &cols, &keys, |ui, i, c, b| {
             let (g, p) = (&v[rows[i].0], rows[i].1.map(|p| &procs[p]));
-            let (cpu, mem, disk, gpu) = p.map_or((g.cpu, g.mem, g.disk, g.gpu), |p| (p.cpu.unwrap_or(0.0), p.mem, p.disk, s.gpu_by.iter().filter(|x| x.0 == p.pid).map(|x| x.1).sum()));
+            let (cpu, mem, disk, gpu) =
+                p.map_or((g.cpu, g.mem, g.disk, g.gpu), |p| (p.cpu.unwrap_or(0.0), p.mem, p.disk, s.gpu_by.iter().filter(|x| x.0 == p.pid).map(|x| x.1).sum()));
             let num = t.body().tab();
             match c {
                 0 => {
@@ -320,7 +349,11 @@ impl Tasks {
         foot(ui, cx, r);
     }
     fn processes(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect) {
-        let b = [("leaf", cx.t("Efficiency mode", "وضع الكفاءة"), Btn::Glass), ("circle-stop", cx.t("End task", "إنهاء المهمة"), Btn::Glass), ("plus", cx.t("Run new task", "تشغيل مهمة جديدة"), Btn::Glass)];
+        let b = [
+            ("leaf", cx.t("Efficiency mode", "وضع الكفاءة"), Btn::Glass),
+            ("circle-stop", cx.t("End task", "إنهاء المهمة"), Btn::Glass),
+            ("plus", cx.t("Run new task", "تشغيل مهمة جديدة"), Btn::Glass),
+        ];
         match Tasks::head(ui, r, cx.t(PAGES[1].2, PAGES[1].3), &b) {
             Some(2) => {
                 self.ask = Some(Ask::Run(Edit::default(), false));
@@ -423,7 +456,10 @@ impl Tasks {
     fn history(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect) {
         let t = ui.t.clone();
         Tasks::head(ui, r, cx.t(PAGES[3].2, PAGES[3].3), &[]);
-        let s = cx.t("Since each app was started. The 30 days that Windows keeps can only be read by administrators.", "منذ تشغيل كل تطبيق. سجل ويندوز لثلاثين يومًا لا يقرؤه إلا المسؤول.");
+        let s = cx.t(
+            "Since each app was started. The 30 days that Windows keeps can only be read by administrators.",
+            "منذ تشغيل كل تطبيق. سجل ويندوز لثلاثين يومًا لا يقرؤه إلا المسؤول.",
+        );
         ui.text(rect(r.x, r.y + 62.0, r.w, 24.0), s, t.small());
         let procs = cx.live.procs.clone();
         if procs.is_empty() {
@@ -443,7 +479,12 @@ impl Tasks {
             (if down { o.reverse() } else { o }).then_with(|| a.path.cmp(&b.path))
         });
         let keys: Vec<u64> = v.iter().map(|g| hash(&g.path)).collect();
-        let cols = [col(cx.t("Application", "التطبيق"), 3.0), col(cx.t("CPU time", "وقت المعالج"), 1.3), col(cx.t("Memory now", "الذاكرة الآن"), 1.3), col(cx.t("Processes", "العمليات"), 1.0)];
+        let cols = [
+            col(cx.t("Application", "التطبيق"), 3.0),
+            col(cx.t("CPU time", "وقت المعالج"), 1.3),
+            col(cx.t("Memory now", "الذاكرة الآن"), 1.3),
+            col(cx.t("Processes", "العمليات"), 1.0),
+        ];
         self.t[2].show(ui, id("hist", 0), rect(r.x, r.y + 96.0, r.w, r.h - 110.0), 45.0, &cols, &keys, |ui, i, c, b| {
             let (g, num) = (&v[i], t.body().tab());
             match c {
@@ -481,7 +522,11 @@ impl Tasks {
                 ui.icon("user", b.x + 24.0, b.y + 38.0, 30.0, t.text2);
             }
             ui.text(rect(b.x + 76.0, b.y + 15.0, b.w, 26.0), &name, t.head().size(17.0));
-            let s = format!("{} · {}", if me { cx.user.account.clone() } else { l.station.clone() }, if l.active { cx.t("Active", "نشط") } else { cx.t("Disconnected", "غير متصل") });
+            let s = format!(
+                "{} · {}",
+                if me { cx.user.account.clone() } else { l.station.clone() },
+                if l.active { cx.t("Active", "نشط") } else { cx.t("Disconnected", "غير متصل") }
+            );
             ui.text(rect(b.x + 76.0, b.y + 38.0, b.w, 22.0), &s, t.small());
             let mine: Vec<&Proc> = procs.iter().filter(|p| p.user.eq_ignore_ascii_case(&l.user)).collect();
             let gpu: f32 = cx.live.now.gpu_by.iter().filter(|g| mine.iter().any(|p| p.pid == g.0)).map(|g| g.1).sum();
@@ -714,7 +759,10 @@ pub fn graphs(cx: &Cx) -> Vec<Graph> {
             about: gpu.as_ref().map(|g| g.name.clone()).unwrap_or_default(),
             facts: vec![
                 f(cx.t("Utilization", "الاستخدام"), pct(s.gpu)),
-                f(cx.t("Dedicated memory", "الذاكرة المخصصة"), s.gpu_mem.map_or(none(), |m| format!("{} / {}", text::size(m), text::size(gpu.as_ref().map_or(0, |g| g.memory))))),
+                f(
+                    cx.t("Dedicated memory", "الذاكرة المخصصة"),
+                    s.gpu_mem.map_or(none(), |m| format!("{} / {}", text::size(m), text::size(gpu.as_ref().map_or(0, |g| g.memory)))),
+                ),
                 f(cx.t("Temperature", "الحرارة"), nv.and_then(|n| n.temp).map_or(none(), |t| format!("{t} °C"))),
                 f(cx.t("Power (GPU only)", "الطاقة (البطاقة فقط)"), nv.and_then(|n| n.watt).map_or(none(), |w| format!("{w:.0} W"))),
                 f(cx.t("Copy", "نسخ"), if s.gpu.is_some() { format!("{:.0}%", s.gpu_copy) } else { none() }),
@@ -806,7 +854,13 @@ impl View for Tasks {
         if ui.inp.combo(0x46, true, false, false) {
             ui.focus(id("find", 0));
         }
-        ui.edit(id("find", 0), rect(m.x + 106.0, 14.0, (self.chrome.left - m.x - 130.0).clamp(60.0, 420.0), 36.0), &mut self.find, cx.t("Search processes, apps or PIDs", "ابحث عن العمليات أو التطبيقات أو PID"), t.body());
+        ui.edit(
+            id("find", 0),
+            rect(m.x + 106.0, 14.0, (self.chrome.left - m.x - 130.0).clamp(60.0, 420.0), 36.0),
+            &mut self.find,
+            cx.t("Search processes, apps or PIDs", "ابحث عن العمليات أو التطبيقات أو PID"),
+            t.body(),
+        );
         ui.divider(m.x, 64.0, m.w);
         let r = rect(m.x + 27.0, 64.0, m.w - 54.0, ui.h - 64.0);
         match self.page {
@@ -831,7 +885,8 @@ impl Tasks {
             None => return,
             Some(Ask::Run(e, admin)) => {
                 let (r, x) = dialog(ui, 522.0, 236.0, "tasks", cx.t("Run new task", "تشغيل مهمة جديدة"));
-                let f = ui.field(id("run", 0), rect(r.x, r.y, r.w, 40.0), "terminal", e, cx.t("Program, folder, document or address", "برنامج أو مجلد أو مستند أو عنوان"));
+                let f =
+                    ui.field(id("run", 0), rect(r.x, r.y, r.w, 40.0), "terminal", e, cx.t("Program, folder, document or address", "برنامج أو مجلد أو مستند أو عنوان"));
                 ui.text(rect(r.x, r.y + 54.0, r.w - 60.0, 30.0), cx.t("With administrator rights", "بصلاحيات المسؤول"), t.body());
                 ui.toggle(id("adm", 0), r.r(), r.y + 69.0, admin);
                 let a = answers(ui, r, &[(&cancel, Btn::Glass), (cx.t("Run", "تشغيل"), Btn::Primary)]);
@@ -866,7 +921,11 @@ impl Tasks {
                 ui.app_icon(rect(r.x, r.y + 2.0, 48.0, 48.0), &key, name);
                 let s = if v.len() > 1 { format!("{name} · {} {}", v.len(), cx.t("processes", "عمليات")) } else { name.clone() };
                 ui.text(rect(r.x + 64.0, r.y, r.w - 64.0, 26.0), &s, t.strong());
-                ui.text(rect(r.x + 64.0, r.y + 25.0, r.w - 64.0, 40.0), cx.t("What has not been saved in it will be lost.", "سيضيع كل ما لم يُحفظ فيها."), t.small().wrap());
+                ui.text(
+                    rect(r.x + 64.0, r.y + 25.0, r.w - 64.0, 40.0),
+                    cx.t("What has not been saved in it will be lost.", "سيضيع كل ما لم يُحفظ فيها."),
+                    t.small().wrap(),
+                );
                 let a = answers(ui, r, &[(&cancel, Btn::Glass), (cx.t("End task", "إنهاء المهمة"), Btn::Danger)]);
                 if a == Some(1) {
                     let mut wrong = None;
@@ -890,7 +949,14 @@ impl Tasks {
                     Do::Restart => cx.t("Restart", "إعادة تشغيل"),
                 };
                 ui.text(rect(r.x, r.y, r.w, 26.0), name, t.strong());
-                ui.text(rect(r.x, r.y + 26.0, r.w, 44.0), cx.t("Other parts of Windows may depend on it. Windows will ask for administrator rights.", "قد تعتمد عليها أجزاء أخرى من ويندوز. سيطلب ويندوز صلاحيات المسؤول."), t.small().wrap());
+                ui.text(
+                    rect(r.x, r.y + 26.0, r.w, 44.0),
+                    cx.t(
+                        "Other parts of Windows may depend on it. Windows will ask for administrator rights.",
+                        "قد تعتمد عليها أجزاء أخرى من ويندوز. سيطلب ويندوز صلاحيات المسؤول.",
+                    ),
+                    t.small().wrap(),
+                );
                 let a = answers(ui, r, &[(&cancel, Btn::Glass), (verb, Btn::Primary)]);
                 if a == Some(1) {
                     let (n, w) = (name.clone(), *what);
@@ -914,11 +980,22 @@ impl Tasks {
             Some(Ask::Remove(p)) => {
                 let (r, x) = dialog(ui, 522.0, 216.0, "program", cx.t("Uninstall this app?", "إزالة هذا التطبيق؟"));
                 ui.text(rect(r.x, r.y, r.w, 26.0), &p.name, t.strong());
-                ui.text(rect(r.x, r.y + 26.0, r.w, 44.0), cx.t("Its own uninstaller will be started and asks for everything else.", "سيُشغَّل برنامج الإزالة الخاص به ويتولى بقية الأسئلة."), t.small().wrap());
+                ui.text(
+                    rect(r.x, r.y + 26.0, r.w, 44.0),
+                    cx.t("Its own uninstaller will be started and asks for everything else.", "سيُشغَّل برنامج الإزالة الخاص به ويتولى بقية الأسئلة."),
+                    t.small().wrap(),
+                );
                 let a = answers(ui, r, &[(&cancel, Btn::Glass), (cx.t("Uninstall", "إزالة"), Btn::Danger)]);
                 if a == Some(1) {
                     let u = p.uninstall.clone();
-                    cx.work.run(move || dusk_platform::services::run_command(&u), |ok, cx, _| if !ok { cx.say(cx.t("The uninstaller could not be started", "تعذّر تشغيل برنامج الإزالة").to_string()) });
+                    cx.work.run(
+                        move || dusk_platform::services::run_command(&u),
+                        |ok, cx, _| {
+                            if !ok {
+                                cx.say(cx.t("The uninstaller could not be started", "تعذّر تشغيل برنامج الإزالة").to_string())
+                            }
+                        },
+                    );
                     self.more.programs.again();
                 }
                 done = x || a.is_some();

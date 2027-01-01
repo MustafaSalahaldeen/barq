@@ -57,7 +57,11 @@ impl View for Prayers {
         let c = r.inset(18.0, 0.0);
         let Some(p) = cx.prayer.clone() else {
             ui.text(rect(c.x, r.y + 16.0, c.w, 30.0), cx.t("Prayer times", "أوقات الصلاة"), t.head());
-            ui.text(rect(c.x, r.y + 52.0, c.w, 48.0), cx.t("Dusk needs to know your town. It is kept only on this PC.", "يحتاج Dusk إلى معرفة مدينتك. تُحفظ على هذا الجهاز فقط."), t.small().wrap());
+            ui.text(
+                rect(c.x, r.y + 52.0, c.w, 48.0),
+                cx.t("Dusk needs to know your town. It is kept only on this PC.", "يحتاج Dusk إلى معرفة مدينتك. تُحفظ على هذا الجهاز فقط."),
+                t.small().wrap(),
+            );
             if ui.button(id("town", 0), rect(c.x, r.b() - 52.0, 160.0, 36.0), "globe", cx.t("Choose town", "اختيار المدينة"), Btn::Primary) {
                 cx.act(Act::App("settings", "prayer".into()));
                 cx.act(Act::ClosePopups);
@@ -75,7 +79,13 @@ impl View for Prayers {
                 ui.stroke(q, 11.0, t.warn.a(0.35), 1.0);
             }
             let gone = p.at[i] * 60 <= cx.now.sec && !on;
-            let col = if on { t.warn } else if gone { t.text3 } else { t.text };
+            let col = if on {
+                t.warn
+            } else if gone {
+                t.text3
+            } else {
+                t.text
+            };
             ui.icon(prayer::ICONS[i], q.x + 12.0, q.cy(), 17.0, if on { t.warn } else { t.text2 });
             ui.text(rect(q.x + 42.0, q.y, 120.0, q.h), prayer::NAMES[ar as usize][i], Style::new(14.5, col).weight(if on { 600 } else { 400 }));
             if on {
@@ -170,9 +180,19 @@ impl View for Control {
         let dark = ui.t.dark;
         let mic = cx.mic;
         let cells: [(&str, String, bool, Option<Act>); 6] = [
-            (if net.as_ref().is_some_and(|n| n.wireless) { "wifi" } else { "network" }, net.as_ref().map_or(cx.t("Offline", "غير متصل").into(), |n| n.name.clone()), net.is_some(), Some(go("ms-settings:network"))),
+            (
+                if net.as_ref().is_some_and(|n| n.wireless) { "wifi" } else { "network" },
+                net.as_ref().map_or(cx.t("Offline", "غير متصل").into(), |n| n.name.clone()),
+                net.is_some(),
+                Some(go("ms-settings:network")),
+            ),
             ("bluetooth", "Bluetooth".into(), false, Some(go("ms-settings:bluetooth"))),
-            (if mic.is_some_and(|m| m.mute) { "mic-off" } else { "mic" }, cx.t("Microphone", "الميكروفون").into(), mic.is_some_and(|m| !m.mute), mic.map(|m| Act::Mute(true, !m.mute))),
+            (
+                if mic.is_some_and(|m| m.mute) { "mic-off" } else { "mic" },
+                cx.t("Microphone", "الميكروفون").into(),
+                mic.is_some_and(|m| !m.mute),
+                mic.map(|m| Act::Mute(true, !m.mute)),
+            ),
             ("moon", cx.t("Dark", "داكن").into(), dark, None),
             ("layout-panel-left", cx.t("Zones", "المناطق").into(), cx.cfg.zones.on, None),
             ("languages", if cx.ar() { "English".into() } else { "العربية".into() }, false, None),
@@ -245,7 +265,14 @@ impl View for Control {
         ui.divider(c.x, y, c.w);
         let s = cx.live.now.clone();
         let mem = 100.0 * s.mem_used as f32 / s.mem_total.max(1) as f32;
-        for (i, (n, v, c0)) in [("CPU", format!("{:.0}%", s.cpu), t.blue), (cx.t("Memory", "الذاكرة"), format!("{mem:.0}%"), t.purple), ("GPU", s.gpu.map_or("—".into(), |g| format!("{g:.0}%")), t.bad)].into_iter().enumerate() {
+        for (i, (n, v, c0)) in [
+            ("CPU", format!("{:.0}%", s.cpu), t.blue),
+            (cx.t("Memory", "الذاكرة"), format!("{mem:.0}%"), t.purple),
+            ("GPU", s.gpu.map_or("—".into(), |g| format!("{g:.0}%")), t.bad),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let b = rect(c.x + i as f32 * c.w / 3.0, y + 8.0, c.w / 3.0, 46.0);
             ui.text(rect(b.x, b.y, b.w, 24.0), &v, Style::new(17.0, c0).weight(550).center().tab());
             ui.text(rect(b.x, b.y + 23.0, b.w, 20.0), n, Style::new(12.0, t.text2).center());

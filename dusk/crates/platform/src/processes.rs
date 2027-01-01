@@ -206,14 +206,17 @@ pub fn set_priority(pid: u32, class: PROCESS_CREATION_FLAGS) -> std::result::Res
     }
 }
 /// From high to low. The one above, "realtime", can stop the whole PC and is not offered.
-pub const CLASSES: [PROCESS_CREATION_FLAGS; 5] = [HIGH_PRIORITY_CLASS, ABOVE_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, IDLE_PRIORITY_CLASS];
+pub const CLASSES: [PROCESS_CREATION_FLAGS; 5] =
+    [HIGH_PRIORITY_CLASS, ABOVE_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, IDLE_PRIORITY_CLASS];
 /// Windows stops when one of these ends. Looked up by name, so that a system without it can still start Dusk.
 fn critical(h: HANDLE) -> bool {
     use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
     type Ask = unsafe extern "system" fn(HANDLE, *mut BOOL) -> BOOL;
     // SAFETY: the signature is the documented one; kernel32 stays loaded as long as the process lives.
     unsafe {
-        let Some(f) = GetModuleHandleW(windows::core::w!("kernel32.dll")).ok().and_then(|m| GetProcAddress(m, windows::core::s!("IsProcessCritical"))) else { return false };
+        let Some(f) = GetModuleHandleW(windows::core::w!("kernel32.dll")).ok().and_then(|m| GetProcAddress(m, windows::core::s!("IsProcessCritical"))) else {
+            return false;
+        };
         let f: Ask = std::mem::transmute(f);
         let mut b = BOOL(0);
         f(h, &mut b).as_bool() && b.as_bool()

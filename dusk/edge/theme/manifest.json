@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Dusk",
+  "version": "0.1.0",
+  "description": "The colors of Dusk for the frame, tabs and address bar of Microsoft Edge.",
+  "theme": {
+    "colors": {
+      "frame": [24, 39, 65],
+      "frame_inactive": [16, 27, 48],
+      "frame_incognito": [12, 18, 36],
+      "toolbar": [35, 56, 88],
+      "toolbar_text": [245, 248, 255],
+      "toolbar_button_icon": [245, 248, 255],
+      "tab_text": [245, 248, 255],
+      "tab_background_text": [184, 198, 218],
+      "tab_background_text_inactive": [184, 198, 218],
+      "bookmark_text": [245, 248, 255],
+      "omnibox_background": [16, 27, 48],
+      "omnibox_text": [245, 248, 255],
+      "ntp_background": [8, 15, 30],
+      "ntp_text": [245, 248, 255],
+      "ntp_link": [139, 206, 255]
+    }
+  }
+}

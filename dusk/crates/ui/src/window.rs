@@ -112,7 +112,6 @@ fn pump() {
 }
 
 const CLASS: PCWSTR = w!("DuskWindow");
-pub const TITLE_HOST: PCWSTR = w!("Dusk host");
 
 pub struct Window {
     pub hwnd: isize,
@@ -156,8 +155,7 @@ impl Window {
         };
         // SAFETY: the class is registered; the DC belongs to us until drop.
         unsafe {
-            let title = if kind == Kind::Host { TITLE_HOST } else { PCWSTR(HSTRING::from(title).as_ptr()) };
-            let keep = HSTRING::from_wide(title.as_wide());
+            let keep = HSTRING::from(title);
             OURS.set(true);
             let h = CreateWindowExW(ex, CLASS, &keep, st, r.x, r.y, r.w, r.h, None, None, Some(instance()), None);
             OURS.set(false);

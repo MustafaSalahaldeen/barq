@@ -5,8 +5,8 @@ use crate::shell::Shell;
 use dusk_core::config::{Config, Mode};
 use dusk_core::geom::PxRect;
 use dusk_platform::{apps, screens::Screen};
-use dusk_ui::window::{self, Ev, Kind};
 use dusk_ui::ui::Key;
+use dusk_ui::window::{self, Ev, Kind};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -19,7 +19,17 @@ pub fn run(a: &[String]) {
         cfg.appearance.mode = Mode::Light;
     }
     let dpi = get("dpi=").and_then(|s| s.parse().ok()).unwrap_or(1.0);
-    let s = |i: isize, full: PxRect, primary| Screen { handle: i, id: format!("shot{i}"), device: format!("DISPLAY{i}"), name: "Display".into(), full, work: PxRect::new(full.x, full.y + 64, full.w, full.h - 64), dpi, hz: 60, primary };
+    let s = |i: isize, full: PxRect, primary| Screen {
+        handle: i,
+        id: format!("shot{i}"),
+        device: format!("DISPLAY{i}"),
+        name: "Display".into(),
+        full,
+        work: PxRect::new(full.x, full.y + 64, full.w, full.h - 64),
+        dpi,
+        hz: 60,
+        primary,
+    };
     let mut list = vec![s(1, PxRect::new(0, 0, w, h), true)];
     if a.iter().any(|x| x == "three") {
         list.insert(0, s(2, PxRect::new(-1080, -240, 1080, 1920), false));
@@ -52,13 +62,16 @@ pub fn run(a: &[String]) {
         let (c, arg) = step.trim().split_once(' ').unwrap_or((step.trim(), ""));
         let at = || arg.split_once(',').and_then(|(x, y)| Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?))).unwrap_or((0.0, 0.0));
         let k = sh.surfs.first().map_or(1.0, |s| s.scale);
-        let mut send = |sh: &mut Shell, v: &[fn(i32, i32) -> Ev]| {
+        let send = |sh: &mut Shell, v: &[fn(i32, i32) -> Ev]| {
             let p = ((at().0 * k) as i32, (at().1 * k) as i32);
             let kind = |k| [Kind::App, Kind::Popup].iter().position(|x| *x == k).unwrap_or(0);
             let mut best: Option<usize> = None;
             for (i, s) in sh.surfs.iter().enumerate() {
                 let r = s.win.rect;
-                if r.has(p.0, p.1) && (s.win.kind != Kind::Shell && s.win.kind != Kind::Desk || best.is_none()) && best.is_none_or(|b| kind(sh.surfs[b].win.kind) <= kind(s.win.kind)) {
+                if r.has(p.0, p.1)
+                    && (s.win.kind != Kind::Shell && s.win.kind != Kind::Desk || best.is_none())
+                    && best.is_none_or(|b| kind(sh.surfs[b].win.kind) <= kind(s.win.kind))
+                {
                     best = Some(i);
                 }
             }
@@ -95,7 +108,11 @@ pub fn run(a: &[String]) {
         settle(&mut sh, 350);
     }
     // ---- everything on top of each other
-    let (x0, y0) = if get("crop=").is_some() { (0, 0) } else { (sh.cx.screens.iter().map(|s| s.full.x).min().unwrap_or(0), sh.cx.screens.iter().map(|s| s.full.y).min().unwrap_or(0)) };
+    let (x0, y0) = if get("crop=").is_some() {
+        (0, 0)
+    } else {
+        (sh.cx.screens.iter().map(|s| s.full.x).min().unwrap_or(0), sh.cx.screens.iter().map(|s| s.full.y).min().unwrap_or(0))
+    };
     let (x1, y1) = (sh.cx.screens.iter().map(|s| s.full.r()).max().unwrap_or(w), sh.cx.screens.iter().map(|s| s.full.b()).max().unwrap_or(h));
     let (tw, th) = ((x1 - x0) as usize, (y1 - y0) as usize);
     let mut out = vec![0xFF000000u32; tw * th];

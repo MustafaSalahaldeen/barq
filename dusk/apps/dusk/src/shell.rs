@@ -35,7 +35,6 @@ pub enum Act {
     App(&'static str, String),
     Open(Pin),
     RunAsAdmin(String),
-    Reveal(String),
     /// The window that gave the command.
     CloseMe,
     MinimizeMe,
@@ -240,7 +239,17 @@ impl Cx {
             return self.t("Main", "الرئيسية").into();
         }
         let Some(m) = self.screens.iter().find(|s| s.primary) else { return s.device.clone() };
-        let side = |s: &Screen| if s.full.r() <= m.full.x { 0 } else if s.full.x >= m.full.r() { 1 } else if s.full.b() <= m.full.y { 2 } else { 3 };
+        let side = |s: &Screen| {
+            if s.full.r() <= m.full.x {
+                0
+            } else if s.full.x >= m.full.r() {
+                1
+            } else if s.full.b() <= m.full.y {
+                2
+            } else {
+                3
+            }
+        };
         let k = side(s);
         let n = self.screens.iter().filter(|o| !o.primary && side(o) == k).count();
         let at = self.screens.iter().filter(|o| !o.primary && side(o) == k).position(|o| o.id == s.id).unwrap_or(0) + 1;
@@ -295,10 +304,6 @@ impl Cx {
             "" => w.title.clone(),
             p => self.names.entry(p.into()).or_insert_with(|| apps::program_name(p)).clone(),
         }
-    }
-    pub fn same(&mut self, p: &Pin, w: &Win) -> bool {
-        let file = |s: &str| s.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
-        p.target.eq_ignore_ascii_case(&w.path) || (file(&w.path).ends_with(".exe") && file(&p.target) == file(&w.path)) || (!p.target.starts_with("dusk:") && !w.path.starts_with("dusk:") && self.name_of(w).eq_ignore_ascii_case(&p.name))
     }
     pub fn say(&mut self, s: impl Into<String>) {
         self.toast = Some((s.into(), Instant::now()));
@@ -368,7 +373,7 @@ pub struct Shell {
 impl Shell {
     pub fn new(offline: Option<(Config, Vec<Screen>)>) -> Result<Shell, String> {
         window::register();
-        let host = Window::new(Kind::Host, "", PxRect::new(0, 0, 0, 0)).map_err(|e| e.to_string())?;
+        let host = Window::new(Kind::Host, "Dusk host", PxRect::new(0, 0, 0, 0)).map_err(|e| e.to_string())?;
         dusk_platform::input::own_clipboard(host.hwnd);
         let (tx, later) = channel();
         let work = Worker::new(tx, host.hwnd);
@@ -448,7 +453,7 @@ impl Shell {
             let k = self.scale(s);
             if self.cx.cfg.bar.on && self.cx.cfg.display(&s.id).bar && (s.primary || self.cx.cfg.bar.all_screens) {
                 let r = crate::bar::place(s, k);
-                self.add("bar", Kind::Shell, "Dusk bar", r, s, Box::new(crate::bar::Bar::default()));
+                self.add("bar", Kind::Shell, "Dusk bar", r, s, Box::new(crate::bar::Bar));
                 if self.cx.cfg.bar.reserve && !self.offline {
                     let h = self.surfs[self.surfs.len() - 1].win.hwnd;
                     let strip = taskbar::Strip::new(h, window::APPBAR);
@@ -550,7 +555,9 @@ impl Shell {
         let (w, h) = (((size.0 + 2.0 * PAD) * k) as i32, ((size.1 + 2.0 * PAD) * k) as i32);
         let (x, y) = match at {
             crate::panels::At::Middle(top) => (s.full.x + (s.full.w - w) / 2, s.full.y + ((top - PAD) * k) as i32),
-            crate::panels::At::Anchor => ((self.cx.anchor - w / 2).clamp(s.full.x - (6.0 * k) as i32, s.full.r() - w + (6.0 * k) as i32), s.full.y + ((70.0 - PAD) * k) as i32),
+            crate::panels::At::Anchor => {
+                ((self.cx.anchor - w / 2).clamp(s.full.x - (6.0 * k) as i32, s.full.r() - w + (6.0 * k) as i32), s.full.y + ((70.0 - PAD) * k) as i32)
+            }
         };
         let y = y.min(s.full.b() - h + (PAD * k) as i32).max(s.full.y - (PAD * k) as i32);
         let i = self.add(name, Kind::Popup, name, PxRect::new(x, y, w, h), &s, view);
@@ -646,7 +653,14 @@ impl Shell {
                     Some("zones") => self.run(Act::ZoneEditor, me),
                     _ => {
                         let t = self.cx.t("It could not be opened", "تعذّر الفتح").to_string();
-                        self.cx.work.run(move || (apps::open_with(&p.target, &p.args, ""), p), move |(ok, p), cx, _| if !ok { cx.say(format!("{t}: {}", p.name)) });
+                        self.cx.work.run(
+                            move || (apps::open_with(&p.target, &p.args, ""), p),
+                            move |(ok, p), cx, _| {
+                                if !ok {
+                                    cx.say(format!("{t}: {}", p.name))
+                                }
+                            },
+                        );
                     }
                 }
             }
@@ -654,7 +668,6 @@ impl Shell {
                 self.close_popups();
                 self.cx.work.run(move || apps::open_with(&t, "", "runas"), |_, _, _| {});
             }
-            Act::Reveal(p) => self.cx.work.run(move || apps::reveal(&p), |_, _, _| {}),
             Act::CloseMe => {
                 if let Some(i) = self.find(me) {
                     self.try_close(i);
@@ -796,7 +809,10 @@ impl Shell {
                 self.cx.cfg.general.hide_taskbar = hide;
                 if hide && !taskbar::hide() {
                     self.cx.cfg.general.hide_taskbar = false;
-                    let t = self.cx.t("The taskbar stays: dusk-recovery.exe, which would bring it back, is missing", "سيبقى شريط المهام: الملف dusk-recovery.exe الذي يعيده مفقود").to_string();
+                    let t = self
+                        .cx
+                        .t("The taskbar stays: dusk-recovery.exe, which would bring it back, is missing", "سيبقى شريط المهام: الملف dusk-recovery.exe الذي يعيده مفقود")
+                        .to_string();
                     self.cx.say(t);
                 }
                 if !hide {
@@ -930,7 +946,10 @@ impl Shell {
                 }
             }
             let (k, h) = (1.0 / s.scale, &s.mem.hits);
-            window::set_nc(s.win.hwnd, Nc { k, caption: s.mem.drag.clone(), hits: h.iter().map(|h| h.r).collect(), body: None, min: ((620.0 * s.scale) as i32, (420.0 * s.scale) as i32) });
+            window::set_nc(
+                s.win.hwnd,
+                Nc { k, caption: s.mem.drag.clone(), hits: h.iter().map(|h| h.r).collect(), body: None, min: ((620.0 * s.scale) as i32, (420.0 * s.scale) as i32) },
+            );
         }
         again |= s.mem.moving() && !s.closing;
         if content || fading {
@@ -939,6 +958,7 @@ impl Shell {
             if !s.win.shown && !self.offline {
                 let front = matches!(s.win.kind, Kind::Popup | Kind::App);
                 s.win.show(front);
+                self.windows_changed |= s.win.kind == Kind::App;
             }
         }
         again
@@ -1006,7 +1026,10 @@ impl Shell {
         c.widgets.clear();
         self.cx.th = Theme::new(&self.cx.cfg.appearance, session::windows_is_dark());
         self.safe = true;
-        let t = self.cx.t("Safe mode: Dusk failed to start several times. Changes to the settings are not kept.", "الوضع الآمن: تعذّر تشغيل Dusk عدة مرات. لن تُحفظ تغييرات الإعدادات.").to_string();
+        let t = self
+            .cx
+            .t("Safe mode: Dusk failed to start several times. Changes to the settings are not kept.", "الوضع الآمن: تعذّر تشغيل Dusk عدة مرات. لن تُحفظ تغييرات الإعدادات.")
+            .to_string();
         self.cx.say(t);
     }
     /// The shortcuts for everywhere. One that another program has is told, not fought for.
@@ -1015,7 +1038,10 @@ impl Shell {
         let mut lost = vec![];
         (1..30).for_each(|i| dusk_platform::input::no_hotkey(self.host.hwnd, i));
         self.hot.clear();
-        for (i, (c, n)) in [(&k.start, "start"), (&k.windows, "windows"), (&k.displays, "displays"), (&k.tasks, "tasks"), (&k.files, "files"), (&k.recover, "recover")].into_iter().enumerate() {
+        for (i, (c, n)) in [(&k.start, "start"), (&k.windows, "windows"), (&k.displays, "displays"), (&k.tasks, "tasks"), (&k.files, "files"), (&k.recover, "recover")]
+            .into_iter()
+            .enumerate()
+        {
             self.hot.insert(i as i32 + 1, n);
             if !c.is_empty() && !dusk_platform::input::hotkey(self.host.hwnd, i as i32 + 1, c) {
                 lost.push(c.clone());
@@ -1104,7 +1130,7 @@ impl Shell {
                     self.cx.redraw.insert("all");
                 }
             }
-            Ev::End => self.quit = true,
+            Ev::End | Ev::Close => self.quit = true,
             _ => {}
         }
     }
@@ -1165,7 +1191,13 @@ impl Shell {
         }
         v.retain(|w| !w.path.starts_with("dusk:") || self.surfs.iter().any(|s| s.win.hwnd == w.hwnd && s.win.kind == Kind::App));
         let f = wins::foreground();
-        let front = if v.iter().any(|w| w.hwnd == f) { f } else if self.surfs.iter().any(|s| s.win.hwnd == f) { self.cx.front } else { 0 };
+        let front = if v.iter().any(|w| w.hwnd == f) {
+            f
+        } else if self.surfs.iter().any(|s| s.win.hwnd == f) {
+            self.cx.front
+        } else {
+            0
+        };
         if v != self.cx.wins || front != self.cx.front {
             self.cx.wins = v;
             self.cx.front = front;
@@ -1287,9 +1319,6 @@ impl Shell {
             self.zones.follow(&mut self.cx);
             self.zone_overlay();
         }
-    }
-    pub fn dragging(&self) -> bool {
-        self.zones.dragging()
     }
 }
 thread_local!(static EVENTS: std::cell::RefCell<Vec<(u32, isize)>> = const { std::cell::RefCell::new(vec![]) });

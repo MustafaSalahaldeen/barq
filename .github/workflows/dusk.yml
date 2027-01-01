@@ -1,0 +1,51 @@
+# Checks Dusk on real Windows: format, lints, tests, the finished program, and pictures of it. Publishes nothing.
+name: dusk
+on:
+  push:
+    paths: ['dusk/**', '.github/workflows/dusk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dusk-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: pwsh
+    working-directory: dusk
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --no-self-update; rustup default stable
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+  run:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --no-self-update; rustup default stable
+      - run: ./tools/package.ps1
+      - name: Pictures
+        run: |
+          cargo build --release --locked -p dusk --features shots --target-dir target/shots
+          New-Item -ItemType Directory -Force dist/report | Out-Null
+          $exe = Resolve-Path target/shots/release/dusk.exe
+          $all = @{ desktop = ''; start = 'open=start'; arabic = 'ar open=start'; light = 'light open=control'; files = 'app=files:'; pc = 'app=files:pc'; tasks = 'app=tasks:overview'; processes = 'app=tasks:processes'; settings = 'app=settings:appearance'; three = 'three open=displays' }
+          foreach ($n in $all.Keys) {
+            $a = @('--shot', "$PWD\dist\report\$n.png", '2560x1440', 'wait=2500') + ($all[$n] -split ' ' | Where-Object { $_ })
+            $p = Start-Process $exe $a -PassThru
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Warning "$n took too long" }
+          }
+          Get-ChildItem dist/report
+      - name: Live
+        run: ./tools/live.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dusk
+          path: dusk/dist/

@@ -773,7 +773,8 @@ pub fn shared(paths: &[String]) -> Option<Shared> {
     use windows::Storage::{StorageFile, StorageFolder};
     let get = |p: &String| {
         let p_ = HSTRING::from(p);
-        let i: windows::Storage::IStorageItem = if Path::new(p).is_dir() { StorageFolder::GetFolderFromPathAsync(&p_)?.join()?.cast()? } else { StorageFile::GetFileFromPathAsync(&p_)?.join()?.cast()? };
+        let i: windows::Storage::IStorageItem =
+            if Path::new(p).is_dir() { StorageFolder::GetFolderFromPathAsync(&p_)?.join()?.cast()? } else { StorageFile::GetFileFromPathAsync(&p_)?.join()?.cast()? };
         AgileReference::new(&i)
     };
     paths.iter().map(get).collect::<Result<Vec<_>>>().ok().map(Shared)
@@ -792,7 +793,7 @@ pub fn share(w: isize, title: &str, files: Shared) -> bool {
                 if let (Some(a), Some(v)) = (a.as_ref(), once.lock().unwrap_or_else(|e| e.into_inner()).take()) {
                     let d = a.Request()?.Data()?;
                     d.Properties()?.SetTitle(&title)?;
-let v: windows_collections::IIterable<Shareable> = Few(v).into();
+                    let v: windows_collections::IIterable<Shareable> = Few(v).into();
                     d.SetStorageItemsReadOnly(&v)?;
                 }
                 Ok(())
@@ -843,4 +844,143 @@ pub fn ask_file(owner: isize, save: bool, name: &str, kinds: &str) -> Option<Str
     })
     .join()
     .ok()?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::time::{Duration, Instant};
+
+    /// A folder of its own, gone again at the end.
+    struct Dir(String);
+    impl Dir {
+        fn new(n: &str) -> Dir {
+            let d = std::env::temp_dir().join(format!("dusk-{n}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&d);
+            fs::create_dir_all(d.join("from")).unwrap();
+            fs::create_dir_all(d.join("to")).unwrap();
+            Dir(d.to_string_lossy().trim_end_matches('\\').to_string())
+        }
+        fn p(&self, s: &str) -> String {
+            format!("{}\\{s}", self.0)
+        }
+        fn put(&self, s: &str, what: &str) -> String {
+            fs::write(self.p(s), what).unwrap();
+            self.p(s)
+        }
+        fn read(&self, s: &str) -> String {
+            fs::read_to_string(self.p(s)).unwrap_or_else(|e| format!("<{e}>"))
+        }
+        fn has(&self, s: &str) -> bool {
+            Path::new(&self.p(s)).exists()
+        }
+    }
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    /// Until it has ended, answering every question the same way.
+    fn run(from: Vec<String>, to: String, moving: bool, a: Answer) -> Progress {
+        let j = Job::start(from, to, moving, || {});
+        let t = Instant::now();
+        loop {
+            let p = j.progress();
+            if p.finished {
+                return p;
+            }
+            if p.ask.is_some() {
+                j.answer(a, false);
+            }
+            assert!(t.elapsed() < Duration::from_secs(20), "it hangs");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn copies_folders_and_leaves_the_source() {
+        let d = Dir::new("copy");
+        fs::create_dir_all(d.p("from\\a\\b")).unwrap();
+        d.put("from\\a\\b\\ملف.txt", "one");
+        d.put("from\\a\\empty", "");
+        let p = run(vec![d.p("from\\a")], d.p("to"), false, Answer::Skip);
+        assert_eq!((d.read("to\\a\\b\\ملف.txt").as_str(), d.has("to\\a\\empty"), d.has("from\\a\\b\\ملف.txt")), ("one", true, true));
+        assert_eq!((p.skipped, p.cancelled, p.files_done), (0, false, 2));
+    }
+    #[test]
+    fn a_conflict_never_loses_a_file_unasked() {
+        for (a, old, moved, gone) in [(Answer::Skip, "old", false, false), (Answer::Replace, "new", true, true), (Answer::KeepBoth, "old", true, true)] {
+            let d = Dir::new("conflict");
+            let f = d.put("from\\x.txt", "new");
+            d.put("to\\x.txt", "old");
+            run(vec![f], d.p("to"), true, a);
+            assert_eq!(d.read("to\\x.txt"), old);
+            assert_eq!(!d.has("from\\x.txt"), gone);
+            let n = fs::read_dir(d.p("to")).unwrap().filter(|e| fs::read_to_string(e.as_ref().unwrap().path()).unwrap() == "new").count();
+            assert_eq!(n, moved as usize);
+        }
+    }
+    #[test]
+    fn a_folder_does_not_go_into_itself() {
+        let d = Dir::new("self");
+        fs::create_dir_all(d.p("from\\in")).unwrap();
+        d.put("from\\x.txt", "x");
+        run(vec![d.p("from")], d.p("from\\in"), true, Answer::Skip);
+        assert_eq!(d.read("from\\x.txt"), "x");
+        assert!(!d.has("from\\in\\from\\in\\from"));
+    }
+    #[test]
+    fn cancelled_copies_leave_no_half_file() {
+        let d = Dir::new("cancel");
+        fs::write(d.p("from\\big"), vec![7u8; 96 << 20]).unwrap();
+        let j = Job::start(vec![d.p("from\\big")], d.p("to"), false, || {});
+        while j.progress().done == 0 && !j.progress().finished {
+            std::thread::yield_now();
+        }
+        j.cancel();
+        let t = Instant::now();
+        while !j.progress().finished {
+            assert!(t.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Either it was quicker than we were, or nothing is there.
+        let n = fs::metadata(d.p("to\\big")).map_or(0, |m| m.len());
+        assert!(n == 0 || n == 96 << 20, "{n} bytes are left");
+        assert!(d.has("from\\big"));
+    }
+    #[test]
+    fn names_and_undo() {
+        let d = Dir::new("names");
+        create_folder(&d.p("to"), "New").unwrap();
+        assert_eq!(create_folder(&d.p("to"), "New").err(), Some(Trouble::Exists));
+        let f = create_file(&d.p("to"), "a.txt").unwrap();
+        fs::write(&f, "kept").unwrap();
+        assert!(create_file(&d.p("to"), "a.txt").is_err());
+        assert_eq!(d.read("to\\a.txt"), "kept");
+        let f = d.put("from\\a.txt", "a");
+        d.put("from\\b.txt", "b");
+        assert!(rename(&f, "b.txt").is_err(), "must not replace another file");
+        assert_eq!(d.read("from\\b.txt"), "b");
+        let c = rename(&f, "c.txt").unwrap();
+        move_back(&[(f.clone(), c)]).unwrap();
+        assert_eq!(d.read("from\\a.txt"), "a");
+        set_readonly(&f, true).unwrap();
+        assert!(item(&f).unwrap().readonly);
+        set_readonly(&f, false).unwrap();
+    }
+    #[test]
+    fn lists_and_finds() {
+        let d = Dir::new("find");
+        fs::create_dir_all(d.p("from\\deep")).unwrap();
+        d.put("from\\deep\\Report.txt", "12345");
+        let (n, never) = (std::cell::Cell::new(0), AtomicU8::new(0));
+        search(&d.p("from"), "report", &never, &mut |i| {
+            assert_eq!((i.name.as_str(), i.size), ("Report.txt", 5));
+            n.set(n.get() + 1);
+            true
+        });
+        assert_eq!((n.get(), folder_size(&d.p("from"), &never)), (1, (5, 1)));
+        assert_eq!(list(&d.p("nowhere")).err(), Some(Trouble::Missing));
+    }
 }

@@ -240,10 +240,10 @@ impl View for Bar {
                         button(ui, cx, if b.charging { "battery-charging" } else { "battery" }, &format!("{}%", b.percent), "control");
                     }
                 }
-                "search" => drop(button(ui, cx, "search", &cx.t("Search", "بحث").to_string(), "start")),
-                "displays" => drop(button(ui, cx, "monitor-cog", &cx.t("Displays", "الشاشات").to_string(), "displays")),
-                "windows" => drop(button(ui, cx, "app-window", &cx.t("Windows", "النوافذ").to_string(), "windows")),
-                "control" => drop(button(ui, cx, "sliders-horizontal", &cx.t("Control center", "مركز التحكم").to_string(), "control")),
+                "search" => drop(button(ui, cx, "search", cx.t("Search", "بحث"), "start")),
+                "displays" => drop(button(ui, cx, "monitor-cog", cx.t("Displays", "الشاشات"), "displays")),
+                "windows" => drop(button(ui, cx, "app-window", cx.t("Windows", "النوافذ"), "windows")),
+                "control" => drop(button(ui, cx, "sliders-horizontal", cx.t("Control center", "مركز التحكم"), "control")),
                 _ => {}
             }
         }
@@ -251,7 +251,8 @@ impl View for Bar {
 }
 /// The name of what is in front.
 fn front(cx: &mut Cx) -> String {
-    for (n, en, ar) in [("start", "Start", "ابدأ"), ("windows", "Windows", "النوافذ"), ("displays", "Displays", "الشاشات"), ("desktops", "Desktops", "أسطح المكتب")] {
+    for (n, en, ar) in [("start", "Start", "ابدأ"), ("windows", "Windows", "النوافذ"), ("displays", "Displays", "الشاشات"), ("desktops", "Desktops", "أسطح المكتب")]
+    {
         if cx.open.contains(&n) {
             return cx.t(en, ar).into();
         }

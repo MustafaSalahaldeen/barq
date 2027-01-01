@@ -77,7 +77,9 @@ impl Table {
         let at = self.sel.and_then(|k| keys.iter().position(|x| *x == k));
         if ui.mem.focus.is_none_or(|f| f == i) && !keys.is_empty() {
             let page = (view.h / row) as usize;
-            let to = [(vk::DOWN, 1i64), (vk::UP, -1), (vk::NEXT, page as i64), (vk::PRIOR, -(page as i64)), (vk::HOME, -1_000_000), (vk::END, 1_000_000)].into_iter().find(|(k, _)| ui.inp.key(*k));
+            let to = [(vk::DOWN, 1i64), (vk::UP, -1), (vk::NEXT, page as i64), (vk::PRIOR, -(page as i64)), (vk::HOME, -1_000_000), (vk::END, 1_000_000)]
+                .into_iter()
+                .find(|(k, _)| ui.inp.key(*k));
             if let Some((_, d)) = to {
                 let n = at.map_or(0, |a| (a as i64 + d).clamp(0, keys.len() as i64 - 1)) as usize;
                 self.sel = Some(keys[n]);
@@ -94,10 +96,10 @@ impl Table {
         ui.clip(view);
         let first = (sc / row).floor().max(0.0) as usize;
         let last = (((sc + view.h) / row).ceil() as usize).min(keys.len());
-        for n in first..last {
+        for (n, key) in keys.iter().enumerate().take(last).skip(first) {
             let b = rect(r.x, view.y + n as f32 * row - sc, r.w, row);
-            let on = self.sel == Some(keys[n]);
-            let k = i.wrapping_add(keys[n].wrapping_mul(31)) ^ 0x77;
+            let on = self.sel == Some(*key);
+            let k = i.wrapping_add(key.wrapping_mul(31)) ^ 0x77;
             let h = ui.touch(k, b, false);
             if on {
                 let g = b.inset(0.0, 0.5);
@@ -113,7 +115,7 @@ impl Table {
                 cell(ui, n, c, rect(*x, b.y, *w, b.h));
             }
             if h.click || h.right {
-                self.sel = Some(keys[n]);
+                self.sel = Some(*key);
                 ui.mem.focus = None;
                 ui.again();
             }

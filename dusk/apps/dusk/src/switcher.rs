@@ -33,7 +33,10 @@ impl View for Switcher {
         // ---- head
         ui.text(rect(c.x + 3.0, r.y + 30.0, 260.0, 46.0), cx.t("Windows", "النوافذ"), t.title());
         let s = rect(r.r() - 62.0, r.y + 35.0, 34.0, 34.0);
-        if ui.icon_button(id("find", 0), s, "search", 19.0, cx.t("Search", "بحث")) || ui.inp.combo(0x46, true, false, false) || (self.find.is_none() && !ui.inp.chars.trim().is_empty()) {
+        if ui.icon_button(id("find", 0), s, "search", 19.0, cx.t("Search", "بحث"))
+            || ui.inp.combo(0x46, true, false, false)
+            || (self.find.is_none() && !ui.inp.chars.trim().is_empty())
+        {
             self.find = if self.find.is_some() { None } else { Some(Edit::default()) };
             ui.focus(id("q", 0));
             ui.again();
@@ -54,7 +57,13 @@ impl View for Switcher {
         }
         let n = v.len();
         // ---- keys
-        let cols = if r.w > 1000.0 { 3 } else if r.w > 640.0 { 2 } else { 1 };
+        let cols = if r.w > 1000.0 {
+            3
+        } else if r.w > 640.0 {
+            2
+        } else {
+            1
+        };
         if n > 0 {
             self.at = self.at.min(n - 1);
             for (k, d) in [(vk::RIGHT, if ui.rtl { n - 1 } else { 1 }), (vk::LEFT, if ui.rtl { 1 } else { n - 1 }), (vk::DOWN, cols % n), (vk::UP, n - cols % n)] {
@@ -142,14 +151,19 @@ impl View for Switcher {
         let y = r.b() - 46.0;
         let mut x = c.x;
         if wide {
-            for (k, s) in [("← →", cx.t("Choose", "اختيار")), ("Enter", cx.t("Switch", "انتقال")), ("Del", cx.t("Close", "إغلاق")), ("Esc", cx.t("Cancel", "إلغاء"))] {
+            for (k, s) in [("← →", cx.t("Choose", "اختيار")), ("Enter", cx.t("Switch", "انتقال")), ("Del", cx.t("Close", "إغلاق")), ("Esc", cx.t("Cancel", "إلغاء"))]
+            {
                 let kw = ui.measure(k, &Style::new(12.5, t.text)) + 15.0;
                 ui.keycap(x + kw, y, k);
                 let sw = ui.text(rect(x + kw + 10.0, y - 14.0, 120.0, 28.0), s, t.small());
                 x += kw + sw + 24.0;
             }
         }
-        ui.text(rect(c.x, y - 14.0, c.w, 28.0), &if n == 1 { cx.t("1 window", "نافذة واحدة").to_string() } else { format!("{n} {}", cx.t("windows", "نوافذ")) }, t.small().end());
+        ui.text(
+            rect(c.x, y - 14.0, c.w, 28.0),
+            &if n == 1 { cx.t("1 window", "نافذة واحدة").to_string() } else { format!("{n} {}", cx.t("windows", "نوافذ")) },
+            t.small().end(),
+        );
     }
     fn tick(&mut self, _: &mut Cx) -> bool {
         false
@@ -184,8 +198,16 @@ pub fn menu(cx: &Cx, x: &Win) -> Vec<Item> {
     let h = x.hwnd;
     let mut v = vec![
         Item::new("arrow-up-right", cx.t("Switch to", "انتقال إليها"), Act::Activate(h)),
-        if x.minimized { Item::new("maximize", cx.t("Restore", "استعادة"), Act::Activate(h)) } else { Item::new("minus", cx.t("Minimize", "تصغير"), Act::Minimize(h)) },
-        Item::new(if x.maximized { "copy" } else { "square" }, if x.maximized { cx.t("Restore size", "استعادة الحجم") } else { cx.t("Maximize", "تكبير") }, Act::Maximize(h, !x.maximized)),
+        if x.minimized {
+            Item::new("maximize", cx.t("Restore", "استعادة"), Act::Activate(h))
+        } else {
+            Item::new("minus", cx.t("Minimize", "تصغير"), Act::Minimize(h))
+        },
+        Item::new(
+            if x.maximized { "copy" } else { "square" },
+            if x.maximized { cx.t("Restore size", "استعادة الحجم") } else { cx.t("Maximize", "تكبير") },
+            Act::Maximize(h, !x.maximized),
+        ),
         Item::new("pin", cx.t("Always on top", "دائمًا في المقدمة"), Act::Top(h, !x.top)).checked(x.top),
     ];
     if cx.cfg.zones.on && wins::resizable(h) {

@@ -63,7 +63,8 @@ impl Worker {
                 loop {
                     let Ok(j) = rx.lock().unwrap_or_else(|e| e.into_inner()).recv() else { return };
                     com.get_or_insert_with(Com::start);
-                    if let Some(i) = apps::icon(&j.target, j.size, j.thumb).or_else(|| j.thumb.then(|| apps::picture(&j.target, j.size as u32, j.size as u32)).flatten()) {
+                    if let Some(i) = apps::icon(&j.target, j.size, j.thumb).or_else(|| j.thumb.then(|| apps::picture(&j.target, j.size as u32, j.size as u32)).flatten())
+                    {
                         let f: Later = Box::new(move |cx, g| {
                             g.put_image(&j.key, &i);
                             cx.asked.remove(&j.key);
@@ -77,7 +78,18 @@ impl Worker {
                 }
             });
         }
-        Worker { tx, host, icons, media: Mutex::new(None), clock: Instant::now(), until: Default::default(), deep: Default::default(), every: Arc::new(AtomicU64::new(1000)), running: Default::default(), slow: Default::default() }
+        Worker {
+            tx,
+            host,
+            icons,
+            media: Mutex::new(None),
+            clock: Instant::now(),
+            until: Default::default(),
+            deep: Default::default(),
+            every: Arc::new(AtomicU64::new(1000)),
+            running: Default::default(),
+            slow: Default::default(),
+        }
     }
     /// `work` on a thread of its own, `then` back here.
     pub fn run<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static, then: impl FnOnce(T, &mut Cx, &mut Gfx) + Send + 'static) {
@@ -189,7 +201,8 @@ impl Worker {
         if self.running.swap(true, SeqCst) {
             return;
         }
-        let (tx, host, clock, until, deep, every, running) = (self.tx.clone(), self.host, self.clock, self.until.clone(), self.deep.clone(), self.every.clone(), self.running.clone());
+        let (tx, host, clock, until, deep, every, running) =
+            (self.tx.clone(), self.host, self.clock, self.until.clone(), self.deep.clone(), self.every.clone(), self.running.clone());
         std::thread::spawn(move || {
             let _com = Com::start();
             let hw = Arc::new(hardware::read());
@@ -230,7 +243,17 @@ impl Cx {
         }
         if let (true, Some(t)) = (l.rec.running, l.rec_from) {
             let n = l.procs.iter().max_by(|a, b| a.cpu.unwrap_or(0.0).total_cmp(&b.cpu.unwrap_or(0.0))).map(|p| p.name.clone()).unwrap_or_default();
-            let at = Sample { at: t.elapsed().as_secs_f32(), cpu: s.cpu, mem: 100.0 * s.mem_used as f32 / s.mem_total.max(1) as f32, gpu: s.gpu, disk: s.disk, down: s.down, up: s.up, gpu_temp: s.nv.and_then(|n| n.temp).map(|t| t as f32), gpu_watt: s.nv.and_then(|n| n.watt) };
+            let at = Sample {
+                at: t.elapsed().as_secs_f32(),
+                cpu: s.cpu,
+                mem: 100.0 * s.mem_used as f32 / s.mem_total.max(1) as f32,
+                gpu: s.gpu,
+                disk: s.disk,
+                down: s.down,
+                up: s.up,
+                gpu_temp: s.nv.and_then(|n| n.temp).map(|t| t as f32),
+                gpu_watt: s.nv.and_then(|n| n.watt),
+            };
             l.rec.push(at, dusk_core::text::duration(self.now.sec as u64), &n);
         }
         l.hist.push_back(s);

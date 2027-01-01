@@ -452,7 +452,11 @@ impl Files {
         }
         let Some(to) = (if forward { p.next.pop() } else { p.back.pop() }) else { return };
         let old = std::mem::replace(&mut p.place, to);
-        if forward { p.back.push(old.clone()) } else { p.next.push(old.clone()) }
+        if forward {
+            p.back.push(old.clone())
+        } else {
+            p.next.push(old.clone())
+        }
         p.enter(cx);
         p.wanted = Some((old, false));
         (self.rename, self.address) = (None, None);
@@ -541,8 +545,14 @@ impl Files {
             let v = from.iter().filter_map(|p| disk::item(p)).collect();
             return self.delete(cx, v, false);
         }
-        let moving = if input::down_ctrl() { false } else { input::down_shift() || from.iter().all(|p| p.get(..2).map(str::to_lowercase) == to.get(..2).map(str::to_lowercase)) };
-        let from: Vec<String> = from.into_iter().filter(|p| !p.eq_ignore_ascii_case(to) && (!moving || !core::parent(p).is_some_and(|d| d.trim_end_matches('\\').eq_ignore_ascii_case(to.trim_end_matches('\\'))))).collect();
+        let moving =
+            if input::down_ctrl() { false } else { input::down_shift() || from.iter().all(|p| p.get(..2).map(str::to_lowercase) == to.get(..2).map(str::to_lowercase)) };
+        let from: Vec<String> = from
+            .into_iter()
+            .filter(|p| {
+                !p.eq_ignore_ascii_case(to) && (!moving || !core::parent(p).is_some_and(|d| d.trim_end_matches('\\').eq_ignore_ascii_case(to.trim_end_matches('\\'))))
+            })
+            .collect();
         self.transfer(cx, from, to.into(), moving);
     }
     pub fn copy(&mut self, cx: &mut Cx, cut: bool) {
@@ -575,7 +585,12 @@ impl Files {
     }
     pub fn delete_now(&mut self, cx: &mut Cx, v: Vec<Item>, forever: bool) {
         let bin = self.pane().place == "bin";
-        let none = cx.t("There is no Recycle Bin here, or it is switched off. Nothing was deleted. Shift+Delete removes for good.", "لا توجد سلة محذوفات هنا أو أنها معطلة. لم يُحذف شيء. Shift+Delete يحذف نهائيًا.").to_string();
+        let none = cx
+            .t(
+                "There is no Recycle Bin here, or it is switched off. Nothing was deleted. Shift+Delete removes for good.",
+                "لا توجد سلة محذوفات هنا أو أنها معطلة. لم يُحذف شيء. Shift+Delete يحذف نهائيًا.",
+            )
+            .to_string();
         let ar = cx.ar();
         self.op(cx, move || {
             let r = if bin { v.iter().try_for_each(disk::erase) } else { disk::delete(&v.iter().map(|i| i.path.clone()).collect::<Vec<_>>(), forever) };
@@ -633,7 +648,8 @@ impl Files {
         if !p.real() || p.searching() || v.is_empty() {
             return cx.say(cx.t("Open the folder of these files first", "افتح مجلد هذه الملفات أولًا").to_string());
         }
-        let stem = if v.len() == 1 { v[0].name.rsplit_once('.').filter(|_| !v[0].dir).map_or(v[0].name.clone(), |n| n.0.into()) } else { cx.t("Archive", "أرشيف").into() };
+        let stem =
+            if v.len() == 1 { v[0].name.rsplit_once('.').filter(|_| !v[0].dir).map_or(v[0].name.clone(), |n| n.0.into()) } else { cx.t("Archive", "أرشيف").into() };
         let taken: Vec<String> = p.raw.iter().map(|i| i.name.to_lowercase()).collect();
         let name = core::free_name(&format!("{stem}.zip"), |n| taken.contains(&n.to_lowercase()));
         let dir = p.place.clone();
@@ -856,7 +872,12 @@ impl Files {
                 Entry::new("info", t("Properties", "الخصائص"), tell(9)).off(!real),
             ];
         } else if bin {
-            m = vec![Entry::new("undo-2", t("Restore", "استعادة"), tell(40)), Entry::new("trash-2", t("Delete permanently", "حذف نهائي"), tell(26)).danger(), Entry::line(), Entry::new("info", t("Properties", "الخصائص"), tell(33))];
+            m = vec![
+                Entry::new("undo-2", t("Restore", "استعادة"), tell(40)),
+                Entry::new("trash-2", t("Delete permanently", "حذف نهائي"), tell(26)).danger(),
+                Entry::line(),
+                Entry::new("info", t("Properties", "الخصائص"), tell(33)),
+            ];
         } else {
             let (one, dir) = (v.len() == 1, v[0].dir);
             let zip = one && matches!(core::ext(&v[0].name).as_str(), "zip" | "tar" | "gz" | "7z" | "rar");
@@ -1135,7 +1156,11 @@ impl View for Files {
             23 => {
                 let p = paths.first().cloned().unwrap_or_default();
                 let k = &mut cx.cfg.files.pins;
-                if k.contains(&p) { k.retain(|x| *x != p) } else { k.push(p) }
+                if k.contains(&p) {
+                    k.retain(|x| *x != p)
+                } else {
+                    k.push(p)
+                }
                 cx.save();
             }
             24 => {
@@ -1187,7 +1212,11 @@ impl View for Files {
             }
             80..90 => {
                 let p = self.pane();
-                if code < 84 { p.only = code as usize - 80 } else { p.when = code as usize - 84 }
+                if code < 84 {
+                    p.only = code as usize - 80
+                } else {
+                    p.when = code as usize - 84
+                }
                 p.arrange(cx);
             }
             _ => {}

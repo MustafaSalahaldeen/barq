@@ -86,7 +86,16 @@ impl Snapper {
         if first {
             self.screen = Some(s.handle);
             let x = cx.wins.iter().find(|x| x.hwnd == w).cloned().unwrap_or_default();
-            *g = Snap { rects: rects(cx, &s), work: s.work, layouts: cx.cfg.zones.layouts.clone(), at: cx.cfg.layout_for(&s.id, s.portrait()).name.clone(), name: cx.name_of(&x), icon: if x.path.starts_with("dusk:") { format!("tile:{}", &x.path[5..]) } else { format!("i:{}", x.path) }, numbers: cx.cfg.zones.numbers, ..Default::default() };
+            *g = Snap {
+                rects: rects(cx, &s),
+                work: s.work,
+                layouts: cx.cfg.zones.layouts.clone(),
+                at: cx.cfg.layout_for(&s.id, s.portrait()).name.clone(),
+                name: cx.name_of(&x),
+                icon: if x.path.starts_with("dusk:") { format!("tile:{}", &x.path[5..]) } else { format!("i:{}", x.path) },
+                numbers: cx.cfg.zones.numbers,
+                ..Default::default()
+            };
         }
         // Over one of the small pictures at the top: that layout is taken.
         let k = dusk_core::geom::auto_scale(s.full.w, s.full.h, s.dpi, cx.cfg.appearance.scale);
@@ -262,7 +271,13 @@ impl View for Editor {
         let w2 = ui.button_width("monitor", &label);
         let b = rect(m.r() - w - 12.0 - w2, 84.0, w2, 34.0);
         if ui.button(id("scr", 0), b, "monitor", &label, Btn::Glass) {
-            let items = cx.screens.clone().iter().enumerate().map(|(i, x)| Item::new("monitor", format!("{} · {}", i + 1, cx.screen_name(x)), Act::Tell(i as u32)).checked(x.id == s.id)).collect();
+            let items = cx
+                .screens
+                .clone()
+                .iter()
+                .enumerate()
+                .map(|(i, x)| Item::new("monitor", format!("{} · {}", i + 1, cx.screen_name(x)), Act::Tell(i as u32)).checked(x.id == s.id))
+                .collect();
             let p = cx.px(ui, b.x, b.b() + 4.0);
             cx.act(Act::Menu(items, p));
         }
@@ -302,7 +317,11 @@ impl View for Editor {
             }
         }
         for (i, (v, across, a, b)) in lines.into_iter().enumerate() {
-            let r = if across { rect(c.x + a * c.w + 12.0, c.y + v * c.h - 6.0, (b - a) * c.w - 24.0, 12.0) } else { rect(c.x + v * c.w - 6.0, c.y + a * c.h + 12.0, 12.0, (b - a) * c.h - 24.0) };
+            let r = if across {
+                rect(c.x + a * c.w + 12.0, c.y + v * c.h - 6.0, (b - a) * c.w - 24.0, 12.0)
+            } else {
+                rect(c.x + v * c.w - 6.0, c.y + a * c.h + 12.0, 12.0, (b - a) * c.h - 24.0)
+            };
             let h = ui.hit(id("line", i), r);
             let g = ui.glow(id("line", i), h.hover || h.down, r);
             let grip = if across { r.centered(40.0, 4.0) } else { r.centered(4.0, 40.0) };

@@ -60,8 +60,8 @@ pub fn run(step: &AtomicU32) -> Bench {
         let a = vec![0x5Au8; 128 << 20]; // far more than any cache
         let (s, mut n, mut sum) = (Instant::now(), 0usize, 0u64);
         while s.elapsed() < Duration::from_secs(2) {
-            for c in a.chunks_exact(8) {
-                sum = sum.wrapping_add(u64::from_ne_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]));
+            for c in a.as_chunks::<8>().0 {
+                sum = sum.wrapping_add(u64::from_ne_bytes(*c));
             }
             black_box(sum);
             n += a.len();
@@ -86,7 +86,7 @@ fn disk() -> Option<(f64, f64)> {
         }
         let bytes = std::slice::from_raw_parts_mut(buf as *mut u8, PART);
         let mut x = 88172645463325252u64;
-        for c in bytes.chunks_exact_mut(8) {
+        for c in bytes.as_chunks_mut::<8>().0 {
             x ^= x << 13;
             x ^= x >> 7;
             x ^= x << 17;
