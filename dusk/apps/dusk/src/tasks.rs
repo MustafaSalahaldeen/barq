@@ -187,10 +187,20 @@ impl Tasks {
     pub fn head(ui: &mut Ui, r: Rect, title: &str, buttons: &[(&str, &str, Btn)]) -> Option<usize> {
         let mut x = r.r();
         let mut hit = None;
+        let wide: f32 = buttons.iter().map(|b| ui.button_width(b.0, b.1) + 12.0).sum();
+        let tight = ui.measure(title, &ui.t.title()) + wide > r.w;
         for (i, (icon, label, kind)) in buttons.iter().enumerate().rev() {
-            let w = ui.button_width(icon, label);
-            if ui.button(id("head", i), rect(x - w, r.y + 24.0, w, 34.0), icon, label, *kind) {
+            // Without room for all words, only the main button keeps its own.
+            let short = tight && i + 1 < buttons.len();
+            let b = if short { "" } else { *label };
+            let w = if short { 38.0 } else { ui.button_width(icon, label) };
+            let at = rect(x - w, r.y + 24.0, w, 34.0);
+            if ui.button(id("head", i), at, icon, b, *kind) {
                 hit = Some(i);
+            }
+            if short {
+                let over = at.has(ui.mouse().0, ui.mouse().1);
+                ui.tip(id("head", i), at, over, label);
             }
             x -= w + 12.0;
         }

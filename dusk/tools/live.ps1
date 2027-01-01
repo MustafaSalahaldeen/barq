@@ -31,8 +31,11 @@ New-Item (Join-Path $tmp 'portable.flag') | Out-Null
 $p = Start-Process (Join-Path $tmp 'dusk.exe') -PassThru
 Start-Sleep 8
 Check 'starts and keeps running' (-not $p.HasExited)
-Check 'its bar is there' ([W]::FindWindow($null, 'Dusk bar') -ne [IntPtr]::Zero)
+Check 'its bar is there' ([W]::FindWindow('DuskWindow', 'Dusk bar') -ne [IntPtr]::Zero)
 Shot 'live'
+(New-Object -ComObject Shell.Application).MinimizeAll()
+Start-Sleep 2
+Shot 'live-desktop'
 $p.Refresh(); $a = $p.TotalProcessorTime; $t = Get-Date
 Start-Sleep 20
 $p.Refresh()
@@ -41,14 +44,16 @@ Say ('at rest: {0:N2} % of the processor, {1:N0} MB working set, {2:N0} MB priva
 $second = Start-Process (Join-Path $tmp 'dusk.exe') -PassThru
 Check 'a second one ends at once' ($second.WaitForExit(5000))
 # ---- the worst case: killed while the taskbar of Windows is hidden
-$host_ = [W]::FindWindow($null, 'Dusk host')
+$host_ = [W]::FindWindow('DuskWindow', 'Dusk host')
 Check 'answers to its name' ($host_ -ne [IntPtr]::Zero)
 [void][W]::PostMessage($host_, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
 Check 'ends when asked' ($p.WaitForExit(8000))
 $cfg = Join-Path $tmp 'data\dusk.toml'
-$bar = [W]::FindWindow('Shell_TrayWnd', $null)
-if ((Test-Path $cfg) -and $bar -ne [IntPtr]::Zero -and [W]::IsWindowVisible($bar)) {
-    (Get-Content $cfg -Raw) -replace 'hide_taskbar = false', 'hide_taskbar = true' | Set-Content $cfg -Encoding utf8NoBOM
+$bar = [W]::FindWindow('Shell_TrayWnd', [NullString]::Value)
+if ($bar -ne [IntPtr]::Zero -and [W]::IsWindowVisible($bar)) {
+    # Dusk writes its settings only once something was changed, so this file is made here.
+    New-Item -ItemType Directory -Force (Split-Path $cfg) | Out-Null
+    "[general]`nhide_taskbar = true" | Set-Content $cfg -Encoding utf8NoBOM
     $p = Start-Process (Join-Path $tmp 'dusk.exe') -PassThru
     Start-Sleep 5
     Check 'hides the taskbar when told to' (-not [W]::IsWindowVisible($bar))

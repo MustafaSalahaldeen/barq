@@ -433,6 +433,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 return LRESULT(0);
             }
             WM_ACTIVATE => put(h, Ev::Active(w.0 & 0xffff != 0)),
+            WM_WINDOWPOSCHANGING if kind == Some(Kind::Desk) => {
+                // Cards belong to the desktop: whatever brings them forward, they stay behind every window.
+                let p = &mut *(l.0 as *mut WINDOWPOS);
+                p.hwndInsertAfter = HWND_BOTTOM;
+                p.flags &= !SWP_NOZORDER;
+                return LRESULT(0);
+            }
             WM_WINDOWPOSCHANGING if app && IsZoomed(h).as_bool() => {
                 let p = &mut *(l.0 as *mut WINDOWPOS);
                 let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };

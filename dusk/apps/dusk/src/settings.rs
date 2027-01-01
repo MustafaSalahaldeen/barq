@@ -101,7 +101,7 @@ impl Rows {
         }
         ui.card(r);
         ui.icon(icon, r.x + 18.0, r.cy(), 18.0, t.blue);
-        let w = r.w * 0.56;
+        let w = (r.w * 0.56).min(r.w - 54.0 - 276.0).max(150.0);
         if about.is_empty() {
             ui.text(rect(r.x + 54.0, r.y, w, r.h), name, t.strong());
         } else {

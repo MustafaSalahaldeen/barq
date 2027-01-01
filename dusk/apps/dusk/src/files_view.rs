@@ -640,7 +640,9 @@ impl Files {
         } else {
             match place.as_str() {
                 "home" if !half => {
-                    let y = self.folders(ui, cx, r, cx.t("Pinned folders", "المجلدات المثبتة"));
+                    // In a low window the recent files keep their room; the sidebar has every folder anyway.
+                    let most = ((r.h - 61.0 - 26.0 - 220.0) / 83.0).max(1.0) as usize;
+                    let y = self.folders(ui, cx, r, cx.t("Pinned folders", "المجلدات المثبتة"), most);
                     ui.text(rect(r.x, y + 4.0, r.w, 36.0), cx.t("Recent", "الأخيرة"), t.head().size(17.0));
                     r = rect(r.x, y + 26.0, r.w, r.b() - y - 26.0);
                 }
@@ -735,14 +737,15 @@ impl Files {
         }
     }
     /// The folders of the user as cards. Returns where they end.
-    fn folders(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect, title: &str) -> f32 {
+    fn folders(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect, title: &str, most: usize) -> f32 {
         let t = ui.t.clone();
         self.count(cx);
         ui.text(rect(r.x, r.y + 16.0, r.w, 36.0), title, t.head().size(17.0));
         let cols = ((r.w / 250.0) as usize).clamp(1, 3);
         let w = (r.w - 12.0 * (cols - 1) as f32) / cols as f32;
         let k = self.known.clone();
-        for (i, (n, p)) in k.iter().enumerate() {
+        let rows = k.len().div_ceil(cols).min(most);
+        for (i, (n, p)) in k.iter().enumerate().take(rows * cols) {
             let b = rect(r.x + (i % cols) as f32 * (w + 12.0), r.y + 61.0 + (i / cols) as f32 * 83.0, w, 71.0);
             let c = id("card", i);
             let h = ui.hit(c, b);
@@ -764,7 +767,7 @@ impl Files {
                 self.new_tab(cx, p);
             }
         }
-        r.y + 61.0 + k.len().div_ceil(cols) as f32 * 83.0
+        r.y + 61.0 + rows as f32 * 83.0
     }
     fn this_pc(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect) {
         let t = ui.t.clone();
@@ -803,7 +806,7 @@ impl Files {
             }
         }
         let y = r.y + 50.0 + rows as f32 * 146.0 - sc;
-        self.folders(ui, cx, rect(r.x, y, r.w, r.h), cx.t("Folders", "المجلدات"));
+        self.folders(ui, cx, rect(r.x, y, r.w, r.h), cx.t("Folders", "المجلدات"), usize::MAX);
         ui.unclip();
     }
     fn network(&mut self, ui: &mut Ui, cx: &mut Cx, r: Rect) {
