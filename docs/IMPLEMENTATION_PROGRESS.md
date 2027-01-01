@@ -19,7 +19,8 @@ Statuses: Not started, In progress, Implemented, Tested, Verified, Blocked.
 | 3 | Refresh rate per display (180 Hz) | Implemented | No such display was available |
 | 4 | Upper bar, control center, calendar, prayer, weather | Verified | Sound, Wi-Fi and battery: Implemented only, the test PCs have none |
 | 4 | Dock: pinned, running, magnified, hiding | Tested | Always at the bottom; no preview when hovering |
-| 5 | Window navigator, screen navigator | Tested | Live previews of other windows need real Windows with open programs: not seen yet |
+| 5 | Window navigator | Verified | Live previews of Paint and Character Map |
+| 5 | Screen navigator | Tested | |
 | 6 | Zones, snapping with the keys | Verified | Moved a window of Paint |
 | 6 | Zone editor, snapping with the mouse | Tested | |
 | 7 | Task Manager, 17 pages | Verified | Opened with real processes. Graphics, temperatures and drive health depend on hardware: Implemented |
