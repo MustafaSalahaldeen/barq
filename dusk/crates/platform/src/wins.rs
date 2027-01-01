@@ -39,31 +39,18 @@ pub fn title(w: isize) -> String {
 pub fn path_of(pid: u32) -> String {
     // SAFETY: the handle is closed by its guard.
     unsafe {
-        let Some(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-            .ok()
-            .and_then(Handle::new)
-        else {
+        let Some(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok().and_then(Handle::new) else {
             return String::new();
         };
         let mut b = [0u16; 1024];
         let mut n = 1024;
-        if QueryFullProcessImageNameW(p.0, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n)
-            .is_ok()
-        {
-            text(&b)
-        } else {
-            String::new()
-        }
+        if QueryFullProcessImageNameW(p.0, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n).is_ok() { text(&b) } else { String::new() }
     }
 }
 fn attribute<T: Default>(w: isize, a: DWMWINDOWATTRIBUTE) -> Option<T> {
     let mut v = T::default();
     // SAFETY: the size of v goes along.
-    unsafe {
-        DwmGetWindowAttribute(h(w), a, &mut v as *mut _ as _, size_of::<T>() as u32)
-            .ok()
-            .map(|_| v)
-    }
+    unsafe { DwmGetWindowAttribute(h(w), a, &mut v as *mut _ as _, size_of::<T>() as u32).ok().map(|_| v) }
 }
 /// What is seen of it, without the invisible border that Windows 10 and 11 add.
 pub fn frame(w: isize) -> PxRect {
@@ -84,16 +71,9 @@ fn wanted(w: HWND, own: u32) -> Option<Win> {
         if !IsWindowVisible(w).as_bool() {
             return None;
         }
-        let (ex, st) = (
-            GetWindowLongW(w, GWL_EXSTYLE) as u32,
-            GetWindowLongW(w, GWL_STYLE) as u32,
-        );
+        let (ex, st) = (GetWindowLongW(w, GWL_EXSTYLE) as u32, GetWindowLongW(w, GWL_STYLE) as u32);
         let owner = GetWindow(w, GW_OWNER).is_ok_and(|o| !o.is_invalid());
-        if ex & WS_EX_TOOLWINDOW.0 != 0
-            || st & WS_CHILD.0 != 0
-            || (owner && ex & WS_EX_APPWINDOW.0 == 0)
-            || ex & WS_EX_NOACTIVATE.0 != 0 && ex & WS_EX_APPWINDOW.0 == 0
-        {
+        if ex & WS_EX_TOOLWINDOW.0 != 0 || st & WS_CHILD.0 != 0 || (owner && ex & WS_EX_APPWINDOW.0 == 0) || ex & WS_EX_NOACTIVATE.0 != 0 && ex & WS_EX_APPWINDOW.0 == 0 {
             return None;
         }
         let id = w.0 as isize;
@@ -111,11 +91,7 @@ fn wanted(w: HWND, own: u32) -> Option<Win> {
         }
         let mut pid = 0;
         GetWindowThreadProcessId(w, Some(&mut pid));
-        let path = if pid == own {
-            format!("dusk:{}", title.split(" — ").next().unwrap_or(""))
-        } else {
-            path_of(real_process(w, pid))
-        };
+        let path = if pid == own { format!("dusk:{}", title.split(" — ").next().unwrap_or("")) } else { path_of(real_process(w, pid)) };
         Some(Win {
             hwnd: id,
             title,
@@ -189,12 +165,7 @@ pub fn activate(w: isize) {
 pub fn close(w: isize) {
     // SAFETY: asks; the program may still want to save something.
     unsafe {
-        let _ = PostMessageW(
-            Some(h(w)),
-            WM_SYSCOMMAND,
-            WPARAM(SC_CLOSE as usize),
-            LPARAM(0),
-        );
+        let _ = PostMessageW(Some(h(w)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0));
     }
 }
 pub fn show(w: isize, how: SHOW_WINDOW_CMD) {
@@ -212,16 +183,16 @@ pub fn maximize(w: isize, on: bool) {
 pub fn set_top(w: isize, on: bool) {
     // SAFETY: neither moves nor sizes it.
     unsafe {
-        let _ = SetWindowPos(
-            h(w),
-            Some(if on { HWND_TOPMOST } else { HWND_NOTOPMOST }),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
-        );
+        let _ = SetWindowPos(h(w), Some(if on { HWND_TOPMOST } else { HWND_NOTOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
     }
+}
+pub fn minimized(w: isize) -> bool {
+    // SAFETY: wrong windows are answered with no.
+    unsafe { IsIconic(h(w)).as_bool() }
+}
+pub fn is_max(w: isize) -> bool {
+    // SAFETY: reads only.
+    unsafe { IsZoomed(h(w)).as_bool() }
 }
 pub fn resizable(w: isize) -> bool {
     // SAFETY: reads only.
@@ -238,30 +209,15 @@ pub fn place(w: isize, to: PxRect) {
             let (mut r, f) = (RECT::default(), frame(w));
             let _ = GetWindowRect(h(w), &mut r);
             let (l, t, rr, b) = (f.x - r.left, f.y - r.top, r.right - f.r(), r.bottom - f.b());
-            let size = if resizable(w) {
-                SET_WINDOW_POS_FLAGS(0)
-            } else {
-                SWP_NOSIZE
-            };
-            let _ = SetWindowPos(
-                h(w),
-                None,
-                to.x - l,
-                to.y - t,
-                to.w + l + rr,
-                to.h + t + b,
-                SWP_NOZORDER | SWP_NOACTIVATE | size,
-            );
+            let size = if resizable(w) { SET_WINDOW_POS_FLAGS(0) } else { SWP_NOSIZE };
+            let _ = SetWindowPos(h(w), None, to.x - l, to.y - t, to.w + l + rr, to.h + t + b, SWP_NOZORDER | SWP_NOACTIVATE | size);
         }
     }
 }
 /// To the same part of another screen, in the same proportions.
 pub fn move_to(w: &Win, from: PxRect, to: PxRect) {
     if w.maximized {
-        place(
-            w.hwnd,
-            PxRect::new(to.x + to.w / 8, to.y + to.h / 8, to.w * 3 / 4, to.h * 3 / 4),
-        );
+        place(w.hwnd, PxRect::new(to.x + to.w / 8, to.y + to.h / 8, to.w * 3 / 4, to.h * 3 / 4));
         return maximize(w.hwnd, true);
     }
     let (ww, hh) = (w.rect.w.min(to.w), w.rect.h.min(to.h));
@@ -269,15 +225,7 @@ pub fn move_to(w: &Win, from: PxRect, to: PxRect) {
         let free = (fl - size).max(1) as f32;
         t0 + (((p - f0) as f32 / free).clamp(0.0, 1.0) * (tl - new) as f32) as i32
     };
-    place(
-        w.hwnd,
-        PxRect::new(
-            at(w.rect.x, w.rect.w, from.x, from.w, to.x, to.w, ww),
-            at(w.rect.y, w.rect.h, from.y, from.h, to.y, to.h, hh),
-            ww,
-            hh,
-        ),
-    );
+    place(w.hwnd, PxRect::new(at(w.rect.x, w.rect.w, from.x, from.w, to.x, to.w, ww), at(w.rect.y, w.rect.h, from.y, from.h, to.y, to.h, hh), ww, hh));
 }
 /// Something fills a whole screen: a game, a film, a presentation.
 pub fn full_screen() -> Option<isize> {
@@ -291,15 +239,11 @@ pub fn full_screen() -> Option<isize> {
         if w == 0
             || pid == GetCurrentProcessId()
             || matches!(text(&c).as_str(), "Progman" | "WorkerW")
-            || IsZoomed(h(w)).as_bool()
-                && GetWindowLongW(h(w), GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0
+            || IsZoomed(h(w)).as_bool() && GetWindowLongW(h(w), GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0
         {
             return None;
         }
-        let mut i = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let _ = GetMonitorInfoW(MonitorFromWindow(h(w), MONITOR_DEFAULTTONEAREST), &mut i);
         let (f, m) = (frame(w), px(&i.rcMonitor));
         (f.x <= m.x && f.y <= m.y && f.r() >= m.r() && f.b() >= m.b()).then_some(w)
@@ -314,29 +258,16 @@ pub struct Thumb {
 impl Thumb {
     pub fn new(ours: isize, source: isize) -> Option<Thumb> {
         // SAFETY: unregistered in drop.
-        unsafe {
-            DwmRegisterThumbnail(h(ours), h(source))
-                .ok()
-                .map(|id| Thumb { id, source })
-        }
+        unsafe { DwmRegisterThumbnail(h(ours), h(source)).ok().map(|id| Thumb { id, source }) }
     }
     pub fn size(&self) -> (i32, i32) {
         // SAFETY: the id is ours.
-        unsafe {
-            DwmQueryThumbnailSourceSize(self.id)
-                .map(|s| (s.cx, s.cy))
-                .unwrap_or((16, 10))
-        }
+        unsafe { DwmQueryThumbnailSourceSize(self.id).map(|s| (s.cx, s.cy)).unwrap_or((16, 10)) }
     }
     pub fn place(&self, r: PxRect, opacity: f32) {
         let p = DWM_THUMBNAIL_PROPERTIES {
             dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE | DWM_TNP_OPACITY,
-            rcDestination: RECT {
-                left: r.x,
-                top: r.y,
-                right: r.r(),
-                bottom: r.b(),
-            },
+            rcDestination: RECT { left: r.x, top: r.y, right: r.r(), bottom: r.b() },
             opacity: (opacity * 255.0) as u8,
             fVisible: true.into(),
             ..Default::default()
@@ -361,11 +292,7 @@ pub struct Desktops(IVirtualDesktopManager);
 impl Desktops {
     pub fn new() -> Option<Self> {
         // SAFETY: COM is running on this thread.
-        unsafe {
-            CoCreateInstance(&VirtualDesktopManager, None, CLSCTX_ALL)
-                .ok()
-                .map(Desktops)
-        }
+        unsafe { CoCreateInstance(&VirtualDesktopManager, None, CLSCTX_ALL).ok().map(Desktops) }
     }
     pub fn of(&self, w: isize) -> Option<u128> {
         // SAFETY: a plain question.
@@ -397,25 +324,48 @@ pub fn desktops() -> (Vec<Desktop>, usize) {
         .unwrap_or_default()
         .chunks_exact(16)
         .filter_map(id)
-        .map(|g| Desktop {
-            id: g.to_u128(),
-            name: Key::open(root, &format!("{P}\\Desktops\\{{{g:?}}}"))
-                .and_then(|k| k.str("Name"))
-                .unwrap_or_default(),
-        })
+        .map(|g| Desktop { id: g.to_u128(), name: Key::open(root, &format!("{P}\\Desktops\\{{{g:?}}}")).and_then(|k| k.str("Name")).unwrap_or_default() })
         .collect();
-    let now = k
-        .bytes("CurrentVirtualDesktop")
-        .and_then(|b| id(&b))
-        .map(|g| g.to_u128());
+    let now = k.bytes("CurrentVirtualDesktop").and_then(|b| id(&b)).map(|g| g.to_u128());
     let at = v.iter().position(|d| Some(d.id) == now).unwrap_or(0);
-    if v.is_empty() {
-        (vec![Desktop::default()], 0)
-    } else {
-        (v, at)
-    }
+    if v.is_empty() { (vec![Desktop::default()], 0) } else { (v, at) }
 }
 /// With the shortcuts of Windows, which are the documented way.
-pub fn desktop_key(k: VIRTUAL_KEY) {
-    crate::input::press(&[VK_LWIN, VK_CONTROL, k]);
+pub mod desktop {
+    use crate::input::press;
+    use windows::Win32::UI::Input::KeyboardAndMouse::*;
+    pub fn new() {
+        press(&[VK_LWIN, VK_CONTROL, VK_D]);
+    }
+    /// So many to the right, or to the left.
+    pub fn go(steps: i32) {
+        for _ in 0..steps.abs() {
+            press(&[VK_LWIN, VK_CONTROL, if steps > 0 { VK_RIGHT } else { VK_LEFT }]);
+        }
+    }
+}
+
+/// Tells of windows that come, go, move or get another title; on the thread that asked, from its message loop.
+pub fn watch(tell: fn(u32, isize)) -> bool {
+    use windows::Win32::UI::Accessibility::*;
+    thread_local!(static TELL: std::cell::Cell<Option<fn(u32, isize)>> = const { std::cell::Cell::new(None) });
+    unsafe extern "system" fn hook(_: HWINEVENTHOOK, e: u32, w: HWND, obj: i32, child: i32, _: u32, _: u32) {
+        if obj == 0
+            && child == 0
+            && !w.is_invalid()
+            && let Some(f) = TELL.get()
+        {
+            f(e, w.0 as isize);
+        }
+    }
+    TELL.set(Some(tell));
+    // SAFETY: out of context, so nothing of ours is loaded into other programs; the hooks end with the process.
+    unsafe {
+        [(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND), (EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND), (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND), (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE), (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED)]
+            .iter()
+            .all(|(a, b)| !SetWinEventHook(*a, *b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS).is_invalid())
+    }
+}
+pub mod event {
+    pub use windows::Win32::UI::WindowsAndMessaging::{EVENT_OBJECT_LOCATIONCHANGE as MOVED, EVENT_SYSTEM_FOREGROUND as FRONT, EVENT_SYSTEM_MOVESIZEEND as DRAG_END, EVENT_SYSTEM_MOVESIZESTART as DRAG_START};
 }

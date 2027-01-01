@@ -45,10 +45,7 @@ fn from_shell() -> Result<Vec<App>> {
             let id = take(i.GetDisplayName(SIGDN_PARENTRELATIVEPARSING)?);
             let low = name.to_lowercase();
             if !name.is_empty() && !id.starts_with("http") && !low.starts_with("uninstall") {
-                v.push(App {
-                    name,
-                    target: format!("shell:AppsFolder\\{id}"),
-                });
+                v.push(App { name, target: format!("shell:AppsFolder\\{id}") });
             }
         }
         Ok(v)
@@ -61,16 +58,9 @@ fn links(d: &std::path::Path, deep: u32, v: &mut Vec<App>) {
         if p.is_dir() && deep < 4 {
             links(&p, deep + 1, v);
         } else if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")) {
-            let name = p
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
+            let name = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
             if !name.to_lowercase().starts_with("uninstall") {
-                v.push(App {
-                    name,
-                    target: p.to_string_lossy().into_owned(),
-                });
+                v.push(App { name, target: p.to_string_lossy().into_owned() });
             }
         }
     }
@@ -80,13 +70,9 @@ pub fn resolve_link(lnk: &str) -> Option<String> {
     // SAFETY: COM is running on this thread; buffers know their length.
     unsafe {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
-        l.cast::<IPersistFile>()
-            .ok()?
-            .Load(&hs(lnk), STGM_READ)
-            .ok()?;
+        l.cast::<IPersistFile>().ok()?.Load(&hs(lnk), STGM_READ).ok()?;
         let mut b = [0u16; 1024];
-        l.GetPath(&mut b, &mut WIN32_FIND_DATAW::default(), 0)
-            .ok()?;
+        l.GetPath(&mut b, &mut WIN32_FIND_DATAW::default(), 0).ok()?;
         Some(text(&b)).filter(|s| !s.is_empty())
     }
 }
@@ -95,23 +81,11 @@ pub fn resolve_link(lnk: &str) -> Option<String> {
 /// Windows asks the user itself.
 pub fn open_with(target: &str, args: &str, verb: &str) -> bool {
     let (t, a, v) = (hs(target), hs(args), hs(verb));
-    let dir = std::path::Path::new(target)
-        .parent()
-        .filter(|d| d.is_absolute())
-        .map(|d| hs(&d.to_string_lossy()));
+    let dir = std::path::Path::new(target).parent().filter(|d| d.is_absolute()).map(|d| hs(&d.to_string_lossy()));
     let mut i = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_FLAG_NO_UI
-            | if verb == "properties" {
-                SEE_MASK_INVOKEIDLIST
-            } else {
-                0
-            },
-        lpVerb: if verb.is_empty() {
-            PCWSTR::null()
-        } else {
-            PCWSTR(v.as_ptr())
-        },
+        fMask: SEE_MASK_FLAG_NO_UI | if verb == "properties" { SEE_MASK_INVOKEIDLIST } else { 0 },
+        lpVerb: if verb.is_empty() { PCWSTR::null() } else { PCWSTR(v.as_ptr()) },
         lpFile: PCWSTR(t.as_ptr()),
         lpParameters: PCWSTR(a.as_ptr()),
         lpDirectory: dir.as_ref().map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
@@ -151,11 +125,7 @@ pub fn icon(target: &str, size: i32, thumbnail: bool) -> Option<Image> {
     // SAFETY: COM is running on this thread; the bitmap is freed again.
     unsafe {
         let f: IShellItemImageFactory = SHCreateItemFromParsingName(&hs(target), None).ok()?;
-        let flags = if thumbnail {
-            SIIGBF_RESIZETOFIT
-        } else {
-            SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK
-        };
+        let flags = if thumbnail { SIIGBF_RESIZETOFIT } else { SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK };
         if let Ok(b) = f.GetImage(SIZE { cx: size, cy: size }, flags) {
             let i = pixels(b);
             let _ = DeleteObject(b.into());
@@ -164,13 +134,7 @@ pub fn icon(target: &str, size: i32, thumbnail: bool) -> Option<Image> {
             }
         }
         let mut i = SHFILEINFOW::default();
-        SHGetFileInfoW(
-            &hs(target),
-            Default::default(),
-            Some(&mut i),
-            size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_LARGEICON,
-        );
+        SHGetFileInfoW(&hs(target), Default::default(), Some(&mut i), size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON);
         from_hicon(i.hIcon)
     }
 }
@@ -181,9 +145,7 @@ unsafe fn from_hicon(ic: HICON) -> Option<Image> {
     // SAFETY: everything Windows made for us is freed.
     unsafe {
         let mut i = ICONINFO::default();
-        let r = GetIconInfo(ic, &mut i)
-            .ok()
-            .and_then(|_| pixels(i.hbmColor));
+        let r = GetIconInfo(ic, &mut i).ok().and_then(|_| pixels(i.hbmColor));
         let _ = DeleteObject(i.hbmColor.into());
         let _ = DeleteObject(i.hbmMask.into());
         let _ = DestroyIcon(ic);
@@ -194,39 +156,17 @@ unsafe fn pixels(b: HBITMAP) -> Option<Image> {
     // SAFETY: the buffer has room for every row that is asked for.
     unsafe {
         let mut m = BITMAP::default();
-        if GetObjectW(
-            b.into(),
-            size_of::<BITMAP>() as i32,
-            Some(&mut m as *mut _ as _),
-        ) == 0
-            || m.bmWidth <= 0
-            || m.bmHeight <= 0
-        {
+        if GetObjectW(b.into(), size_of::<BITMAP>() as i32, Some(&mut m as *mut _ as _)) == 0 || m.bmWidth <= 0 || m.bmHeight <= 0 {
             return None;
         }
         let (w, h) = (m.bmWidth, m.bmHeight);
         let mut bi = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w,
-                biHeight: -h,
-                biPlanes: 1,
-                biBitCount: 32,
-                ..Default::default()
-            },
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
             ..Default::default()
         };
         let mut px = vec![0u32; (w * h) as usize];
         let dc = GetDC(None);
-        let n = GetDIBits(
-            dc,
-            b,
-            0,
-            h as u32,
-            Some(px.as_mut_ptr() as _),
-            &mut bi,
-            DIB_RGB_COLORS,
-        );
+        let n = GetDIBits(dc, b, 0, h as u32, Some(px.as_mut_ptr() as _), &mut bi, DIB_RGB_COLORS);
         ReleaseDC(None, dc);
         if n == 0 {
             return None;
@@ -235,11 +175,7 @@ unsafe fn pixels(b: HBITMAP) -> Option<Image> {
             px.iter_mut().for_each(|p| *p |= 0xff00_0000); // old bitmaps know no alpha
         }
         premultiply(&mut px);
-        Some(Image {
-            w: w as u32,
-            h: h as u32,
-            px,
-        })
+        Some(Image { w: w as u32, h: h as u32, px })
     }
 }
 fn premultiply(px: &mut [u32]) {
@@ -262,50 +198,20 @@ pub fn picture(file: &str, w: u32, h: u32) -> Option<Image> {
     use windows::Win32::Graphics::Imaging::*;
     // SAFETY: COM is running on this thread; WIC checks the length of the buffer.
     unsafe {
-        let f: IWICImagingFactory =
-            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
-        let d = f
-            .CreateDecoderFromFilename(
-                &hs(file),
-                None,
-                GENERIC_READ,
-                WICDecodeMetadataCacheOnDemand,
-            )
-            .ok()?;
+        let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+        let d = f.CreateDecoderFromFilename(&hs(file), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand).ok()?;
         let fr = d.GetFrame(0).ok()?;
         let (mut iw, mut ih) = (0, 0);
         fr.GetSize(&mut iw, &mut ih).ok()?;
         let k = (w as f64 / iw.max(1) as f64).max(h as f64 / ih.max(1) as f64);
-        let (sw, sh) = (
-            ((iw as f64 * k).round() as u32).max(w),
-            ((ih as f64 * k).round() as u32).max(h),
-        );
+        let (sw, sh) = (((iw as f64 * k).round() as u32).max(w), ((ih as f64 * k).round() as u32).max(h));
         let s = f.CreateBitmapScaler().ok()?;
-        s.Initialize(&fr, sw, sh, WICBitmapInterpolationModeFant)
-            .ok()?;
+        s.Initialize(&fr, sw, sh, WICBitmapInterpolationModeFant).ok()?;
         let c = f.CreateFormatConverter().ok()?;
-        c.Initialize(
-            &s,
-            &GUID_WICPixelFormat32bppPBGRA,
-            WICBitmapDitherTypeNone,
-            None,
-            0.0,
-            WICBitmapPaletteTypeCustom,
-        )
-        .ok()?;
+        c.Initialize(&s, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom).ok()?;
         let mut px = vec![0u32; (w * h) as usize];
         let bytes = std::slice::from_raw_parts_mut(px.as_mut_ptr() as *mut u8, px.len() * 4);
-        c.CopyPixels(
-            &WICRect {
-                X: ((sw - w) / 2) as i32,
-                Y: ((sh - h) / 2) as i32,
-                Width: w as i32,
-                Height: h as i32,
-            },
-            w * 4,
-            bytes,
-        )
-        .ok()?;
+        c.CopyPixels(&WICRect { X: ((sw - w) / 2) as i32, Y: ((sh - h) / 2) as i32, Width: w as i32, Height: h as i32 }, w * 4, bytes).ok()?;
         Some(Image { w, h, px })
     }
 }
@@ -313,18 +219,8 @@ pub fn picture_size(file: &str) -> Option<(u32, u32)> {
     use windows::Win32::Graphics::Imaging::*;
     // SAFETY: COM is running on this thread.
     unsafe {
-        let f: IWICImagingFactory =
-            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
-        let fr = f
-            .CreateDecoderFromFilename(
-                &hs(file),
-                None,
-                GENERIC_READ,
-                WICDecodeMetadataCacheOnDemand,
-            )
-            .ok()?
-            .GetFrame(0)
-            .ok()?;
+        let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
+        let fr = f.CreateDecoderFromFilename(&hs(file), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand).ok()?.GetFrame(0).ok()?;
         let (mut w, mut h) = (0, 0);
         fr.GetSize(&mut w, &mut h).ok()?;
         Some((w, h))
@@ -334,8 +230,7 @@ pub fn save_png(file: &std::path::Path, i: &Image) -> Result<()> {
     use windows::Win32::Graphics::Imaging::*;
     // SAFETY: COM is running on this thread; the slice covers exactly the picture.
     unsafe {
-        let f: IWICImagingFactory =
-            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let s = f.CreateStream()?;
         s.InitializeFromFilename(&hs(&file.to_string_lossy()), GENERIC_WRITE.0)?;
         let e = f.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
@@ -347,11 +242,7 @@ pub fn save_png(file: &std::path::Path, i: &Image) -> Result<()> {
         fr.SetSize(i.w, i.h)?;
         let mut p = GUID_WICPixelFormat32bppBGRA;
         fr.SetPixelFormat(&mut p)?;
-        fr.WritePixels(
-            i.h,
-            i.w * 4,
-            std::slice::from_raw_parts(i.px.as_ptr() as *const u8, i.px.len() * 4),
-        )?;
+        fr.WritePixels(i.h, i.w * 4, std::slice::from_raw_parts(i.px.as_ptr() as *const u8, i.px.len() * 4))?;
         fr.Commit()?;
         e.Commit()
     }
@@ -360,11 +251,7 @@ pub fn save_png(file: &std::path::Path, i: &Image) -> Result<()> {
 /// "Microsoft Edge" for msedge.exe, from the version information; the file name otherwise.
 pub fn program_name(path: &str) -> String {
     use windows::Win32::Storage::FileSystem::*;
-    let stem = std::path::Path::new(path)
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
+    let stem = std::path::Path::new(path).file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let p = hs(path);
     // SAFETY: the block is as large as Windows said; what is found in it is read before it goes.
     let found = unsafe {
@@ -374,30 +261,14 @@ pub fn program_name(path: &str) -> String {
             return stem;
         }
         let (mut q, mut l) = (std::ptr::null_mut(), 0);
-        if !VerQueryValueW(
-            b.as_ptr() as _,
-            w!("\\VarFileInfo\\Translation"),
-            &mut q,
-            &mut l,
-        )
-        .as_bool()
-            || l < 4
-        {
+        if !VerQueryValueW(b.as_ptr() as _, w!("\\VarFileInfo\\Translation"), &mut q, &mut l).as_bool() || l < 4 {
             return stem;
         }
         let t = *(q as *const [u16; 2]);
-        let k = hs(&format!(
-            "\\StringFileInfo\\{:04x}{:04x}\\FileDescription",
-            t[0], t[1]
-        ));
-        VerQueryValueW(b.as_ptr() as _, &k, &mut q, &mut l)
-            .as_bool()
-            .then(|| text(std::slice::from_raw_parts(q as *const u16, l as usize)))
+        let k = hs(&format!("\\StringFileInfo\\{:04x}{:04x}\\FileDescription", t[0], t[1]));
+        VerQueryValueW(b.as_ptr() as _, &k, &mut q, &mut l).as_bool().then(|| text(std::slice::from_raw_parts(q as *const u16, l as usize)))
     };
-    found
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty() && s.len() < 60)
-        .unwrap_or(stem)
+    found.map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s.len() < 60).unwrap_or(stem)
 }
 
 /// What Windows opened last, newest first: (path, when). Links in the folder "Recent".
@@ -409,11 +280,8 @@ pub fn recent(most: usize) -> Vec<(String, u64)> {
     let Ok(r) = std::fs::read_dir(d) else {
         return vec![];
     };
-    let mut v: Vec<(u64, std::path::PathBuf)> = r
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "lnk"))
-        .filter_map(|e| Some((e.metadata().ok()?.last_write_time(), e.path())))
-        .collect();
+    let mut v: Vec<(u64, std::path::PathBuf)> =
+        r.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "lnk")).filter_map(|e| Some((e.metadata().ok()?.last_write_time(), e.path()))).collect();
     v.sort_by(|a, b| b.0.cmp(&a.0));
     let mut out: Vec<(String, u64)> = vec![];
     for (t, p) in v.into_iter().take(60) {

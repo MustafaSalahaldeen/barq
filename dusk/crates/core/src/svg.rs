@@ -14,8 +14,7 @@ struct Reader<'a> {
 }
 impl Reader<'_> {
     fn skip(&mut self) {
-        while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b',' | b'\n' | b'\r' | b'\t')
-        {
+        while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b',' | b'\n' | b'\r' | b'\t') {
             self.i += 1;
         }
     }
@@ -42,10 +41,7 @@ impl Reader<'_> {
             }
             self.i += 1;
         }
-        std::str::from_utf8(&self.s[from..self.i])
-            .ok()?
-            .parse()
-            .ok()
+        std::str::from_utf8(&self.s[from..self.i]).ok()?.parse().ok()
     }
     fn flag(&mut self) -> Option<bool> {
         self.skip(); // flags may be written without anything between them: "a1 1 0 011 1"
@@ -63,10 +59,7 @@ pub fn parse(d: &str) -> Vec<Seg> {
 }
 
 fn read(d: &str, out: &mut Vec<Seg>) -> Option<()> {
-    let mut r = Reader {
-        s: d.as_bytes(),
-        i: 0,
-    };
+    let mut r = Reader { s: d.as_bytes(), i: 0 };
     let (mut x, mut y, mut sx, mut sy) = (0f32, 0f32, 0f32, 0f32);
     let (mut cx, mut cy) = (0f32, 0f32); // the last control point, for S and T
     let (mut cmd, mut last) = (b'M', b' ');
@@ -133,14 +126,7 @@ fn read(d: &str, out: &mut Vec<Seg>) -> Option<()> {
                 };
                 let (ex, ey) = (r.num()? + ox, r.num()? + oy);
                 let t = 2.0 / 3.0;
-                out.push(Seg::Cubic([
-                    x + t * (qx - x),
-                    y + t * (qy - y),
-                    ex + t * (qx - ex),
-                    ey + t * (qy - ey),
-                    ex,
-                    ey,
-                ]));
+                out.push(Seg::Cubic([x + t * (qx - x), y + t * (qy - y), ex + t * (qx - ex), ey + t * (qy - ey), ex, ey]));
                 (cx, cy, x, y) = (qx, qy, ex, ey);
             }
             b'A' => {
@@ -157,16 +143,7 @@ fn read(d: &str, out: &mut Vec<Seg>) -> Option<()> {
 }
 
 // The way of the SVG standard (F.6.5), cut into pieces of at most a quarter turn.
-fn arc(
-    out: &mut Vec<Seg>,
-    a: (f32, f32),
-    b: (f32, f32),
-    rx: f32,
-    ry: f32,
-    turn: f32,
-    large: bool,
-    sweep: bool,
-) {
+fn arc(out: &mut Vec<Seg>, a: (f32, f32), b: (f32, f32), rx: f32, ry: f32, turn: f32, large: bool, sweep: bool) {
     let (mut rx, mut ry) = (rx.abs() as f64, ry.abs() as f64);
     if rx < 1e-6 || ry < 1e-6 || a == b {
         out.push(Seg::Line(b.0, b.1));
@@ -187,10 +164,7 @@ fn arc(
         k = -k;
     }
     let (qx, qy) = (k * rx * py / ry, -k * ry * px / rx);
-    let (mx, my) = (
-        cp * qx - sp * qy + (x1 + x2) / 2.0,
-        sp * qx + cp * qy + (y1 + y2) / 2.0,
-    );
+    let (mx, my) = (cp * qx - sp * qy + (x1 + x2) / 2.0, sp * qx + cp * qy + (y1 + y2) / 2.0);
     let from = ((py - qy) / ry).atan2((px - qx) / rx);
     let mut by = ((-py - qy) / ry).atan2((-px - qx) / rx) - from;
     let full = std::f64::consts::TAU;
@@ -202,12 +176,7 @@ fn arc(
     let n = (by.abs() / (full / 4.0) - 1e-9).ceil().max(1.0);
     let step = by / n;
     let t = 4.0 / 3.0 * (step / 4.0).tan();
-    let at = |u: f64, v: f64| {
-        (
-            (cp * rx * u - sp * ry * v + mx) as f32,
-            (sp * rx * u + cp * ry * v + my) as f32,
-        )
-    };
+    let at = |u: f64, v: f64| ((cp * rx * u - sp * ry * v + mx) as f32, (sp * rx * u + cp * ry * v + my) as f32);
     for i in 0..n as i32 {
         let (s0, c0) = (from + step * i as f64).sin_cos();
         let (s1, c1) = (from + step * (i + 1) as f64).sin_cos();
@@ -222,26 +191,13 @@ mod tests {
     use super::*;
     #[test]
     fn reads_lines_and_repeats() {
-        assert_eq!(
-            parse("M5 12h14"),
-            [Seg::Move(5.0, 12.0), Seg::Line(19.0, 12.0)]
-        );
-        assert_eq!(
-            parse("m6 9 6 6 6-6"),
-            [
-                Seg::Move(6.0, 9.0),
-                Seg::Line(12.0, 15.0),
-                Seg::Line(18.0, 9.0)
-            ]
-        );
+        assert_eq!(parse("M5 12h14"), [Seg::Move(5.0, 12.0), Seg::Line(19.0, 12.0)]);
+        assert_eq!(parse("m6 9 6 6 6-6"), [Seg::Move(6.0, 9.0), Seg::Line(12.0, 15.0), Seg::Line(18.0, 9.0)]);
         assert_eq!(parse("M1.5.5L-1e1,2Z").len(), 3);
     }
     #[test]
     fn arcs_stay_on_the_circle() {
-        for d in [
-            "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
-            "M22 12a10 10 0 11-20 0 10 10 0 01 20 0",
-        ] {
+        for d in ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M22 12a10 10 0 11-20 0 10 10 0 01 20 0"] {
             let v = parse(d);
             assert!(v.len() >= 5);
             for s in &v {
@@ -253,9 +209,7 @@ mod tests {
     }
     #[test]
     fn nonsense_does_not_hang_or_panic() {
-        for d in [
-            "", "M", "M 1", "Z 5", "M1 1 K 3", "A1 1", "M0 0 a", "é", "M--1",
-        ] {
+        for d in ["", "M", "M 1", "Z 5", "M1 1 K 3", "A1 1", "M0 0 a", "é", "M--1"] {
             parse(d);
         }
     }

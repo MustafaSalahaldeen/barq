@@ -69,31 +69,16 @@ impl Trouble {
 }
 
 pub fn list(dir: &str) -> std::result::Result<Vec<Item>, Trouble> {
-    let d = if dir.ends_with('\\') {
-        dir.to_string()
-    } else {
-        format!("{dir}\\")
-    };
+    let d = if dir.ends_with('\\') { dir.to_string() } else { format!("{dir}\\") };
     let mut v = vec![];
     let mut f = WIN32_FIND_DATAW::default();
     // SAFETY: the search is closed again; large blocks at a time make big folders and the network faster.
     unsafe {
-        let h = match FindFirstFileExW(
-            &hs(&long(&format!("{d}*"))),
-            FindExInfoBasic,
-            &mut f as *mut _ as _,
-            FindExSearchNameMatch,
-            None,
-            FIND_FIRST_EX_LARGE_FETCH,
-        ) {
+        let h = match FindFirstFileExW(&hs(&long(&format!("{d}*"))), FindExInfoBasic, &mut f as *mut _ as _, FindExSearchNameMatch, None, FIND_FIRST_EX_LARGE_FETCH) {
             Ok(h) => h,
             Err(e) => {
                 let c = WIN32_ERROR::from_error(&e).unwrap_or(ERROR_INVALID_FUNCTION);
-                return if c == ERROR_FILE_NOT_FOUND {
-                    Ok(v)
-                } else {
-                    Err(Trouble::of(c.0))
-                }; // the root of an empty drive
+                return if c == ERROR_FILE_NOT_FOUND { Ok(v) } else { Err(Trouble::of(c.0)) }; // the root of an empty drive
             }
         };
         loop {
@@ -102,17 +87,11 @@ pub fn list(dir: &str) -> std::result::Result<Vec<Item>, Trouble> {
                 let a = FILE_FLAGS_AND_ATTRIBUTES(f.dwFileAttributes);
                 let is = |b: FILE_FLAGS_AND_ATTRIBUTES| a.contains(b);
                 let (off, pinned) = (
-                    is(FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
-                        || is(FILE_ATTRIBUTE_RECALL_ON_OPEN)
-                        || is(FILE_ATTRIBUTE_OFFLINE),
+                    is(FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) || is(FILE_ATTRIBUTE_RECALL_ON_OPEN) || is(FILE_ATTRIBUTE_OFFLINE),
                     is(FILE_ATTRIBUTE_PINNED) || is(FILE_ATTRIBUTE_UNPINNED),
                 );
                 // A name surrogate (a junction or link) leads elsewhere; the other reparse points are files of a cloud.
-                let tag = if is(FILE_ATTRIBUTE_REPARSE_POINT) {
-                    f.dwReserved0
-                } else {
-                    0
-                };
+                let tag = if is(FILE_ATTRIBUTE_REPARSE_POINT) { f.dwReserved0 } else { 0 };
                 v.push(Item {
                     path: format!("{d}{name}"),
                     dir: is(FILE_ATTRIBUTE_DIRECTORY),
@@ -150,10 +129,7 @@ impl Watcher {
                 let Ok(h) = FindFirstChangeNotificationW(
                     &hs(&d),
                     false,
-                    FILE_NOTIFY_CHANGE_FILE_NAME
-                        | FILE_NOTIFY_CHANGE_DIR_NAME
-                        | FILE_NOTIFY_CHANGE_SIZE
-                        | FILE_NOTIFY_CHANGE_LAST_WRITE,
+                    FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE,
                 ) else {
                     return;
                 };
@@ -237,12 +213,7 @@ impl Job {
         self.gate.load(Relaxed) == PAUSE
     }
     pub fn pause(&self, on: bool) {
-        let _ = self.gate.compare_exchange(
-            if on { RUN } else { PAUSE },
-            if on { PAUSE } else { RUN },
-            Relaxed,
-            Relaxed,
-        );
+        let _ = self.gate.compare_exchange(if on { RUN } else { PAUSE }, if on { PAUSE } else { RUN }, Relaxed, Relaxed);
         self.wake.notify_all();
     }
     pub fn cancel(&self) {
@@ -262,9 +233,7 @@ impl Job {
     fn hold(&self) -> bool {
         while self.gate.load(Relaxed) == PAUSE {
             let g = self.lock();
-            let _ = self
-                .wake
-                .wait_timeout(g, std::time::Duration::from_millis(200));
+            let _ = self.wake.wait_timeout(g, std::time::Duration::from_millis(200));
         }
         !self.stopped()
     }
@@ -282,20 +251,11 @@ impl Job {
             if let Some(a) = g.1.take() {
                 return Some(a);
             }
-            g = self
-                .wake
-                .wait_timeout(g, std::time::Duration::from_millis(200))
-                .map(|x| x.0)
-                .unwrap_or_else(|e| e.into_inner().0);
+            g = self.wake.wait_timeout(g, std::time::Duration::from_millis(200)).map(|x| x.0).unwrap_or_else(|e| e.into_inner().0);
         }
     }
     /// Starts at once. `tell` is called whenever there is something new to show, about 20 times a second at most.
-    pub fn start(
-        from: Vec<String>,
-        to: String,
-        moving: bool,
-        tell: impl Fn() + Send + Sync + 'static,
-    ) -> Arc<Job> {
+    pub fn start(from: Vec<String>, to: String, moving: bool, tell: impl Fn() + Send + Sync + 'static) -> Arc<Job> {
         let j = Arc::new(Job {
             state: Default::default(),
             wake: Condvar::new(),
@@ -307,14 +267,7 @@ impl Job {
         });
         let k = j.clone();
         std::thread::spawn(move || {
-            Work {
-                j: &k,
-                tell: &tell,
-                last: std::time::Instant::now(),
-                always: None,
-                always_failed: None,
-            }
-            .all(&from);
+            Work { j: &k, tell: &tell, last: std::time::Instant::now(), always: None, always_failed: None }.all(&from);
             let mut g = k.lock();
             g.0.finished = true;
             g.0.cancelled = k.stopped();
@@ -337,11 +290,7 @@ struct Tick<'a> {
     last: std::time::Instant,
 }
 fn leaf(p: &str) -> String {
-    Path::new(p)
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned()
+    Path::new(p).file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 fn item(p: &str) -> Option<Item> {
     use std::os::windows::fs::MetadataExt;
@@ -358,14 +307,7 @@ fn item(p: &str) -> Option<Item> {
 }
 impl Work<'_> {
     fn all(&mut self, from: &[String]) {
-        let same_drive = |p: &str| {
-            p.get(..2).is_some_and(|a| {
-                self.j
-                    .to
-                    .get(..2)
-                    .is_some_and(|b| a.eq_ignore_ascii_case(b))
-            }) && !p.starts_with("\\\\")
-        };
+        let same_drive = |p: &str| p.get(..2).is_some_and(|a| self.j.to.get(..2).is_some_and(|b| a.eq_ignore_ascii_case(b))) && !p.starts_with("\\\\");
         let quick = |p: &str| self.j.moving && same_drive(p);
         let (mut files, mut bytes) = (0, 0);
         for p in from.iter().filter(|p| !quick(p)) {
@@ -421,8 +363,7 @@ impl Work<'_> {
             let how = match self.always {
                 Some(h) => h,
                 None => {
-                    let Some((h, all)) = self.j.ask(Ask::Exists(a.clone(), b.clone()), self.tell)
-                    else {
+                    let Some((h, all)) = self.j.ask(Ask::Exists(a.clone(), b.clone()), self.tell) else {
                         return false;
                     };
                     if all {
@@ -449,17 +390,7 @@ impl Work<'_> {
         let there = Path::new(&long(&to)).exists();
         if quick && !(a.dir && there) {
             // SAFETY: two strings.
-            let r = unsafe {
-                MoveFileExW(
-                    &hs(&long(from)),
-                    &hs(&long(&to)),
-                    if replace {
-                        MOVEFILE_REPLACE_EXISTING
-                    } else {
-                        MOVE_FILE_FLAGS(0)
-                    },
-                )
-            };
+            let r = unsafe { MoveFileExW(&hs(&long(from)), &hs(&long(&to)), if replace { MOVEFILE_REPLACE_EXISTING } else { MOVE_FILE_FLAGS(0) }) };
             return match r {
                 Ok(()) => {
                     let mut g = self.j.lock();
@@ -520,35 +451,13 @@ impl Work<'_> {
                 t.last = std::time::Instant::now();
                 (t.tell)();
             }
-            if t.j.hold() {
-                PROGRESS_CONTINUE
-            } else {
-                PROGRESS_CANCEL
-            }
+            if t.j.hold() { PROGRESS_CONTINUE } else { PROGRESS_CANCEL }
         }
-        let mut t = Tick {
-            j: self.j,
-            tell: self.tell,
-            last: self.last,
-        };
+        let mut t = Tick { j: self.j, tell: self.tell, last: self.last };
         let size = std::fs::symlink_metadata(long(from)).map_or(0, |m| m.len());
-        let flags = COPY_FILE_COPY_SYMLINK
-            | if replace {
-                COPYFILE_FLAGS(0)
-            } else {
-                COPY_FILE_FAIL_IF_EXISTS
-            };
+        let flags = COPY_FILE_COPY_SYMLINK | if replace { COPYFILE_FLAGS(0) } else { COPY_FILE_FAIL_IF_EXISTS };
         // SAFETY: a file that was not finished is removed by Windows itself.
-        let r = unsafe {
-            CopyFileExW(
-                &hs(&long(from)),
-                &hs(&long(to)),
-                Some(tick),
-                Some(&mut t as *mut _ as _),
-                None,
-                flags,
-            )
-        };
+        let r = unsafe { CopyFileExW(&hs(&long(from)), &hs(&long(to)), Some(tick), Some(&mut t as *mut _ as _), None, flags) };
         self.last = t.last;
         self.j.part.store(0, Relaxed);
         if let Err(e) = r {
@@ -557,9 +466,7 @@ impl Work<'_> {
         if self.j.moving
             && let Err(e) = std::fs::remove_file(long(from))
         {
-            return self.failed(from, Trouble::io(&e), |w| {
-                w.j.moving && std::fs::remove_file(long(from)).is_ok()
-            });
+            return self.failed(from, Trouble::io(&e), |w| w.j.moving && std::fs::remove_file(long(from)).is_ok());
         }
         let mut g = self.j.lock();
         g.0.done += size;
@@ -596,10 +503,7 @@ fn code(e: &Error) -> Trouble {
 }
 fn beside(to: &str) -> String {
     let (dir, name) = to.rsplit_once('\\').unwrap_or(("", to));
-    format!(
-        "{dir}\\{}",
-        dusk_core::files::free_name(name, |n| Path::new(&long(&format!("{dir}\\{n}"))).exists())
-    )
+    format!("{dir}\\{}", dusk_core::files::free_name(name, |n| Path::new(&long(&format!("{dir}\\{n}"))).exists()))
 }
 fn measure(p: &str, files: &mut u32, bytes: &mut u64, j: &Job) {
     let Some(i) = item(p) else { return };
@@ -615,25 +519,17 @@ fn measure(p: &str, files: &mut u32, bytes: &mut u64, j: &Job) {
 
 pub fn create_folder(dir: &str, name: &str) -> std::result::Result<String, Trouble> {
     let p = format!("{}\\{name}", dir.trim_end_matches('\\'));
-    std::fs::create_dir(long(&p))
-        .map(|_| p)
-        .map_err(|e| Trouble::io(&e))
+    std::fs::create_dir(long(&p)).map(|_| p).map_err(|e| Trouble::io(&e))
 }
 pub fn create_file(dir: &str, name: &str) -> std::result::Result<String, Trouble> {
     let p = format!("{}\\{name}", dir.trim_end_matches('\\'));
-    std::fs::File::create_new(long(&p))
-        .map(|_| p)
-        .map_err(|e| Trouble::io(&e))
+    std::fs::File::create_new(long(&p)).map(|_| p).map_err(|e| Trouble::io(&e))
 }
 /// Never over something else.
 pub fn rename(path: &str, name: &str) -> std::result::Result<String, Trouble> {
     let to = format!("{}\\{name}", path.rsplit_once('\\').map_or("", |p| p.0));
     // SAFETY: two strings.
-    unsafe {
-        MoveFileExW(&hs(&long(path)), &hs(&long(&to)), MOVE_FILE_FLAGS(0))
-            .map(|_| to)
-            .map_err(|e| code(&e))
-    }
+    unsafe { MoveFileExW(&hs(&long(path)), &hs(&long(&to)), MOVE_FILE_FLAGS(0)).map(|_| to).map_err(|e| code(&e)) }
 }
 pub fn set_readonly(path: &str, on: bool) -> std::result::Result<(), Trouble> {
     let f = || -> std::io::Result<()> {
@@ -654,26 +550,13 @@ pub fn delete(paths: &[String], forever: bool) -> std::result::Result<(), Troubl
             let f = FOF_NOCONFIRMATION
                 | FOF_SILENT
                 | FOF_NOERRORUI
-                | if forever {
-                    FILEOPERATION_FLAGS(0)
-                } else {
-                    FILEOPERATION_FLAGS(FOFX_RECYCLEONDELETE.0 | FOFX_EARLYFAILURE.0)
-                        | FOF_ALLOWUNDO
-                        | FOF_WANTNUKEWARNING
-                };
+                | if forever { FILEOPERATION_FLAGS(0) } else { FILEOPERATION_FLAGS(FOFX_RECYCLEONDELETE.0 | FOFX_EARLYFAILURE.0) | FOF_ALLOWUNDO | FOF_WANTNUKEWARNING };
             o.SetOperationFlags(f)?;
             for p in paths {
-                o.DeleteItem(
-                    &SHCreateItemFromParsingName::<_, _, IShellItem>(&hs(p), None)?,
-                    None,
-                )?;
+                o.DeleteItem(&SHCreateItemFromParsingName::<_, _, IShellItem>(&hs(p), None)?, None)?;
             }
             o.PerformOperations()?;
-            if o.GetAnyOperationsAborted()?.as_bool() {
-                Err(E_ABORT.into())
-            } else {
-                Ok(())
-            }
+            if o.GetAnyOperationsAborted()?.as_bool() { Err(E_ABORT.into()) } else { Ok(()) }
         };
         run().map_err(|e| code(&e))
     }
@@ -692,12 +575,7 @@ pub fn recycle_bin() -> Vec<Item> {
         unsafe {
             let f = bin()?;
             let mut e = None;
-            f.EnumObjects(
-                HWND::default(),
-                (SHCONTF_FOLDERS.0 | SHCONTF_NONFOLDERS.0) as u32,
-                &mut e,
-            )
-            .ok()?;
+            f.EnumObjects(HWND::default(), (SHCONTF_FOLDERS.0 | SHCONTF_NONFOLDERS.0) as u32, &mut e).ok()?;
             let Some(e) = e else { return Ok(vec![]) };
             let mut v = vec![];
             loop {
@@ -707,20 +585,12 @@ pub fn recycle_bin() -> Vec<Item> {
                 }
                 let i: Result<IShellItem2> = SHCreateItemWithParent(None, &f, p[0]);
                 if let Ok(i) = i {
-                    let from = take(
-                        i.GetString(&PKEY_Recycle_DeletedFrom)
-                            .unwrap_or(PWSTR::null()),
-                    );
-                    let when = i
-                        .GetFileTime(&PKEY_Recycle_DateDeleted)
-                        .map_or(0, crate::session::filetime);
+                    let from = take(i.GetString(&PKEY_Recycle_DeletedFrom).unwrap_or(PWSTR::null()));
+                    let when = i.GetFileTime(&PKEY_Recycle_DateDeleted).map_or(0, crate::session::filetime);
                     let path = take(i.GetDisplayName(SIGDN_FILESYSPATH).unwrap_or(PWSTR::null()));
                     let dir = Path::new(&path).is_dir();
                     v.push(Item {
-                        name: take(
-                            i.GetDisplayName(SIGDN_NORMALDISPLAY)
-                                .unwrap_or(PWSTR::null()),
-                        ),
+                        name: take(i.GetDisplayName(SIGDN_NORMALDISPLAY).unwrap_or(PWSTR::null())),
                         size: i.GetUInt64(&PKEY_Size).unwrap_or(0),
                         modified: crate::session::to_local(when),
                         dir,
@@ -736,18 +606,9 @@ pub fn recycle_bin() -> Vec<Item> {
     };
     read().unwrap_or_default()
 }
-const PKEY_Recycle_DeletedFrom: PROPERTYKEY = PROPERTYKEY {
-    fmtid: GUID::from_u128(0x9B174B33_40FF_11D2_A27E_00C04FC30871),
-    pid: 2,
-};
-const PKEY_Recycle_DateDeleted: PROPERTYKEY = PROPERTYKEY {
-    fmtid: GUID::from_u128(0x9B174B33_40FF_11D2_A27E_00C04FC30871),
-    pid: 3,
-};
-const PKEY_Size: PROPERTYKEY = PROPERTYKEY {
-    fmtid: GUID::from_u128(0xB725F130_47EF_101A_A5F1_02608C9EEBAC),
-    pid: 12,
-};
+const PKEY_Recycle_DeletedFrom: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x9B174B33_40FF_11D2_A27E_00C04FC30871), pid: 2 };
+const PKEY_Recycle_DateDeleted: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x9B174B33_40FF_11D2_A27E_00C04FC30871), pid: 3 };
+const PKEY_Size: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xB725F130_47EF_101A_A5F1_02608C9EEBAC), pid: 12 };
 /// Back to where it was. Never over something that is there now: then it gets a name beside it.
 pub fn unrecycle(i: &Item) -> std::result::Result<(), Trouble> {
     let Some(dir) = &i.origin else {
@@ -755,17 +616,10 @@ pub fn unrecycle(i: &Item) -> std::result::Result<(), Trouble> {
     };
     let _ = std::fs::create_dir_all(long(dir));
     let ext = dusk_core::files::ext(&i.path);
-    let name = if !i.dir && !ext.is_empty() && dusk_core::files::ext(&i.name) != ext {
-        format!("{}.{ext}", i.name)
-    } else {
-        i.name.clone()
-    }; // the shell may leave out endings
+    let name = if !i.dir && !ext.is_empty() && dusk_core::files::ext(&i.name) != ext { format!("{}.{ext}", i.name) } else { i.name.clone() }; // the shell may leave out endings
     let to = beside(&format!("{}\\{name}", dir.trim_end_matches('\\')));
     // SAFETY: two strings.
-    unsafe {
-        MoveFileExW(&hs(&long(&i.path)), &hs(&long(&to)), MOVEFILE_COPY_ALLOWED)
-            .map_err(|e| code(&e))?
-    };
+    unsafe { MoveFileExW(&hs(&long(&i.path)), &hs(&long(&to)), MOVEFILE_COPY_ALLOWED).map_err(|e| code(&e))? };
     // The small file beside it ($I...) is what told where it came from.
     if let Some((d, n)) = i.path.rsplit_once('\\')
         && let Some(r) = n.strip_prefix("$R")
@@ -775,10 +629,7 @@ pub fn unrecycle(i: &Item) -> std::result::Result<(), Trouble> {
     Ok(())
 }
 pub fn bin_count() -> u64 {
-    let mut i = SHQUERYRBINFO {
-        cbSize: size_of::<SHQUERYRBINFO>() as u32,
-        ..Default::default()
-    };
+    let mut i = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
     // SAFETY: the struct says how large it is.
     unsafe {
         let _ = SHQueryRecycleBinW(None, &mut i);
@@ -787,14 +638,7 @@ pub fn bin_count() -> u64 {
 }
 pub fn empty_bin() -> bool {
     // SAFETY: the question was asked before.
-    unsafe {
-        SHEmptyRecycleBinW(
-            None,
-            None,
-            SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND,
-        )
-        .is_ok()
-    }
+    unsafe { SHEmptyRecycleBinW(None, None, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND).is_ok() }
 }
 
 /// Names below a folder that have the words in them. `found` returns false to stop.
@@ -851,17 +695,10 @@ pub fn known() -> Vec<(&'static str, String)> {
 }
 /// The folder of OneDrive, if somebody is signed in there.
 pub fn cloud() -> Option<String> {
-    std::env::var("OneDrive")
-        .ok()
-        .filter(|p| Path::new(p).is_dir())
+    std::env::var("OneDrive").ok().filter(|p| Path::new(p).is_dir())
 }
 /// Zip files with the `tar` that Windows 11 ships.
-pub fn archive(
-    extract: bool,
-    zip: &str,
-    dir: &str,
-    names: &[String],
-) -> std::result::Result<(), String> {
+pub fn archive(extract: bool, zip: &str, dir: &str, names: &[String]) -> std::result::Result<(), String> {
     use std::os::windows::process::CommandExt;
     let mut c = std::process::Command::new("tar.exe");
     if extract {
@@ -869,17 +706,6 @@ pub fn archive(
     } else {
         c.args(["-a", "-cf", zip, "-C", dir, "--"]).args(names);
     }
-    let o = c
-        .creation_flags(0x0800_0000)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if o.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&o.stderr)
-            .lines()
-            .next()
-            .unwrap_or("The archive could not be read")
-            .to_string())
-    }
+    let o = c.creation_flags(0x0800_0000).output().map_err(|e| e.to_string())?;
+    if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("The archive could not be read").to_string()) }
 }

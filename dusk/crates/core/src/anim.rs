@@ -18,9 +18,7 @@ impl Spring {
         let e = (-speed * dt).exp();
         self.x = target + (d + k) * e;
         self.v = (self.v - speed * k) * e;
-        if (self.x - target).abs() < 0.0015 * target.abs().max(1.0)
-            && self.v.abs() < 0.02 * target.abs().max(1.0)
-        {
+        if (self.x - target).abs() < 0.0015 * target.abs().max(1.0) && self.v.abs() < 0.02 * target.abs().max(1.0) {
             *self = Spring::at(target);
             return false;
         }

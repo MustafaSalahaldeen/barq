@@ -25,30 +25,14 @@ pub fn url(p: &Place, fahrenheit: bool) -> String {
         "https://api.open-meteo.com/v1/forecast?latitude={:.2}&longitude={:.2}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=6&timezone=auto{}",
         p.lat,
         p.lon,
-        if fahrenheit {
-            "&temperature_unit=fahrenheit"
-        } else {
-            ""
-        }
+        if fahrenheit { "&temperature_unit=fahrenheit" } else { "" }
     )
 }
 pub fn city_url(q: &str, ar: bool) -> String {
-    format!(
-        "https://geocoding-api.open-meteo.com/v1/search?count=5&language={}&name={}",
-        if ar { "ar" } else { "en" },
-        encode(q)
-    )
+    format!("https://geocoding-api.open-meteo.com/v1/search?count=5&language={}&name={}", if ar { "ar" } else { "en" }, encode(q))
 }
 pub fn encode(s: &str) -> String {
-    s.bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-                (b as char).to_string()
-            } else {
-                format!("%{b:02X}")
-            }
-        })
-        .collect()
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 pub fn parse(s: &str) -> Option<Weather> {
@@ -86,15 +70,7 @@ pub fn parse_cities(s: &str) -> Vec<Place> {
     a.iter()
         .filter_map(|c| {
             let (n, country) = (c["name"].as_str()?, c["country"].as_str().unwrap_or(""));
-            Some(Place {
-                name: if country.is_empty() {
-                    n.into()
-                } else {
-                    format!("{n}, {country}")
-                },
-                lat: c["latitude"].as_f64()?,
-                lon: c["longitude"].as_f64()?,
-            })
+            Some(Place { name: if country.is_empty() { n.into() } else { format!("{n}, {country}") }, lat: c["latitude"].as_f64()?, lon: c["longitude"].as_f64()? })
         })
         .collect()
 }
@@ -145,9 +121,7 @@ mod tests {
         assert!(w.temp == 8.4 && !w.is_day && w.days[0].hi == 12.1);
         assert_eq!(parse("{}"), None);
         assert_eq!(parse("<html>"), None);
-        let c = parse_cities(
-            r#"{"results":[{"name":"Zarqa","country":"Jordan","latitude":32.07,"longitude":36.09},{"name":1}]}"#,
-        );
+        let c = parse_cities(r#"{"results":[{"name":"Zarqa","country":"Jordan","latitude":32.07,"longitude":36.09},{"name":1}]}"#);
         assert_eq!((c.len(), c[0].name.as_str()), (1, "Zarqa, Jordan"));
         assert_eq!(encode("عمان a"), "%D8%B9%D9%85%D8%A7%D9%86%20a");
     }

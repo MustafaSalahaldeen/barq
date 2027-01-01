@@ -69,11 +69,7 @@ impl Key {
     pub fn open(root: HKEY, path: &str) -> Option<Key> {
         let mut k = HKEY::default();
         // SAFETY: k is written only on success.
-        unsafe {
-            RegOpenKeyExW(root, &hs(path), None, KEY_READ, &mut k)
-                .is_ok()
-                .then_some(Key(k))
-        }
+        unsafe { RegOpenKeyExW(root, &hs(path), None, KEY_READ, &mut k).is_ok().then_some(Key(k)) }
     }
     pub fn raw(&self) -> HKEY {
         self.0
@@ -83,67 +79,23 @@ impl Key {
         let mut len = 0u32;
         // SAFETY: asked twice, first for the length; the buffer is that long.
         unsafe {
-            RegGetValueW(
-                self.0,
-                None,
-                &n,
-                RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
-                None,
-                None,
-                Some(&mut len),
-            )
-            .ok()
-            .ok()?;
+            RegGetValueW(self.0, None, &n, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, None, None, Some(&mut len)).ok().ok()?;
             let mut b = vec![0u16; len as usize / 2 + 1];
             len = b.len() as u32 * 2;
-            RegGetValueW(
-                self.0,
-                None,
-                &n,
-                RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ,
-                None,
-                Some(b.as_mut_ptr() as _),
-                Some(&mut len),
-            )
-            .ok()
-            .ok()?;
+            RegGetValueW(self.0, None, &n, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, None, Some(b.as_mut_ptr() as _), Some(&mut len)).ok().ok()?;
             Some(text(&b))
         }
     }
     pub fn dword(&self, name: &str) -> Option<u32> {
         let (mut v, mut len) = (0u32, 4u32);
         // SAFETY: four bytes, as told.
-        unsafe {
-            RegGetValueW(
-                self.0,
-                None,
-                &hs(name),
-                RRF_RT_REG_DWORD,
-                None,
-                Some(&mut v as *mut _ as _),
-                Some(&mut len),
-            )
-            .is_ok()
-            .then_some(v)
-        }
+        unsafe { RegGetValueW(self.0, None, &hs(name), RRF_RT_REG_DWORD, None, Some(&mut v as *mut _ as _), Some(&mut len)).is_ok().then_some(v) }
     }
     pub fn bytes(&self, name: &str) -> Option<Vec<u8>> {
         let mut b = vec![0u8; 4096];
         let mut len = b.len() as u32;
         // SAFETY: the buffer is as long as told.
-        unsafe {
-            RegGetValueW(
-                self.0,
-                None,
-                &hs(name),
-                RRF_RT_REG_BINARY,
-                None,
-                Some(b.as_mut_ptr() as _),
-                Some(&mut len),
-            )
-            .ok()
-            .ok()?
-        };
+        unsafe { RegGetValueW(self.0, None, &hs(name), RRF_RT_REG_BINARY, None, Some(b.as_mut_ptr() as _), Some(&mut len)).ok().ok()? };
         b.truncate(len as usize);
         Some(b)
     }
@@ -153,20 +105,7 @@ impl Key {
                 let mut b = [0u16; 256];
                 let mut n = 256;
                 // SAFETY: names of keys have at most 255 letters.
-                unsafe {
-                    RegEnumKeyExW(
-                        self.0,
-                        i,
-                        Some(PWSTR(b.as_mut_ptr())),
-                        &mut n,
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
-                    .is_ok()
-                    .then(|| text(&b))
-                }
+                unsafe { RegEnumKeyExW(self.0, i, Some(PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_ok().then(|| text(&b)) }
             })
             .collect()
     }
@@ -176,20 +115,7 @@ impl Key {
                 let mut b = vec![0u16; 16384];
                 let mut n = b.len() as u32;
                 // SAFETY: names of values have at most 16383 letters.
-                unsafe {
-                    RegEnumValueW(
-                        self.0,
-                        i,
-                        Some(PWSTR(b.as_mut_ptr())),
-                        &mut n,
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
-                    .is_ok()
-                    .then(|| text(&b))
-                }
+                unsafe { RegEnumValueW(self.0, i, Some(PWSTR(b.as_mut_ptr())), &mut n, None, None, None, None).is_ok().then(|| text(&b)) }
             })
             .collect()
     }
@@ -207,15 +133,7 @@ pub fn user_value(path: &str, name: &str, data: Option<(REG_VALUE_TYPE, &[u8])>)
     // SAFETY: plain calls with our own buffers.
     unsafe {
         match data {
-            Some((t, d)) => RegSetKeyValueW(
-                HKEY_CURRENT_USER,
-                &hs(path),
-                &hs(name),
-                t.0,
-                Some(d.as_ptr() as _),
-                d.len() as u32,
-            )
-            .ok(),
+            Some((t, d)) => RegSetKeyValueW(HKEY_CURRENT_USER, &hs(path), &hs(name), t.0, Some(d.as_ptr() as _), d.len() as u32).ok(),
             None => match RegDeleteKeyValueW(HKEY_CURRENT_USER, &hs(path), &hs(name)) {
                 ERROR_FILE_NOT_FOUND => Ok(()),
                 e => e.ok(),
@@ -229,24 +147,15 @@ pub fn sz(s: &str) -> Vec<u8> {
 
 pub fn folder(id: &GUID) -> Option<PathBuf> {
     // SAFETY: take() frees what comes back.
-    unsafe {
-        SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None)
-            .ok()
-            .map(|p| PathBuf::from(take(p)))
-    }
+    unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok().map(|p| PathBuf::from(take(p))) }
 }
 /// Where Dusk keeps its files: beside the program if there is a `portable.flag`, otherwise in AppData.
 pub fn data_dir() -> PathBuf {
-    let here = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(PathBuf::from))
-        .unwrap_or_default();
+    let here = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)).unwrap_or_default();
     if here.join("portable.flag").exists() {
         return here.join("data");
     }
-    folder(&FOLDERID_RoamingAppData)
-        .unwrap_or(here)
-        .join("Dusk")
+    folder(&FOLDERID_RoamingAppData).unwrap_or(here).join("Dusk")
 }
 
 /// One line with the time into `dusk.log`; a file above 1 MB begins anew, the last one is kept.
@@ -260,18 +169,7 @@ pub fn log(what: &str) {
     if std::fs::metadata(&f).is_ok_and(|m| m.len() > 1 << 20) {
         let _ = std::fs::rename(&f, dir.join("dusk.old.log"));
     }
-    if let Ok(mut o) = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(f)
-    {
-        let _ = writeln!(
-            o,
-            "{:04}-{:02}-{:02} {} {what}",
-            n.day.y,
-            n.day.m,
-            n.day.d,
-            dusk_core::text::duration(n.sec as u64)
-        );
+    if let Ok(mut o) = std::fs::OpenOptions::new().append(true).create(true).open(f) {
+        let _ = writeln!(o, "{:04}-{:02}-{:02} {} {what}", n.day.y, n.day.m, n.day.d, dusk_core::text::duration(n.sec as u64));
     }
 }

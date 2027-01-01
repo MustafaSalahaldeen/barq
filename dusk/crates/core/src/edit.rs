@@ -52,30 +52,16 @@ impl Edit {
     }
     /// The name without its ending, as when a file is renamed.
     pub fn select_stem(&mut self) {
-        let n = self
-            .t
-            .iter()
-            .rposition(|c| *c == b'.' as u16)
-            .filter(|i| *i > 0)
-            .unwrap_or(self.t.len());
+        let n = self.t.iter().rposition(|c| *c == b'.' as u16).filter(|i| *i > 0).unwrap_or(self.t.len());
         self.select(0, n);
     }
     fn snap(&self, i: usize) -> usize {
         let i = i.min(self.t.len());
-        if i > 0 && i < self.t.len() && (0xdc00..0xe000).contains(&self.t[i]) {
-            i - 1
-        } else {
-            i
-        } // not inside an emoji
+        if i > 0 && i < self.t.len() && (0xdc00..0xe000).contains(&self.t[i]) { i - 1 } else { i } // not inside an emoji
     }
     pub fn insert(&mut self, s: &str) {
         let (a, b) = self.range();
-        let new: Vec<u16> = s
-            .chars()
-            .filter(|c| !c.is_control())
-            .collect::<String>()
-            .encode_utf16()
-            .collect();
+        let new: Vec<u16> = s.chars().filter(|c| !c.is_control()).collect::<String>().encode_utf16().collect();
         self.caret = a + new.len();
         self.anchor = self.caret;
         self.t.splice(a..b, new);

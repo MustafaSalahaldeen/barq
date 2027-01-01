@@ -27,10 +27,7 @@ fn pass(src: &[u32], dst: &mut [u32], w: usize, h: usize, r: usize) {
         for x in 0..w {
             let q = |k: usize| (sum[k] + n / 2) / n;
             dst[x * h + y] = q(0) | q(1) << 8 | q(2) << 16 | q(3) << 24;
-            let (a, b) = (
-                ch(row[(x + r + 1).min(w - 1)]),
-                ch(row[x.saturating_sub(r)]),
-            );
+            let (a, b) = (ch(row[(x + r + 1).min(w - 1)]), ch(row[x.saturating_sub(r)]));
             (0..4).for_each(|k| sum[k] = sum[k] + a[k] - b[k]);
         }
     }
@@ -39,11 +36,7 @@ fn pass(src: &[u32], dst: &mut [u32], w: usize, h: usize, r: usize) {
 /// More colour and a little less light, as real glass over a picture looks.
 pub fn saturate(px: &mut [u32], amount: f32) {
     for p in px {
-        let (b, g, r) = (
-            (*p & 255) as f32,
-            (*p >> 8 & 255) as f32,
-            (*p >> 16 & 255) as f32,
-        );
+        let (b, g, r) = ((*p & 255) as f32, (*p >> 8 & 255) as f32, (*p >> 16 & 255) as f32);
         let l = 0.114 * b + 0.587 * g + 0.299 * r;
         let f = |c: f32| (l + (c - l) * amount).clamp(0.0, 255.0) as u32;
         *p = *p & 0xff00_0000 | f(r) << 16 | f(g) << 8 | f(b);
@@ -71,15 +64,8 @@ pub fn shadow(size: usize, r: f32, b: usize) -> Vec<u32> {
     let mut px: Vec<u32> = (0..size * size)
         .map(|i| {
             let (x, y) = ((i % size) as f32 + 0.5, (i / size) as f32 + 0.5);
-            let (dx, dy) = (
-                (lo + r - x).max(x - hi + r).max(0.0),
-                (lo + r - y).max(y - hi + r).max(0.0),
-            );
-            let d = if x < lo || y < lo || x > hi || y > hi {
-                0.0
-            } else {
-                (r + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0)
-            };
+            let (dx, dy) = ((lo + r - x).max(x - hi + r).max(0.0), (lo + r - y).max(y - hi + r).max(0.0));
+            let d = if x < lo || y < lo || x > hi || y > hi { 0.0 } else { (r + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0.0, 1.0) };
             ((d * 255.0) as u32) << 24
         })
         .collect();
@@ -104,10 +90,6 @@ mod tests {
     #[test]
     fn shadow_fades_outwards() {
         let s = shadow(64, 10.0, 12);
-        assert!(
-            s[32 * 64 + 32] >> 24 > 200
-                && s[0] >> 24 < 20
-                && s[32 * 64] >> 24 < s[32 * 64 + 14] >> 24
-        );
+        assert!(s[32 * 64 + 32] >> 24 > 200 && s[0] >> 24 < 20 && s[32 * 64] >> 24 < s[32 * 64 + 14] >> 24);
     }
 }

@@ -25,23 +25,9 @@ fn bars() -> Vec<HWND> {
 }
 fn state(set: Option<u32>) -> Option<u32> {
     let h = *bars().first()?;
-    let mut d = APPBARDATA {
-        cbSize: size_of::<APPBARDATA>() as u32,
-        hWnd: h,
-        lParam: LPARAM(set.unwrap_or(0) as isize),
-        ..Default::default()
-    };
+    let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: h, lParam: LPARAM(set.unwrap_or(0) as isize), ..Default::default() };
     // SAFETY: the struct says how large it is.
-    Some(unsafe {
-        SHAppBarMessage(
-            if set.is_some() {
-                ABM_SETSTATE
-            } else {
-                ABM_GETSTATE
-            },
-            &mut d,
-        )
-    } as u32)
+    Some(unsafe { SHAppBarMessage(if set.is_some() { ABM_SETSTATE } else { ABM_GETSTATE }, &mut d) } as u32)
 }
 fn all(how: SHOW_WINDOW_CMD) {
     for h in bars() {
@@ -61,10 +47,7 @@ pub fn hide() -> bool {
     }
     // SAFETY: no arguments.
     let me = unsafe { GetCurrentProcessId() };
-    if std::fs::create_dir_all(data_dir()).is_err()
-        || std::fs::write(&f, format!("by {me}\nbar {was}\n")).is_err()
-        || !guard(me)
-    {
+    if std::fs::create_dir_all(data_dir()).is_err() || std::fs::write(&f, format!("by {me}\nbar {was}\n")).is_err() || !guard(me) {
         let _ = std::fs::remove_file(&f);
         return false; // without a guard it stays where it is
     }
@@ -85,8 +68,7 @@ pub fn restore() -> bool {
     true
 }
 pub fn parse_note(s: &str) -> Option<u32> {
-    s.lines()
-        .find_map(|l| l.strip_prefix("bar ")?.trim().parse().ok())
+    s.lines().find_map(|l| l.strip_prefix("bar ")?.trim().parse().ok())
 }
 /// Shows it whatever the notes say: for the recovery tool.
 pub fn force_show() {
@@ -94,37 +76,25 @@ pub fn force_show() {
     all(SW_SHOWNA);
 }
 pub fn recovery_exe() -> Option<PathBuf> {
-    std::env::current_exe()
-        .ok()?
-        .parent()
-        .map(|d| d.join("dusk-recovery.exe"))
-        .filter(|p| p.exists())
+    std::env::current_exe().ok()?.parent().map(|d| d.join("dusk-recovery.exe")).filter(|p| p.exists())
 }
 fn guard(pid: u32) -> bool {
     use std::os::windows::process::CommandExt;
     let Some(exe) = recovery_exe() else {
         return false;
     };
-    std::process::Command::new(exe)
-        .args(["--guard", &pid.to_string()])
-        .creation_flags(CREATE_NO_WINDOW.0 | DETACHED_PROCESS.0)
-        .spawn()
-        .is_ok()
+    std::process::Command::new(exe).args(["--guard", &pid.to_string()]).creation_flags(CREATE_NO_WINDOW.0 | DETACHED_PROCESS.0).spawn().is_ok()
 }
 /// What the guard does: sleeps until Dusk is gone, then tidies up if that is still needed.
 pub fn watch(pid: u32) {
     // SAFETY: the handle is closed by its guard.
     unsafe {
-        if let Some(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid)
-            .ok()
-            .and_then(Handle::new)
-        {
+        if let Some(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid).ok().and_then(Handle::new) {
             WaitForSingleObject(p.0, INFINITE);
         }
     }
     std::thread::sleep(std::time::Duration::from_millis(300));
-    let mine =
-        std::fs::read_to_string(note_file()).is_ok_and(|s| s.starts_with(&format!("by {pid}\n")));
+    let mine = std::fs::read_to_string(note_file()).is_ok_and(|s| s.starts_with(&format!("by {pid}\n")));
     if mine && restore() {
         for _ in 0..12 {
             std::thread::sleep(std::time::Duration::from_millis(250)); // Explorer sometimes hides it once more
@@ -137,12 +107,7 @@ pub fn watch(pid: u32) {
 pub struct Strip(isize);
 impl Strip {
     pub fn new(w: isize, callback: u32) -> Strip {
-        let mut d = APPBARDATA {
-            cbSize: size_of::<APPBARDATA>() as u32,
-            hWnd: HWND(w as _),
-            uCallbackMessage: callback,
-            ..Default::default()
-        };
+        let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: HWND(w as _), uCallbackMessage: callback, ..Default::default() };
         // SAFETY: removed in drop.
         unsafe { SHAppBarMessage(ABM_NEW, &mut d) };
         Strip(w)
@@ -152,12 +117,7 @@ impl Strip {
             cbSize: size_of::<APPBARDATA>() as u32,
             hWnd: HWND(self.0 as _),
             uEdge: ABE_TOP,
-            rc: RECT {
-                left: s.x,
-                top: s.y,
-                right: s.r(),
-                bottom: s.y + height,
-            },
+            rc: RECT { left: s.x, top: s.y, right: s.r(), bottom: s.y + height },
             ..Default::default()
         };
         // SAFETY: the struct says how large it is.
@@ -170,11 +130,7 @@ impl Strip {
 }
 impl Drop for Strip {
     fn drop(&mut self) {
-        let mut d = APPBARDATA {
-            cbSize: size_of::<APPBARDATA>() as u32,
-            hWnd: HWND(self.0 as _),
-            ..Default::default()
-        };
+        let mut d = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: HWND(self.0 as _), ..Default::default() };
         // SAFETY: registered by us.
         unsafe { SHAppBarMessage(ABM_REMOVE, &mut d) };
     }
@@ -182,10 +138,7 @@ impl Drop for Strip {
 /// A crash while starting, three times in a row, leads into safe mode.
 pub fn crashes(dir: &Path, change: i32) -> i32 {
     let f = dir.join("starts.txt");
-    let n = std::fs::read_to_string(&f)
-        .ok()
-        .and_then(|s| s.trim().parse().ok())
-        .unwrap_or(0);
+    let n = std::fs::read_to_string(&f).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
     let m = if change == 0 { 0 } else { n + change };
     let _ = std::fs::write(f, m.to_string());
     m

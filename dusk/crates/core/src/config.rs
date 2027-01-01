@@ -74,14 +74,7 @@ settings!(Bar {
     right: Vec<String> = ["search", "displays", "|", "network", "volume", "language", "control", "profile"].map(String::from).to_vec(),
     seconds: bool = false,
 });
-settings!(Dock {
-    on: bool = true,
-    all_screens: bool = false,
-    icon: f32 = 45.0,
-    magnify: f32 = 0.28,
-    hide: Hide = Hide::Smart,
-    show_running: bool = true,
-});
+settings!(Dock { on: bool = true, all_screens: bool = false, icon: f32 = 45.0, magnify: f32 = 0.28, hide: Hide = Hide::Smart, show_running: bool = true });
 settings!(
     #[derive(Eq)]
     Pin {
@@ -110,10 +103,7 @@ settings!(Prayer {
     notify_before: i32 = 10,
     hijri_shift: i32 = 0,
 });
-settings!(Weather {
-    on: bool = false,
-    fahrenheit: bool = false,
-});
+settings!(Weather { on: bool = false, fahrenheit: bool = false });
 settings!(Zones {
     on: bool = true,
     /// Dragging shows the zones while this key is held: "shift", "ctrl" or "alt".
@@ -134,13 +124,7 @@ settings!(Files {
     compact_sidebar: bool = false,
     confirm_delete: bool = true,
 });
-settings!(Tasks {
-    first: String = "overview".into(),
-    interval_ms: u32 = 1000,
-    on_top: bool = false,
-    compact: bool = false,
-    alerts: bool = true,
-});
+settings!(Tasks { first: String = "overview".into(), interval_ms: u32 = 1000, on_top: bool = false, compact: bool = false, alerts: bool = true });
 settings!(Keys {
     start: String = "Ctrl+Alt+Space".into(),
     windows: String = "Ctrl+Alt+Tab".into(),
@@ -148,6 +132,8 @@ settings!(Keys {
     tasks: String = "Ctrl+Shift+Alt+T".into(),
     files: String = "Ctrl+Alt+E".into(),
     recover: String = "Ctrl+Alt+Shift+R".into(),
+    /// With an arrow: the window in front goes to the next zone. Empty switches it off.
+    snap: String = "Ctrl+Alt".into(),
 });
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -175,20 +161,14 @@ settings!(Config {
     widgets: Vec<Widget> = ["clock", "prayer", "notes"].iter().enumerate()
         .map(|(i, k)| Widget { kind: k.to_string(), x: 44.0, y: 50.0 + [0.0, 162.0, 334.0][i], ..Default::default() }).collect(),
     notes: Vec<Note> = vec![],
+    /// Where windows of Dusk were last.
+    places: BTreeMap<String, crate::geom::PxRect> = BTreeMap::new(),
 });
 
 pub fn default_pins() -> Vec<Pin> {
-    [
-        ("File Explorer", "dusk:files"),
-        ("Task Manager", "dusk:tasks"),
-        ("Settings", "dusk:settings"),
-    ]
-    .map(|(a, b)| Pin {
-        name: a.into(),
-        target: b.into(),
-        args: String::new(),
-    })
-    .to_vec()
+    [("File Explorer", "dusk:files"), ("Task Manager", "dusk:tasks"), ("Settings", "dusk:settings")]
+        .map(|(a, b)| Pin { name: a.into(), target: b.into(), args: String::new() })
+        .to_vec()
 }
 
 #[derive(Debug, PartialEq)]
@@ -201,23 +181,14 @@ pub enum Loaded {
 
 impl Config {
     pub fn load(path: &Path) -> (Config, Loaded) {
-        let read = |p: &Path| {
-            std::fs::read_to_string(p)
-                .ok()
-                .map(|s| s.parse::<toml::Table>().ok().and_then(migrate))
-        };
+        let read = |p: &Path| std::fs::read_to_string(p).ok().map(|s| s.parse::<toml::Table>().ok().and_then(migrate));
         match read(path) {
             None => (Config::default(), Loaded::New),
             Some(Some(c)) => (c, Loaded::Fine),
             Some(None) => {
                 let aside = path.with_extension("broken.toml");
                 let _ = std::fs::copy(path, &aside);
-                (
-                    read(&path.with_extension("backup.toml"))
-                        .flatten()
-                        .unwrap_or_default(),
-                    Loaded::Broken(aside),
-                )
+                (read(&path.with_extension("backup.toml")).flatten().unwrap_or_default(), Loaded::Broken(aside))
             }
         }
     }
@@ -248,8 +219,7 @@ impl Config {
     /// Values out of their range come from a file edited by hand.
     fn tidy(mut self) -> Config {
         let a = &mut self.appearance;
-        let num =
-            |v: f32, lo: f32, hi: f32, def: f32| if v.is_finite() { v.clamp(lo, hi) } else { def };
+        let num = |v: f32, lo: f32, hi: f32, def: f32| if v.is_finite() { v.clamp(lo, hi) } else { def };
         a.scale = num(a.scale, 0.6, 1.6, 1.0);
         a.tint = num(a.tint, 0.0, 1.0, 0.5);
         a.blur = num(a.blur, 0.0, 60.0, 18.0);
@@ -267,12 +237,7 @@ impl Config {
     }
     pub fn layout_for(&self, display: &str, portrait: bool) -> &Layout {
         let l = &self.zones.layouts;
-        let want = self
-            .zones
-            .active
-            .get(display)
-            .map(String::as_str)
-            .unwrap_or(if portrait { "Rows" } else { "Focus" });
+        let want = self.zones.active.get(display).map(String::as_str).unwrap_or(if portrait { "Rows" } else { "Focus" });
         l.iter().find(|x| x.name == want).unwrap_or(&l[0])
     }
 }
@@ -302,10 +267,7 @@ mod tests {
         let p = dir("rt").join("dusk.toml");
         assert_eq!(Config::load(&p), (Config::default(), Loaded::New));
         let mut c = Config::default();
-        c.notes.push(Note {
-            text: "ملاحظة \"1\"".into(),
-            done: true,
-        });
+        c.notes.push(Note { text: "ملاحظة \"1\"".into(), done: true });
         c.zones.active.insert("DISPLAY\\X".into(), "Rows".into());
         c.save(&p).unwrap();
         assert_eq!(Config::load(&p), (c, Loaded::Fine));
@@ -325,14 +287,8 @@ mod tests {
     }
     #[test]
     fn parts_and_wild_values() {
-        let c = Config::from_toml(
-            "[appearance]\nscale = 99\nblur = nan\n[tasks]\ninterval_ms = 1\n[zones]\nlayouts = []",
-        )
-        .unwrap();
-        assert_eq!(
-            (c.appearance.scale, c.appearance.blur, c.tasks.interval_ms),
-            (1.6, 18.0, 250)
-        );
+        let c = Config::from_toml("[appearance]\nscale = 99\nblur = nan\n[tasks]\ninterval_ms = 1\n[zones]\nlayouts = []").unwrap();
+        assert_eq!((c.appearance.scale, c.appearance.blur, c.tasks.interval_ms), (1.6, 18.0, 250));
         assert!(!c.zones.layouts.is_empty() && c.dock.on);
         assert!(Config::from_toml("version = 99").is_none());
     }

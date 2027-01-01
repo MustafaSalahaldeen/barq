@@ -5,6 +5,11 @@ version = 4
 [[package]]
 name = "dusk"
 version = "0.1.0"
+dependencies = [
+ "dusk-core",
+ "dusk-platform",
+ "dusk-ui",
+]
 
 [[package]]
 name = "dusk-core"
@@ -26,10 +31,20 @@ dependencies = [
 [[package]]
 name = "dusk-recovery"
 version = "0.1.0"
+dependencies = [
+ "dusk-platform",
+ "windows",
+]
 
 [[package]]
 name = "dusk-ui"
 version = "0.1.0"
+dependencies = [
+ "dusk-core",
+ "dusk-platform",
+ "windows",
+ "windows-numerics",
+]
 
 [[package]]
 name = "equivalent"

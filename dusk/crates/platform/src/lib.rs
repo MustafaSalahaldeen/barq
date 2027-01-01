@@ -5,6 +5,8 @@
 #![allow(non_upper_case_globals)] // constants are named as Windows names them
 
 pub mod apps;
+pub mod bench;
+pub mod disks;
 pub mod files;
 pub mod hardware;
 pub mod input;

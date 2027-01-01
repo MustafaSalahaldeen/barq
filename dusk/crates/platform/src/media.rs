@@ -16,18 +16,14 @@ fn endpoint(flow: EDataFlow) -> Result<IAudioEndpointVolume> {
     // SAFETY: COM is running on this thread.
     unsafe {
         let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        e.GetDefaultAudioEndpoint(flow, eMultimedia)?
-            .Activate(CLSCTX_ALL, None)
+        e.GetDefaultAudioEndpoint(flow, eMultimedia)?.Activate(CLSCTX_ALL, None)
     }
 }
 fn read(flow: EDataFlow) -> Option<Volume> {
     // SAFETY: plain questions.
     unsafe {
         let v = endpoint(flow).ok()?;
-        Some(Volume {
-            level: v.GetMasterVolumeLevelScalar().ok()?,
-            mute: v.GetMute().ok()?.as_bool(),
-        })
+        Some(Volume { level: v.GetMasterVolumeLevelScalar().ok()?, mute: v.GetMute().ok()?.as_bool() })
     }
 }
 /// `None`: there is no such device.
@@ -67,11 +63,7 @@ pub struct Track {
 pub struct Player(GlobalSystemMediaTransportControlsSessionManager);
 impl Player {
     pub fn new() -> Option<Player> {
-        GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
-            .ok()?
-            .join()
-            .ok()
-            .map(Player)
+        GlobalSystemMediaTransportControlsSessionManager::RequestAsync().ok()?.join().ok().map(Player)
     }
     fn session(&self) -> Option<GlobalSystemMediaTransportControlsSession> {
         self.0.GetCurrentSession().ok()
@@ -80,40 +72,20 @@ impl Player {
         let s = self.session()?;
         let p = s.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
         let t = s.GetTimelineProperties().ok();
-        let sec =
-            |v: Option<windows::Foundation::TimeSpan>| v.map_or(0.0, |t| t.duration as f64 / 1e7);
+        let sec = |v: Option<windows::Foundation::TimeSpan>| v.map_or(0.0, |t| t.duration as f64 / 1e7);
         let title = p.Title().ok()?.to_string_lossy();
         (!title.is_empty()).then(|| Track {
             title,
             artist: p.Artist().map(|a| a.to_string_lossy()).unwrap_or_default(),
-            app: s
-                .SourceAppUserModelId()
-                .map(|a| a.to_string_lossy())
-                .unwrap_or_default(),
-            playing: s
-                .GetPlaybackInfo()
-                .and_then(|i| i.PlaybackStatus())
-                .is_ok_and(|s| {
-                    s == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing
-                }),
+            app: s.SourceAppUserModelId().map(|a| a.to_string_lossy()).unwrap_or_default(),
+            playing: s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|s| s == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing),
             at: sec(t.as_ref().and_then(|t| t.Position().ok())),
             length: sec(t.as_ref().and_then(|t| t.EndTime().ok())),
         })
     }
     /// The bytes of the cover, a PNG or JPEG.
     pub fn cover(&self) -> Option<Vec<u8>> {
-        let r = self
-            .session()?
-            .TryGetMediaPropertiesAsync()
-            .ok()?
-            .join()
-            .ok()?
-            .Thumbnail()
-            .ok()?
-            .OpenReadAsync()
-            .ok()?
-            .join()
-            .ok()?;
+        let r = self.session()?.TryGetMediaPropertiesAsync().ok()?.join().ok()?.Thumbnail().ok()?.OpenReadAsync().ok()?.join().ok()?;
         let n = r.Size().ok()?.min(8 << 20) as u32;
         let d = DataReader::CreateDataReader(&r).ok()?;
         d.LoadAsync(n).ok()?.join().ok()?;

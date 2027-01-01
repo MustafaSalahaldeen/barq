@@ -83,11 +83,7 @@ impl Pdh {
     fn one(&self, i: usize) -> Option<f64> {
         let mut v = PDH_FMT_COUNTERVALUE::default();
         // SAFETY: asked for a double, so a double is read.
-        unsafe {
-            (PdhGetFormattedCounterValue(self.c[i]?, PDH_FMT_DOUBLE, None, &mut v) == 0
-                && v.CStatus == 0)
-                .then(|| v.Anonymous.doubleValue)
-        }
+        unsafe { (PdhGetFormattedCounterValue(self.c[i]?, PDH_FMT_DOUBLE, None, &mut v) == 0 && v.CStatus == 0).then(|| v.Anonymous.doubleValue) }
     }
     /// Of a counter with a star: every instance with its name.
     fn all(&self, i: usize) -> Vec<(String, f64)> {
@@ -107,12 +103,7 @@ impl Pdh {
             std::slice::from_raw_parts(p, n as usize)
                 .iter()
                 .filter(|x| x.FmtValue.CStatus == 0)
-                .map(|x| {
-                    (
-                        x.szName.to_string().unwrap_or_default(),
-                        x.FmtValue.Anonymous.doubleValue,
-                    )
-                })
+                .map(|x| (x.szName.to_string().unwrap_or_default(), x.FmtValue.Anonymous.doubleValue))
                 .collect()
         }
     }
@@ -155,20 +146,10 @@ impl Meter {
     pub fn read(&mut self) -> Stats {
         let mut s = Stats::default();
         let (idle, all) = cpu_times();
-        let (di, da) = (
-            idle.saturating_sub(self.times.0),
-            all.saturating_sub(self.times.1),
-        );
-        s.cpu = if da > 0 {
-            (100.0 * (1.0 - di as f64 / da as f64)).clamp(0.0, 100.0) as f32
-        } else {
-            0.0
-        };
+        let (di, da) = (idle.saturating_sub(self.times.0), all.saturating_sub(self.times.1));
+        s.cpu = if da > 0 { (100.0 * (1.0 - di as f64 / da as f64)).clamp(0.0, 100.0) as f32 } else { 0.0 };
         self.times = (idle, all);
-        let mut m = MEMORYSTATUSEX {
-            dwLength: size_of::<MEMORYSTATUSEX>() as u32,
-            ..Default::default()
-        };
+        let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
         let mut p = PERFORMANCE_INFORMATION::default();
         // SAFETY: both structs say how large they are.
         unsafe {
@@ -179,11 +160,7 @@ impl Meter {
         s.mem_total = m.ullTotalPhys;
         s.mem_used = m.ullTotalPhys.saturating_sub(m.ullAvailPhys);
         (s.commit, s.commit_limit) = (p.CommitTotal as u64 * page, p.CommitLimit as u64 * page);
-        (s.cached, s.paged, s.nonpaged) = (
-            p.SystemCache as u64 * page,
-            p.KernelPaged as u64 * page,
-            p.KernelNonpaged as u64 * page,
-        );
+        (s.cached, s.paged, s.nonpaged) = (p.SystemCache as u64 * page, p.KernelPaged as u64 * page, p.KernelNonpaged as u64 * page);
         (s.processes, s.threads, s.handles) = (p.ProcessCount, p.ThreadCount, p.HandleCount);
         let now = std::time::Instant::now();
         let (down, up) = net_bytes();
@@ -202,20 +179,11 @@ impl Meter {
             gpu(&q.all(4), &mut s);
             let mem = q.all(5);
             s.gpu_mem = mem.iter().map(|x| x.1 as u64).max();
-            let mut c: Vec<(u32, u32, f32)> = q
-                .all(6)
-                .iter()
-                .filter_map(|(n, v)| {
-                    n.split_once(',')
-                        .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?, *v as f32)))
-                })
-                .collect();
+            let mut c: Vec<(u32, u32, f32)> =
+                q.all(6).iter().filter_map(|(n, v)| n.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?, *v as f32)))).collect();
             c.sort_by_key(|x| (x.0, x.1));
             s.cores = c.into_iter().map(|x| x.2.clamp(0.0, 100.0)).collect();
-            s.mhz = q
-                .one(7)
-                .map(|v| v as f32 / 100.0 * self.base_mhz)
-                .filter(|v| *v > 1.0);
+            s.mhz = q.one(7).map(|v| v as f32 / 100.0 * self.base_mhz).filter(|v| *v > 1.0);
         }
         s.nv = self.nv.as_ref().map(|n| n.read());
         s
@@ -235,34 +203,15 @@ fn gpu(v: &[(String, f64)], s: &mut Stats) {
             *e = e.max(*x);
         }
     }
-    let most = |t: &str| {
-        engines
-            .iter()
-            .filter(|(k, _)| k.ends_with(t))
-            .map(|(_, v)| *v)
-            .fold(0.0, f64::max)
-            .min(100.0) as f32
-    };
+    let most = |t: &str| engines.iter().filter(|(k, _)| k.ends_with(t)).map(|(_, v)| *v).fold(0.0, f64::max).min(100.0) as f32;
     if !v.is_empty() {
         s.gpu = Some(most("engtype_3D"));
-        (s.gpu_copy, s.gpu_encode, s.gpu_decode) = (
-            most("engtype_Copy"),
-            most("engtype_VideoEncode"),
-            most("engtype_VideoDecode"),
-        );
+        (s.gpu_copy, s.gpu_encode, s.gpu_decode) = (most("engtype_Copy"), most("engtype_VideoEncode"), most("engtype_VideoDecode"));
     }
-    s.gpu_by = by
-        .into_iter()
-        .filter(|x| x.1 > 0.0)
-        .map(|(p, v)| (p, v.min(100.0) as f32))
-        .collect();
+    s.gpu_by = by.into_iter().filter(|x| x.1 > 0.0).map(|(p, v)| (p, v.min(100.0) as f32)).collect();
 }
 fn cpu_times() -> (u64, u64) {
-    let (mut i, mut k, mut u) = (
-        FILETIME::default(),
-        FILETIME::default(),
-        FILETIME::default(),
-    );
+    let (mut i, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
     // SAFETY: plain structs. The time of the kernel has the idle time in it.
     unsafe {
         let _ = GetSystemTimes(Some(&mut i), Some(&mut k), Some(&mut u));
@@ -281,13 +230,9 @@ fn net_bytes() -> (u64, u64) {
         let v = std::slice::from_raw_parts((*t).Table.as_ptr(), (*t).NumEntries as usize);
         let real = |r: &&MIB_IF_ROW2| {
             r.InterfaceAndOperStatusFlags._bitfield & 1 != 0
-                || (r.Type == IF_TYPE_ETHERNET_CSMACD
-                    && r.PhysicalAddressLength > 0
-                    && r.InterfaceAndOperStatusFlags._bitfield & 2 == 0)
+                || (r.Type == IF_TYPE_ETHERNET_CSMACD && r.PhysicalAddressLength > 0 && r.InterfaceAndOperStatusFlags._bitfield & 2 == 0)
         };
-        let o = v.iter().filter(real).fold((0u64, 0u64), |a, r| {
-            (a.0.wrapping_add(r.InOctets), a.1.wrapping_add(r.OutOctets))
-        });
+        let o = v.iter().filter(real).fold((0u64, 0u64), |a, r| (a.0.wrapping_add(r.InOctets), a.1.wrapping_add(r.OutOctets)));
         FreeMibTable(t as _);
         o
     }
@@ -314,25 +259,13 @@ pub enum DriveKind {
 impl Drive {
     pub fn title(&self) -> String {
         if self.label.is_empty() {
-            format!(
-                "{} ({})",
-                if self.letter == "C:" {
-                    "Windows"
-                } else {
-                    "Local disk"
-                },
-                self.letter
-            )
+            format!("{} ({})", if self.letter == "C:" { "Windows" } else { "Local disk" }, self.letter)
         } else {
             format!("{} ({})", self.label, self.letter)
         }
     }
     pub fn used(&self) -> f32 {
-        if self.total == 0 {
-            0.0
-        } else {
-            1.0 - self.free as f32 / self.total as f32
-        }
+        if self.total == 0 { 0.0 } else { 1.0 - self.free as f32 / self.total as f32 }
     }
 }
 /// A drive on the network can take seconds to answer: not on the UI thread.
@@ -356,14 +289,7 @@ pub fn drives() -> Vec<Drive> {
                 let _ = GetVolumeInformationW(&root, Some(&mut l), None, None, None, Some(&mut f));
                 let (mut free, mut total) = (0, 0);
                 let _ = GetDiskFreeSpaceExW(&root, Some(&mut free), Some(&mut total), None);
-                (total > 0).then(|| Drive {
-                    letter,
-                    label: text(&l),
-                    system: text(&f),
-                    free,
-                    total,
-                    kind,
-                })
+                (total > 0).then(|| Drive { letter, label: text(&l), system: text(&f), free, total, kind })
             })
             .collect()
     }
@@ -371,19 +297,10 @@ pub fn drives() -> Vec<Drive> {
 /// What a program of ours uses: private bytes and the seconds of processor time so far.
 pub fn own_cost() -> (u64, f64) {
     let mut m = PROCESS_MEMORY_COUNTERS_EX::default();
-    let (mut a, mut b, mut k, mut u) = (
-        FILETIME::default(),
-        FILETIME::default(),
-        FILETIME::default(),
-        FILETIME::default(),
-    );
+    let (mut a, mut b, mut k, mut u) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
     // SAFETY: the larger struct is told by its size.
     unsafe {
-        let _ = GetProcessMemoryInfo(
-            GetCurrentProcess(),
-            &mut m as *mut _ as _,
-            size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
-        );
+        let _ = GetProcessMemoryInfo(GetCurrentProcess(), &mut m as *mut _ as _, size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32);
         let _ = GetProcessTimes(GetCurrentProcess(), &mut a, &mut b, &mut k, &mut u);
     }
     let f = crate::session::filetime;
@@ -413,52 +330,33 @@ mod nvml {
         pub fn load() -> Option<Nvml> {
             // SAFETY: only from System32, where the driver puts it; types as in nvml.h.
             unsafe {
-                let lib =
-                    LoadLibraryExW(w!("nvml.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
-                let mut n = Nvml {
-                    lib,
-                    dev: std::ptr::null_mut(),
-                };
+                let lib = LoadLibraryExW(w!("nvml.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
+                let mut n = Nvml { lib, dev: std::ptr::null_mut() };
                 let init: unsafe extern "C" fn() -> i32 = std::mem::transmute(n.f("nvmlInit_v2")?);
-                let dev: unsafe extern "C" fn(u32, *mut Dev) -> i32 =
-                    std::mem::transmute(n.f("nvmlDeviceGetHandleByIndex_v2")?);
+                let dev: unsafe extern "C" fn(u32, *mut Dev) -> i32 = std::mem::transmute(n.f("nvmlDeviceGetHandleByIndex_v2")?);
                 (init() == 0 && dev(0, &mut n.dev) == 0).then_some(n)
             }
         }
         fn get(&self, name: &str) -> Option<u32> {
             let mut v = 0;
             // SAFETY: all of these have the same shape.
-            unsafe {
-                (std::mem::transmute::<_, Get>(self.f(name)?)(self.dev, &mut v) == 0).then_some(v)
-            }
+            unsafe { (std::mem::transmute::<_, Get>(self.f(name)?)(self.dev, &mut v) == 0).then_some(v) }
         }
         fn get2(&self, name: &str, what: u32) -> Option<u32> {
             let mut v = 0;
             // SAFETY: all of these have the same shape.
-            unsafe {
-                (std::mem::transmute::<_, Get2>(self.f(name)?)(self.dev, what, &mut v) == 0)
-                    .then_some(v)
-            }
+            unsafe { (std::mem::transmute::<_, Get2>(self.f(name)?)(self.dev, what, &mut v) == 0).then_some(v) }
         }
         pub fn read(&self) -> Nvidia {
             let mut m = [0u64; 3]; // total, free, used
             if let Some(f) = self.f("nvmlDeviceGetMemoryInfo") {
                 // SAFETY: the struct is three numbers of 64 bits.
-                unsafe {
-                    std::mem::transmute::<_, unsafe extern "C" fn(Dev, *mut u64) -> i32>(f)(
-                        self.dev,
-                        m.as_mut_ptr(),
-                    )
-                };
+                unsafe { std::mem::transmute::<_, unsafe extern "C" fn(Dev, *mut u64) -> i32>(f)(self.dev, m.as_mut_ptr()) };
             }
             Nvidia {
                 temp: self.get2("nvmlDeviceGetTemperature", 0),
-                watt: self
-                    .get("nvmlDeviceGetPowerUsage")
-                    .map(|v| v as f32 / 1000.0),
-                watt_limit: self
-                    .get("nvmlDeviceGetEnforcedPowerLimit")
-                    .map(|v| v as f32 / 1000.0),
+                watt: self.get("nvmlDeviceGetPowerUsage").map(|v| v as f32 / 1000.0),
+                watt_limit: self.get("nvmlDeviceGetEnforcedPowerLimit").map(|v| v as f32 / 1000.0),
                 mhz: self.get2("nvmlDeviceGetClockInfo", 0),
                 mem_mhz: self.get2("nvmlDeviceGetClockInfo", 2),
                 used: m[2],

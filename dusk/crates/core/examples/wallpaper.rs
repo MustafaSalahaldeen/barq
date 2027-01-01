@@ -6,10 +6,7 @@ fn main() {
     let (w, h) = (n(1, 1280), n(2, 720));
     let px = dusk_core::scene::dusk(w, h);
     let mut o = format!("P6 {w} {h} 255\n").into_bytes();
-    o.extend(
-        px.iter()
-            .flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]),
-    );
+    o.extend(px.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]));
     let file = a.get(3).map_or("dusk.ppm", |s| s.as_str());
     if let Err(e) = std::fs::File::create(file).and_then(|mut f| f.write_all(&o)) {
         eprintln!("{file}: {e}");

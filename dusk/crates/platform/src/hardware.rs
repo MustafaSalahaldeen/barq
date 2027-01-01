@@ -52,37 +52,15 @@ pub fn read() -> Hardware {
     }
     if let Some(k) = Key::open(HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\BIOS") {
         let g = |n| k.str(n).unwrap_or_default();
-        (h.board, h.maker, h.bios) = (
-            g("BaseBoardProduct"),
-            g("BaseBoardManufacturer"),
-            format!("{} {}", g("BIOSVersion"), g("BIOSReleaseDate")),
-        );
+        (h.board, h.maker, h.bios) = (g("BaseBoardProduct"), g("BaseBoardManufacturer"), format!("{} {}", g("BIOSVersion"), g("BIOSReleaseDate")));
     }
-    if let Some(k) = Key::open(
-        HKEY_LOCAL_MACHINE,
-        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
-    ) {
-        let n: u32 = k
-            .str("CurrentBuildNumber")
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(0);
+    if let Some(k) = Key::open(HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion") {
+        let n: u32 = k.str("CurrentBuildNumber").and_then(|s| s.parse().ok()).unwrap_or(0);
         let name = k.str("ProductName").unwrap_or_else(|| "Windows".into());
-        h.windows = if n >= 22000 {
-            name.replace("Windows 10", "Windows 11")
-        } else {
-            name
-        }; // Microsoft never changed that name
-        h.build = format!(
-            "{} · {}.{}",
-            k.str("DisplayVersion").unwrap_or_default(),
-            n,
-            k.dword("UBR").unwrap_or(0)
-        );
+        h.windows = if n >= 22000 { name.replace("Windows 10", "Windows 11") } else { name }; // Microsoft never changed that name
+        h.build = format!("{} · {}.{}", k.str("DisplayVersion").unwrap_or_default(), n, k.dword("UBR").unwrap_or(0));
     }
-    let mut m = MEMORYSTATUSEX {
-        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
-        ..Default::default()
-    };
+    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
     let mut kb = 0;
     // SAFETY: plain structs.
     unsafe {
@@ -109,10 +87,7 @@ fn gpus() -> Vec<Gpu> {
             if let Ok(d) = a.GetDesc1()
                 && d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0
             {
-                let g = Gpu {
-                    name: text(&d.Description),
-                    memory: d.DedicatedVideoMemory as u64,
-                };
+                let g = Gpu { name: text(&d.Description), memory: d.DedicatedVideoMemory as u64 };
                 if !v.iter().any(|x| x.name == g.name && x.memory == g.memory) {
                     v.push(g);
                 }
@@ -127,8 +102,7 @@ fn cores(h: &mut Hardware) {
     unsafe {
         let _ = GetLogicalProcessorInformationEx(RelationAll, None, &mut n);
         let mut b = vec![0u64; n as usize / 8 + 1];
-        if GetLogicalProcessorInformationEx(RelationAll, Some(b.as_mut_ptr() as _), &mut n).is_err()
-        {
+        if GetLogicalProcessorInformationEx(RelationAll, Some(b.as_mut_ptr() as _), &mut n).is_err() {
             return;
         }
         let (base, mut at) = (b.as_ptr() as *const u8, 0usize);
@@ -168,11 +142,7 @@ fn memory(h: &mut Hardware) {
             break;
         }
         let w = |i: usize| {
-            if i + 1 < len {
-                u16::from_le_bytes([r[i], r[i + 1]])
-            } else {
-                0
-            }
+            if i + 1 < len { u16::from_le_bytes([r[i], r[i + 1]]) } else { 0 }
         };
         if r[0] == 17 {
             h.slots += 1;
@@ -184,9 +154,7 @@ fn memory(h: &mut Hardware) {
             };
             if mb > 0 {
                 h.modules.push(mb << 20);
-                h.mem_speed = h
-                    .mem_speed
-                    .max(if w(32) > 0 { w(32) } else { w(21) } as u32);
+                h.mem_speed = h.mem_speed.max(if w(32) > 0 { w(32) } else { w(21) } as u32);
                 h.mem_kind = match r.get(18) {
                     Some(0x18) => "DDR3",
                     Some(0x1a) => "DDR4",

@@ -55,36 +55,18 @@ fn one(m: HMONITOR) -> Option<Screen> {
     i.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
     // SAFETY: every struct says how large it is.
     unsafe {
-        GetMonitorInfoW(m, &mut i as *mut _ as *mut MONITORINFO)
-            .ok()
-            .ok()?;
+        GetMonitorInfoW(m, &mut i as *mut _ as *mut MONITORINFO).ok().ok()?;
         let (mut dx, mut dy) = (96, 96);
         let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
-        let mut d = DEVMODEW {
-            dmSize: size_of::<DEVMODEW>() as u16,
-            ..Default::default()
-        };
+        let mut d = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
         let _ = EnumDisplaySettingsW(PCWSTR(i.szDevice.as_ptr()), ENUM_CURRENT_SETTINGS, &mut d);
-        let mut dev = DISPLAY_DEVICEW {
-            cb: size_of::<DISPLAY_DEVICEW>() as u32,
-            ..Default::default()
-        };
-        let known = EnumDisplayDevicesW(
-            PCWSTR(i.szDevice.as_ptr()),
-            0,
-            &mut dev,
-            EDD_GET_DEVICE_INTERFACE_NAME,
-        )
-        .as_bool();
+        let mut dev = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+        let known = EnumDisplayDevicesW(PCWSTR(i.szDevice.as_ptr()), 0, &mut dev, EDD_GET_DEVICE_INTERFACE_NAME).as_bool();
         let device = text(&i.szDevice);
         let id = text(&dev.DeviceID);
         Some(Screen {
             handle: m.0 as isize,
-            id: if known && !id.is_empty() {
-                id
-            } else {
-                device.clone()
-            },
+            id: if known && !id.is_empty() { id } else { device.clone() },
             name: text(&dev.DeviceString),
             device,
             full: px(&i.monitorInfo.rcMonitor),
@@ -100,20 +82,14 @@ fn one(m: HMONITOR) -> Option<Screen> {
 pub fn wallpaper(s: &Screen) -> Option<String> {
     // SAFETY: COM is running on this thread.
     unsafe {
-        if let Ok(d) = CoCreateInstance::<_, IDesktopWallpaper>(&DesktopWallpaper, None, CLSCTX_ALL)
-        {
+        if let Ok(d) = CoCreateInstance::<_, IDesktopWallpaper>(&DesktopWallpaper, None, CLSCTX_ALL) {
             let p = crate::util::take(d.GetWallpaper(&hs(&s.id)).unwrap_or(PWSTR::null()));
             if !p.is_empty() {
                 return Some(p);
             }
         }
         let mut b = [0u16; 1024];
-        let _ = SystemParametersInfoW(
-            SPI_GETDESKWALLPAPER,
-            b.len() as u32,
-            Some(b.as_mut_ptr() as _),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        );
+        let _ = SystemParametersInfoW(SPI_GETDESKWALLPAPER, b.len() as u32, Some(b.as_mut_ptr() as _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
         Some(text(&b)).filter(|s| !s.is_empty())
     }
 }
@@ -133,26 +109,14 @@ pub fn set_primary(screens: &[Screen], to: &Screen) -> bool {
     // SAFETY: the new positions are written down first and then used all at once.
     unsafe {
         for s in screens {
-            let mut d = DEVMODEW {
-                dmSize: size_of::<DEVMODEW>() as u16,
-                ..Default::default()
-            };
+            let mut d = DEVMODEW { dmSize: size_of::<DEVMODEW>() as u16, ..Default::default() };
             let n = hs(&s.device);
             if !EnumDisplaySettingsW(&n, ENUM_CURRENT_SETTINGS, &mut d).as_bool() {
                 return false;
             }
-            d.Anonymous1.Anonymous2.dmPosition = POINTL {
-                x: s.full.x - to.full.x,
-                y: s.full.y - to.full.y,
-            };
+            d.Anonymous1.Anonymous2.dmPosition = POINTL { x: s.full.x - to.full.x, y: s.full.y - to.full.y };
             d.dmFields = DM_POSITION;
-            let f = CDS_UPDATEREGISTRY
-                | CDS_NORESET
-                | if s.id == to.id {
-                    CDS_SET_PRIMARY
-                } else {
-                    CDS_TYPE(0)
-                };
+            let f = CDS_UPDATEREGISTRY | CDS_NORESET | if s.id == to.id { CDS_SET_PRIMARY } else { CDS_TYPE(0) };
             if ChangeDisplaySettingsExW(&n, Some(&d), None, f, None) != DISP_CHANGE_SUCCESSFUL {
                 return false;
             }

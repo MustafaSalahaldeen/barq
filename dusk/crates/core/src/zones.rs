@@ -19,55 +19,16 @@ const fn z(x: f32, y: f32, w: f32, h: f32) -> Zone {
 }
 
 pub fn defaults() -> Vec<Layout> {
-    let l = |name: &str, zones: &[Zone]| Layout {
-        name: name.into(),
-        zones: zones.to_vec(),
-    };
+    let l = |name: &str, zones: &[Zone]| Layout { name: name.into(), zones: zones.to_vec() };
     let t = 1.0 / 3.0;
     vec![
         l("Halves", &[z(0.0, 0.0, 0.5, 1.0), z(0.5, 0.0, 0.5, 1.0)]),
-        l(
-            "Focus",
-            &[
-                z(0.0, 0.0, 0.63, 1.0),
-                z(0.63, 0.0, 0.37, 0.5),
-                z(0.63, 0.5, 0.37, 0.5),
-            ],
-        ),
-        l(
-            "Priority grid",
-            &[
-                z(0.0, 0.0, 0.25, 1.0),
-                z(0.25, 0.0, 0.5, 1.0),
-                z(0.75, 0.0, 0.25, 1.0),
-            ],
-        ),
-        l(
-            "Four panes",
-            &[
-                z(0.0, 0.0, 0.5, 0.5),
-                z(0.5, 0.0, 0.5, 0.5),
-                z(0.0, 0.5, 0.5, 0.5),
-                z(0.5, 0.5, 0.5, 0.5),
-            ],
-        ),
-        l(
-            "Columns",
-            &[
-                z(0.0, 0.0, t, 1.0),
-                z(t, 0.0, t, 1.0),
-                z(2.0 * t, 0.0, t, 1.0),
-            ],
-        ),
+        l("Focus", &[z(0.0, 0.0, 0.63, 1.0), z(0.63, 0.0, 0.37, 0.5), z(0.63, 0.5, 0.37, 0.5)]),
+        l("Priority grid", &[z(0.0, 0.0, 0.25, 1.0), z(0.25, 0.0, 0.5, 1.0), z(0.75, 0.0, 0.25, 1.0)]),
+        l("Four panes", &[z(0.0, 0.0, 0.5, 0.5), z(0.5, 0.0, 0.5, 0.5), z(0.0, 0.5, 0.5, 0.5), z(0.5, 0.5, 0.5, 0.5)]),
+        l("Columns", &[z(0.0, 0.0, t, 1.0), z(t, 0.0, t, 1.0), z(2.0 * t, 0.0, t, 1.0)]),
         l("Rows", &[z(0.0, 0.0, 1.0, 0.5), z(0.0, 0.5, 1.0, 0.5)]),
-        l(
-            "Stack",
-            &[
-                z(0.0, 0.0, 1.0, t),
-                z(0.0, t, 1.0, t),
-                z(0.0, 2.0 * t, 1.0, t),
-            ],
-        ),
+        l("Stack", &[z(0.0, 0.0, 1.0, t), z(0.0, t, 1.0, t), z(0.0, 2.0 * t, 1.0, t)]),
     ]
 }
 
@@ -85,48 +46,25 @@ impl Zone {
 
 /// Where a zone is on the screen, with `margin` around all of them and `gap` between two.
 pub fn place(zone: &Zone, area: PxRect, margin: i32, gap: i32) -> PxRect {
-    let (w, h) = (
-        (area.w - 2 * margin + gap) as f32,
-        (area.h - 2 * margin + gap) as f32,
-    );
+    let (w, h) = ((area.w - 2 * margin + gap) as f32, (area.h - 2 * margin + gap) as f32);
     let (ox, oy) = (area.x + margin, area.y + margin);
-    let (x0, y0) = (
-        ox + (zone.x * w).round() as i32,
-        oy + (zone.y * h).round() as i32,
-    );
-    let (x1, y1) = (
-        ox + (zone.r() * w).round() as i32 - gap,
-        oy + (zone.b() * h).round() as i32 - gap,
-    );
+    let (x0, y0) = (ox + (zone.x * w).round() as i32, oy + (zone.y * h).round() as i32);
+    let (x1, y1) = (ox + (zone.r() * w).round() as i32 - gap, oy + (zone.b() * h).round() as i32 - gap);
     PxRect::new(x0, y0, (x1 - x0).max(1), (y1 - y0).max(1))
 }
 pub fn all(l: &Layout, area: PxRect, margin: i32, gap: i32) -> Vec<PxRect> {
-    l.zones
-        .iter()
-        .map(|q| place(q, area, margin, gap))
-        .collect()
+    l.zones.iter().map(|q| place(q, area, margin, gap)).collect()
 }
 /// The zone under the mouse, or the nearest one within the gap.
 pub fn under(zones: &[PxRect], x: i32, y: i32) -> Option<usize> {
-    let away = |r: &PxRect| {
-        (r.x - x)
-            .max(x - r.r() + 1)
-            .max(0)
-            .max((r.y - y).max(y - r.b() + 1).max(0))
-    };
-    (0..zones.len())
-        .min_by_key(|i| (away(&zones[*i]), zones[*i].w as i64 * zones[*i].h as i64))
-        .filter(|i| away(&zones[*i]) < 60)
+    let away = |r: &PxRect| (r.x - x).max(x - r.r() + 1).max(0).max((r.y - y).max(y - r.b() + 1).max(0));
+    (0..zones.len()).min_by_key(|i| (away(&zones[*i]), zones[*i].w as i64 * zones[*i].h as i64)).filter(|i| away(&zones[*i]) < 60)
 }
 /// The box around several zones, for a window across all of them.
 pub fn join(v: &[PxRect]) -> Option<PxRect> {
     let f = v.first()?;
-    let (x, y) = v
-        .iter()
-        .fold((f.x, f.y), |a, r| (a.0.min(r.x), a.1.min(r.y)));
-    let (r, b) = v
-        .iter()
-        .fold((f.r(), f.b()), |a, q| (a.0.max(q.r()), a.1.max(q.b())));
+    let (x, y) = v.iter().fold((f.x, f.y), |a, r| (a.0.min(r.x), a.1.min(r.y)));
+    let (r, b) = v.iter().fold((f.r(), f.b()), |a, q| (a.0.max(q.r()), a.1.max(q.b())));
     Some(PxRect::new(x, y, r - x, b - y))
 }
 /// The neighbour in a direction, for moving a window with the keyboard. (dx, dy) is one of the four ways.
@@ -137,10 +75,7 @@ pub fn neighbour(zones: &[PxRect], from: usize, dx: i32, dy: i32) -> Option<usiz
         .filter(|&i| i != from)
         .filter_map(|i| {
             let (x, y) = mid(&zones[i]);
-            let (ahead, aside) = (
-                (x - cx) * dx + (y - cy) * dy,
-                ((x - cx) * dy).abs() + ((y - cy) * dx).abs(),
-            );
+            let (ahead, aside) = ((x - cx) * dx + (y - cy) * dy, ((x - cx) * dy).abs() + ((y - cy) * dx).abs());
             (ahead > 8).then_some((ahead + 2 * aside, i))
         })
         .min()
@@ -226,15 +161,10 @@ impl Layout {
     pub fn valid(&self) -> bool {
         !self.zones.is_empty()
             && self.zones.len() <= 24
-            && self.zones.iter().all(|q| {
-                [q.x, q.y, q.w, q.h].iter().all(|v| v.is_finite())
-                    && q.x >= 0.0
-                    && q.y >= 0.0
-                    && q.r() <= 1.001
-                    && q.b() <= 1.001
-                    && q.w > 0.02
-                    && q.h > 0.02
-            })
+            && self
+                .zones
+                .iter()
+                .all(|q| [q.x, q.y, q.w, q.h].iter().all(|v| v.is_finite()) && q.x >= 0.0 && q.y >= 0.0 && q.r() <= 1.001 && q.b() <= 1.001 && q.w > 0.02 && q.h > 0.02)
     }
 }
 
@@ -250,12 +180,7 @@ mod tests {
             assert!((sum - 1.0).abs() < 0.001, "{}", l.name);
             let v = all(&l, AREA, 16, 18);
             for (i, a) in v.iter().enumerate() {
-                assert!(
-                    a.x >= AREA.x + 16
-                        && a.r() <= AREA.r() - 15
-                        && a.y >= AREA.y + 16
-                        && a.b() <= AREA.b() - 15
-                );
+                assert!(a.x >= AREA.x + 16 && a.r() <= AREA.r() - 15 && a.y >= AREA.y + 16 && a.b() <= AREA.b() - 15);
                 assert!(v.iter().skip(i + 1).all(|b| a.overlap(b) == 0));
             }
         }

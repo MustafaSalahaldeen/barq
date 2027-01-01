@@ -12,11 +12,7 @@ pub fn size(bytes: u64) -> String {
     }
 }
 fn unit(v: f64, u: &str) -> String {
-    if v < 100.0 {
-        format!("{v:.1} {u}")
-    } else {
-        format!("{v:.0} {u}")
-    }
+    if v < 100.0 { format!("{v:.1} {u}") } else { format!("{v:.0} {u}") }
 }
 
 /// Network speed in bits, as adapters are sold.
@@ -49,17 +45,11 @@ pub fn thousands(n: u64) -> String {
 /// "04:26:13", with days where there are any.
 pub fn duration(sec: u64) -> String {
     let (d, h, m, s) = (sec / 86400, sec / 3600 % 24, sec / 60 % 60, sec % 60);
-    if d > 0 {
-        format!("{d}:{h:02}:{m:02}:{s:02}")
-    } else {
-        format!("{h:02}:{m:02}:{s:02}")
-    }
+    if d > 0 { format!("{d}:{h:02}:{m:02}:{s:02}") } else { format!("{h:02}:{m:02}:{s:02}") }
 }
 /// The first letter that has a direction decides.
 pub fn is_rtl(s: &str) -> bool {
-    s.chars()
-        .find(|c| c.is_alphabetic())
-        .is_some_and(|c| matches!(c as u32, 0x590..=0x8ff | 0xfb1d..=0xfdff | 0xfe70..=0xfeff))
+    s.chars().find(|c| c.is_alphabetic()).is_some_and(|c| matches!(c as u32, 0x590..=0x8ff | 0xfb1d..=0xfdff | 0xfe70..=0xfeff))
 }
 
 #[cfg(test)]

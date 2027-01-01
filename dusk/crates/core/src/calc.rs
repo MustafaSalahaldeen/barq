@@ -1,15 +1,8 @@
 //! The calculator of the search field: "12*(3+4)/2", "2^10", "15% * 80".
 
 pub fn eval(s: &str) -> Option<f64> {
-    let t: Vec<char> = s
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .map(western)
-        .collect();
-    if !t.iter().any(|c| "+-*/^%×÷".contains(*c))
-        || !t.iter().any(char::is_ascii_digit)
-        || t.len() > 200
-    {
+    let t: Vec<char> = s.chars().filter(|c| !c.is_whitespace()).map(western).collect();
+    if !t.iter().any(|c| "+-*/^%×÷".contains(*c)) || !t.iter().any(char::is_ascii_digit) || t.len() > 200 {
         return None;
     }
     let mut p = P { t, i: 0, deep: 0 };
@@ -52,11 +45,7 @@ impl P {
         let mut v = self.power()?;
         while let Some(c) = self.take("*/×÷") {
             let b = self.power()?;
-            v = if matches!(c, '*' | '×') {
-                v * b
-            } else {
-                v / b
-            };
+            v = if matches!(c, '*' | '×') { v * b } else { v / b };
         }
         Some(v)
     }
@@ -86,19 +75,10 @@ impl P {
             return Some(v);
         }
         let from = self.i;
-        while self
-            .t
-            .get(self.i)
-            .is_some_and(|c| c.is_ascii_digit() || matches!(c, '.' | ','))
-        {
+        while self.t.get(self.i).is_some_and(|c| c.is_ascii_digit() || matches!(c, '.' | ',')) {
             self.i += 1;
         }
-        self.t[from..self.i]
-            .iter()
-            .filter(|c| **c != ',')
-            .collect::<String>()
-            .parse()
-            .ok()
+        self.t[from..self.i].iter().filter(|c| **c != ',').collect::<String>().parse().ok()
     }
 }
 
@@ -113,16 +93,7 @@ mod tests {
     use super::*;
     #[test]
     fn sums() {
-        for (s, v) in [
-            ("1+2*3", 7.0),
-            ("(1+2)*3", 9.0),
-            ("2^3^2", 512.0),
-            ("-2^2", -4.0),
-            ("15% * 80", 12.0),
-            ("1,000/8", 125.0),
-            ("٣+٤", 7.0),
-            ("2--3", 5.0),
-        ] {
+        for (s, v) in [("1+2*3", 7.0), ("(1+2)*3", 9.0), ("2^3^2", 512.0), ("-2^2", -4.0), ("15% * 80", 12.0), ("1,000/8", 125.0), ("٣+٤", 7.0), ("2--3", 5.0)] {
             assert_eq!(eval(s), Some(v), "{s}");
         }
         for s in ["", "5", "1+", "(1+2", "a+b", "1/0", "+", &"(".repeat(150)] {

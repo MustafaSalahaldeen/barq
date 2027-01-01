@@ -12,26 +12,12 @@ use windows::core::*;
 fn key(k: VIRTUAL_KEY, up: bool) -> INPUT {
     INPUT {
         r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: k,
-                dwFlags: if up {
-                    KEYEVENTF_KEYUP
-                } else {
-                    KEYBD_EVENT_FLAGS(0)
-                },
-                ..Default::default()
-            },
-        },
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: k, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } },
     }
 }
 /// All of them down, then all of them up again.
 pub fn press(keys: &[VIRTUAL_KEY]) {
-    let v: Vec<INPUT> = keys
-        .iter()
-        .map(|k| key(*k, false))
-        .chain(keys.iter().rev().map(|k| key(*k, true)))
-        .collect();
+    let v: Vec<INPUT> = keys.iter().map(|k| key(*k, false)).chain(keys.iter().rev().map(|k| key(*k, true))).collect();
     // SAFETY: the slice knows its length.
     unsafe { SendInput(&v, size_of::<INPUT>() as i32) };
 }
@@ -41,6 +27,22 @@ pub fn tap(k: VIRTUAL_KEY) {
 pub fn down(k: VIRTUAL_KEY) -> bool {
     // SAFETY: reads only.
     unsafe { GetAsyncKeyState(k.0 as i32) < 0 }
+}
+pub fn down_ctrl() -> bool {
+    down(VK_CONTROL)
+}
+pub fn down_shift() -> bool {
+    down(VK_SHIFT)
+}
+pub fn down_named(k: &str) -> bool {
+    down(match k {
+        "ctrl" => VK_CONTROL,
+        "alt" => VK_MENU,
+        _ => VK_SHIFT,
+    })
+}
+pub fn down_mouse() -> bool {
+    down(VK_LBUTTON) || down(VK_RBUTTON) // swapped for left-handed people
 }
 pub fn mouse() -> (i32, i32) {
     let mut p = POINT::default();
@@ -69,16 +71,8 @@ pub fn combo(s: &str) -> Option<(HOT_KEY_MODIFIERS, u32)> {
             "right" => k = Some(VK_RIGHT.0 as u32),
             "up" => k = Some(VK_UP.0 as u32),
             "down" => k = Some(VK_DOWN.0 as u32),
-            q if q.len() == 1 && q.as_bytes()[0].is_ascii_alphanumeric() => {
-                k = Some(q.as_bytes()[0].to_ascii_uppercase() as u32)
-            }
-            q if q.starts_with('f') => {
-                k = q[1..]
-                    .parse()
-                    .ok()
-                    .filter(|n| (1..=24).contains(n))
-                    .map(|n: u32| 0x6f + n)
-            }
+            q if q.len() == 1 && q.as_bytes()[0].is_ascii_alphanumeric() => k = Some(q.as_bytes()[0].to_ascii_uppercase() as u32),
+            q if q.starts_with('f') => k = q[1..].parse().ok().filter(|n| (1..=24).contains(n)).map(|n: u32| 0x6f + n),
             _ => return None,
         }
     }
@@ -119,28 +113,17 @@ pub fn layouts() -> Vec<Layout> {
 }
 fn layout(id: isize) -> Layout {
     let lang = (id as usize & 0xffff) as u32;
-    Layout {
-        id,
-        short: locale(lang, LOCALE_SISO639LANGNAME).to_uppercase(),
-        name: locale(lang, LOCALE_SNATIVEDISPLAYNAME),
-    }
+    Layout { id, short: locale(lang, LOCALE_SISO639LANGNAME).to_uppercase(), name: locale(lang, LOCALE_SNATIVEDISPLAYNAME) }
 }
 /// Of the window in front, which is the one that matters.
 pub fn layout_now() -> Layout {
     // SAFETY: reads only.
-    unsafe {
-        layout(GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)).0 as isize)
-    }
+    unsafe { layout(GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)).0 as isize) }
 }
 pub fn set_layout(id: isize, window: isize) {
     // SAFETY: the window decides itself; this is what the language bar of Windows sends as well.
     unsafe {
-        let _ = PostMessageW(
-            Some(HWND(window as _)),
-            WM_INPUTLANGCHANGEREQUEST,
-            WPARAM(0),
-            LPARAM(id),
-        );
+        let _ = PostMessageW(Some(HWND(window as _)), WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(id));
     }
 }
 
@@ -213,9 +196,7 @@ pub fn set_clipboard_files(paths: &[String], cut: bool) -> bool {
         let _ = EmptyClipboard();
         RegisterClipboardFormatW(w!("Preferred DropEffect"))
     };
-    put(CF_HDROP.0 as u32, &b)
-        .and_then(|_| put(f, &if cut { 2u32 } else { 5 }.to_le_bytes()))
-        .is_some()
+    put(CF_HDROP.0 as u32, &b).and_then(|_| put(f, &if cut { 2u32 } else { 5 }.to_le_bytes())).is_some()
 }
 /// Files and whether they were cut.
 pub fn clipboard_files() -> Option<(Vec<String>, bool)> {
@@ -232,14 +213,13 @@ pub fn clipboard_files() -> Option<(Vec<String>, bool)> {
                 text(&b)
             })
             .collect();
-        let cut =
-            GetClipboardData(RegisterClipboardFormatW(w!("Preferred DropEffect"))).is_ok_and(|h| {
-                let g = HGLOBAL(h.0);
-                let p = GlobalLock(g) as *const u32;
-                let c = !p.is_null() && GlobalSize(g) >= 4 && p.read_unaligned() & 2 != 0;
-                let _ = GlobalUnlock(g);
-                c
-            });
+        let cut = GetClipboardData(RegisterClipboardFormatW(w!("Preferred DropEffect"))).is_ok_and(|h| {
+            let g = HGLOBAL(h.0);
+            let p = GlobalLock(g) as *const u32;
+            let c = !p.is_null() && GlobalSize(g) >= 4 && p.read_unaligned() & 2 != 0;
+            let _ = GlobalUnlock(g);
+            c
+        });
         Some((v, cut))
     }
 }

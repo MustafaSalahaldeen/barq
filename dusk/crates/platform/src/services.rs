@@ -41,75 +41,43 @@ impl Drop for Sc {
 pub fn services() -> Vec<Service> {
     // SAFETY: buffers are aligned and as long as told; strings in them are read before they go.
     unsafe {
-        let Ok(m) = OpenSCManagerW(
-            None,
-            None,
-            SC_MANAGER_ENUMERATE_SERVICE | SC_MANAGER_CONNECT,
-        )
-        .map(Sc) else {
+        let Ok(m) = OpenSCManagerW(None, None, SC_MANAGER_ENUMERATE_SERVICE | SC_MANAGER_CONNECT).map(Sc) else {
             return vec![];
         };
         let (mut need, mut n) = (0, 0);
-        let _ = EnumServicesStatusExW(
-            m.0,
-            SC_ENUM_PROCESS_INFO,
-            SERVICE_WIN32,
-            SERVICE_STATE_ALL,
-            None,
-            &mut need,
-            &mut n,
-            None,
-            None,
-        );
+        let _ = EnumServicesStatusExW(m.0, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_STATE_ALL, None, &mut need, &mut n, None, None);
         let mut b = vec![0u64; need as usize / 8 + 512];
         let bytes = std::slice::from_raw_parts_mut(b.as_mut_ptr() as *mut u8, b.len() * 8);
-        if EnumServicesStatusExW(
-            m.0,
-            SC_ENUM_PROCESS_INFO,
-            SERVICE_WIN32,
-            SERVICE_STATE_ALL,
-            Some(bytes),
-            &mut need,
-            &mut n,
-            None,
-            None,
-        )
-        .is_err()
-        {
+        if EnumServicesStatusExW(m.0, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_STATE_ALL, Some(bytes), &mut need, &mut n, None, None).is_err() {
             return vec![];
         }
-        let mut v: Vec<Service> = std::slice::from_raw_parts(
-            b.as_ptr() as *const ENUM_SERVICE_STATUS_PROCESSW,
-            n as usize,
-        )
-        .iter()
-        .map(|e| {
-            let mut s = Service {
-                name: e.lpServiceName.to_string().unwrap_or_default(),
-                title: e.lpDisplayName.to_string().unwrap_or_default(),
-                pid: e.ServiceStatusProcess.dwProcessId,
-                state: e.ServiceStatusProcess.dwCurrentState.0,
-                ..Default::default()
-            };
-            if let Ok(h) =
-                OpenServiceW(m.0, PCWSTR(e.lpServiceName.0), SERVICE_QUERY_CONFIG).map(Sc)
-            {
-                let mut c = vec![0u64; 1024];
-                let p = c.as_mut_ptr() as *mut QUERY_SERVICE_CONFIGW;
-                if QueryServiceConfigW(h.0, Some(p), 8192, &mut need).is_ok() {
-                    let who = (*p).lpServiceStartName.to_string().unwrap_or_default();
-                    s.group = who.rsplit('\\').next().unwrap_or("").to_string();
-                    s.start = match (*p).dwStartType {
-                        SERVICE_AUTO_START => "Automatic",
-                        SERVICE_DEMAND_START => "Manual",
-                        SERVICE_DISABLED => "Disabled",
-                        _ => "Boot",
-                    };
+        let mut v: Vec<Service> = std::slice::from_raw_parts(b.as_ptr() as *const ENUM_SERVICE_STATUS_PROCESSW, n as usize)
+            .iter()
+            .map(|e| {
+                let mut s = Service {
+                    name: e.lpServiceName.to_string().unwrap_or_default(),
+                    title: e.lpDisplayName.to_string().unwrap_or_default(),
+                    pid: e.ServiceStatusProcess.dwProcessId,
+                    state: e.ServiceStatusProcess.dwCurrentState.0,
+                    ..Default::default()
+                };
+                if let Ok(h) = OpenServiceW(m.0, PCWSTR(e.lpServiceName.0), SERVICE_QUERY_CONFIG).map(Sc) {
+                    let mut c = vec![0u64; 1024];
+                    let p = c.as_mut_ptr() as *mut QUERY_SERVICE_CONFIGW;
+                    if QueryServiceConfigW(h.0, Some(p), 8192, &mut need).is_ok() {
+                        let who = (*p).lpServiceStartName.to_string().unwrap_or_default();
+                        s.group = who.rsplit('\\').next().unwrap_or("").to_string();
+                        s.start = match (*p).dwStartType {
+                            SERVICE_AUTO_START => "Automatic",
+                            SERVICE_DEMAND_START => "Manual",
+                            SERVICE_DISABLED => "Disabled",
+                            _ => "Boot",
+                        };
+                    }
                 }
-            }
-            s
-        })
-        .collect();
+                s
+            })
+            .collect();
         v.sort_by_key(|s| s.name.to_lowercase());
         v
     }
@@ -125,11 +93,7 @@ pub fn control(name: &str, what: Do) -> Result<()> {
     // SAFETY: handles are closed by their guards.
     unsafe {
         let m = Sc(OpenSCManagerW(None, None, SC_MANAGER_CONNECT)?);
-        let s = Sc(OpenServiceW(
-            m.0,
-            &hs(name),
-            SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS,
-        )?);
+        let s = Sc(OpenServiceW(m.0, &hs(name), SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS)?);
         if what != Do::Start {
             let mut st = SERVICE_STATUS::default();
             ControlService(s.0, SERVICE_CONTROL_STOP, &mut st)?;
@@ -149,10 +113,7 @@ pub fn control(name: &str, what: Do) -> Result<()> {
 }
 /// The same through `sc.exe` with administrator rights; Windows asks the user.
 pub fn control_elevated(name: &str, what: Do) -> bool {
-    if !name
-        .chars()
-        .all(|c| c.is_alphanumeric() || "_-. $".contains(c))
-    {
+    if !name.chars().all(|c| c.is_alphanumeric() || "_-. $".contains(c)) {
         return false; // it goes onto a command line
     }
     let a = match what {
@@ -178,27 +139,12 @@ pub struct Startup {
 const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
 pub fn startups() -> Vec<Startup> {
     let mut v = vec![];
-    let is_on = |root, sub: &str, name: &str| {
-        Key::open(root, &format!("{APPROVED}{sub}"))
-            .and_then(|k| k.bytes(name))
-            .is_none_or(|b| b.first().is_none_or(|x| x & 1 == 0))
-    };
+    let is_on =
+        |root, sub: &str, name: &str| Key::open(root, &format!("{APPROVED}{sub}")).and_then(|k| k.bytes(name)).is_none_or(|b| b.first().is_none_or(|x| x & 1 == 0));
     for (root, path, sub) in [
-        (
-            HKEY_CURRENT_USER,
-            r"Software\Microsoft\Windows\CurrentVersion\Run",
-            "Run",
-        ),
-        (
-            HKEY_LOCAL_MACHINE,
-            r"Software\Microsoft\Windows\CurrentVersion\Run",
-            "Run",
-        ),
-        (
-            HKEY_LOCAL_MACHINE,
-            r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
-            "Run32",
-        ),
+        (HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", "Run"),
+        (HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Run", "Run"),
+        (HKEY_LOCAL_MACHINE, r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Run32"),
     ] {
         let Some(k) = Key::open(root, path) else {
             continue;
@@ -216,16 +162,8 @@ pub fn startups() -> Vec<Startup> {
             });
         }
     }
-    for (f, root) in [
-        (&FOLDERID_Startup, HKEY_CURRENT_USER),
-        (&FOLDERID_CommonStartup, HKEY_LOCAL_MACHINE),
-    ] {
-        for e in folder(f)
-            .and_then(|d| std::fs::read_dir(d).ok())
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
+    for (f, root) in [(&FOLDERID_Startup, HKEY_CURRENT_USER), (&FOLDERID_CommonStartup, HKEY_LOCAL_MACHINE)] {
+        for e in folder(f).and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
             let value = e.file_name().to_string_lossy().into_owned();
             if value.eq_ignore_ascii_case("desktop.ini") {
                 continue;
@@ -236,17 +174,14 @@ pub fn startups() -> Vec<Startup> {
                 machine: root == HKEY_LOCAL_MACHINE,
                 approved: "StartupFolder",
                 name: p.file_stem().unwrap_or_default().to_string_lossy().into(),
-                command: crate::apps::resolve_link(&p.to_string_lossy())
-                    .unwrap_or_else(|| p.to_string_lossy().into()),
+                command: crate::apps::resolve_link(&p.to_string_lossy()).unwrap_or_else(|| p.to_string_lossy().into()),
                 value,
                 ..Default::default()
             });
         }
     }
     for s in &mut v {
-        s.publisher = exe_of(&s.command)
-            .map(|p| version_text(&p, "CompanyName"))
-            .unwrap_or_default();
+        s.publisher = exe_of(&s.command).map(|p| version_text(&p, "CompanyName")).unwrap_or_default();
     }
     v
 }
@@ -257,9 +192,7 @@ pub fn exe_of(c: &str) -> Option<String> {
         return r.split('"').next().map(String::from);
     }
     let low = c.to_lowercase();
-    low.find(".exe")
-        .and_then(|i| c.get(..i + 4))
-        .map(String::from)
+    low.find(".exe").and_then(|i| c.get(..i + 4)).map(String::from)
 }
 fn version_text(path: &str, what: &str) -> String {
     use windows::Win32::Storage::FileSystem::*;
@@ -271,27 +204,14 @@ fn version_text(path: &str, what: &str) -> String {
         let (mut q, mut l) = (std::ptr::null_mut(), 0);
         if n == 0
             || GetFileVersionInfoW(&p, None, n, b.as_mut_ptr() as _).is_err()
-            || !VerQueryValueW(
-                b.as_ptr() as _,
-                w!("\\VarFileInfo\\Translation"),
-                &mut q,
-                &mut l,
-            )
-            .as_bool()
+            || !VerQueryValueW(b.as_ptr() as _, w!("\\VarFileInfo\\Translation"), &mut q, &mut l).as_bool()
             || l < 4
         {
             return String::new();
         }
         let t = *(q as *const [u16; 2]);
-        let k = hs(&format!(
-            "\\StringFileInfo\\{:04x}{:04x}\\{what}",
-            t[0], t[1]
-        ));
-        if VerQueryValueW(b.as_ptr() as _, &k, &mut q, &mut l).as_bool() {
-            text(std::slice::from_raw_parts(q as *const u16, l as usize))
-        } else {
-            String::new()
-        }
+        let k = hs(&format!("\\StringFileInfo\\{:04x}{:04x}\\{what}", t[0], t[1]));
+        if VerQueryValueW(b.as_ptr() as _, &k, &mut q, &mut l).as_bool() { text(std::slice::from_raw_parts(q as *const u16, l as usize)) } else { String::new() }
     }
 }
 /// In the same way as Task Manager, so that both always agree. The entry itself is never touched.
@@ -300,23 +220,9 @@ pub fn set_startup(s: &Startup, on: bool) -> Result<()> {
     b[0] = if on { 2 } else { 3 };
     if s.machine {
         // SAFETY: fails with "access denied" unless we are an administrator, and that is told.
-        return unsafe {
-            RegSetKeyValueW(
-                HKEY_LOCAL_MACHINE,
-                &hs(&format!("{APPROVED}{}", s.approved)),
-                &hs(&s.value),
-                REG_BINARY.0,
-                Some(b.as_ptr() as _),
-                12,
-            )
-            .ok()
-        };
+        return unsafe { RegSetKeyValueW(HKEY_LOCAL_MACHINE, &hs(&format!("{APPROVED}{}", s.approved)), &hs(&s.value), REG_BINARY.0, Some(b.as_ptr() as _), 12).ok() };
     }
-    user_value(
-        &format!("{APPROVED}{}", s.approved),
-        &s.value,
-        Some((REG_BINARY, &b)),
-    )
+    user_value(&format!("{APPROVED}{}", s.approved), &s.value, Some((REG_BINARY, &b)))
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -335,18 +241,9 @@ pub struct Program {
 pub fn programs() -> Vec<Program> {
     let mut v: Vec<Program> = vec![];
     for (root, path) in [
-        (
-            HKEY_LOCAL_MACHINE,
-            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-        ),
-        (
-            HKEY_LOCAL_MACHINE,
-            r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
-        ),
-        (
-            HKEY_CURRENT_USER,
-            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
-        ),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
     ] {
         let Some(k) = Key::open(root, path) else {
             continue;
@@ -357,10 +254,7 @@ pub fn programs() -> Vec<Program> {
             };
             let g = |n: &str| a.str(n).unwrap_or_default();
             let name = g("DisplayName");
-            if name.is_empty()
-                || a.dword("SystemComponent") == Some(1)
-                || a.str("ParentKeyName").is_some()
-            {
+            if name.is_empty() || a.dword("SystemComponent") == Some(1) || a.str("ParentKeyName").is_some() {
                 continue;
             }
             v.push(Program {
@@ -370,12 +264,7 @@ pub fn programs() -> Vec<Program> {
                 size: a.dword("EstimatedSize").unwrap_or(0) as u64 * 1024,
                 date: g("InstallDate"),
                 dir: g("InstallLocation"),
-                icon: g("DisplayIcon")
-                    .trim_matches('"')
-                    .split(',')
-                    .next()
-                    .unwrap_or("")
-                    .into(),
+                icon: g("DisplayIcon").trim_matches('"').split(',').next().unwrap_or("").into(),
                 uninstall: g("UninstallString"),
                 modify: g("ModifyPath"),
             });
@@ -388,12 +277,6 @@ pub fn programs() -> Vec<Program> {
 /// Starts the uninstaller (or the setup) that the program brought along.
 pub fn run_command(c: &str) -> bool {
     let Some(exe) = exe_of(c) else { return false };
-    let args = c
-        .trim()
-        .trim_start_matches('"')
-        .get(exe.len()..)
-        .unwrap_or("")
-        .trim_start_matches('"')
-        .trim();
+    let args = c.trim().trim_start_matches('"').get(exe.len()..).unwrap_or("").trim_start_matches('"').trim();
     crate::apps::open_with(&exe, args, "")
 }

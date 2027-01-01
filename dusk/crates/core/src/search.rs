@@ -47,18 +47,9 @@ pub fn score(name: &str, query: &str) -> i32 {
     0
 }
 
-pub fn best<'a, T>(
-    items: &'a [T],
-    query: &str,
-    name: impl Fn(&T) -> &str,
-    most: usize,
-) -> Vec<&'a T> {
+pub fn best<'a, T>(items: &'a [T], query: &str, name: impl Fn(&T) -> &str, most: usize) -> Vec<&'a T> {
     let q = normal(query.trim());
-    let mut v: Vec<(i32, &T)> = items
-        .iter()
-        .map(|t| (score(&normal(name(t)), &q), t))
-        .filter(|x| x.0 > 0)
-        .collect();
+    let mut v: Vec<(i32, &T)> = items.iter().map(|t| (score(&normal(name(t)), &q), t)).filter(|x| x.0 > 0).collect();
     v.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| name(a.1).cmp(name(b.1))));
     v.into_iter().take(most).map(|x| x.1).collect()
 }
@@ -69,19 +60,13 @@ mod tests {
     #[test]
     fn order() {
         let all = ["Visual Studio Code", "Code Writer", "Barcode", "Notes"];
-        assert_eq!(
-            best(&all, "code", |s| s, 9),
-            [&"Code Writer", &"Visual Studio Code", &"Barcode"]
-        );
+        assert_eq!(best(&all, "code", |s| s, 9), [&"Code Writer", &"Visual Studio Code", &"Barcode"]);
         assert_eq!(best(&all, "vsc", |s| s, 9), [&"Visual Studio Code"]);
         assert!(best(&all, "  ", |s| s, 9).is_empty());
     }
     #[test]
     fn arabic() {
-        assert_eq!(
-            best(&["إعدادات", "الآلة الحاسبة"], "اعدادات", |s| s, 9),
-            [&"إعدادات"]
-        );
+        assert_eq!(best(&["إعدادات", "الآلة الحاسبة"], "اعدادات", |s| s, 9), [&"إعدادات"]);
         assert_eq!(best(&["الآلة الحاسبة"], "الاله", |s| s, 9).len(), 1);
         assert_eq!(normal("مُحَمَّد"), "محمد");
     }

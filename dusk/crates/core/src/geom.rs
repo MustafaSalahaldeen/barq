@@ -26,24 +26,14 @@ impl Rect {
         self.y + self.h / 2.0
     }
     pub fn inset(&self, dx: f32, dy: f32) -> Rect {
-        rect(
-            self.x + dx,
-            self.y + dy,
-            (self.w - 2.0 * dx).max(0.0),
-            (self.h - 2.0 * dy).max(0.0),
-        )
+        rect(self.x + dx, self.y + dy, (self.w - 2.0 * dx).max(0.0), (self.h - 2.0 * dy).max(0.0))
     }
     pub fn has(&self, x: f32, y: f32) -> bool {
         x >= self.x && y >= self.y && x < self.r() && y < self.b()
     }
     pub fn intersect(&self, o: &Rect) -> Rect {
         let (x, y) = (self.x.max(o.x), self.y.max(o.y));
-        rect(
-            x,
-            y,
-            (self.r().min(o.r()) - x).max(0.0),
-            (self.b().min(o.b()) - y).max(0.0),
-        )
+        rect(x, y, (self.r().min(o.r()) - x).max(0.0), (self.b().min(o.b()) - y).max(0.0))
     }
     /// A box of this size in the middle.
     pub fn centered(&self, w: f32, h: f32) -> Rect {
@@ -88,11 +78,7 @@ pub fn auto_scale(w: i32, h: i32, dpi: f32, user: f32) -> f32 {
 
 /// Keeps a window on a screen that exists. Used when a display goes away.
 pub fn rescue(win: PxRect, screens: &[PxRect]) -> PxRect {
-    if screens.is_empty()
-        || screens
-            .iter()
-            .any(|s| s.overlap(&win) * 4 >= win.w as i64 * win.h as i64)
-    {
+    if screens.is_empty() || screens.iter().any(|s| s.overlap(&win) * 4 >= win.w as i64 * win.h as i64) {
         return win;
     }
     let (cx, cy) = (win.x + win.w / 2, win.y + win.h / 2);
@@ -105,12 +91,7 @@ pub fn rescue(win: PxRect, screens: &[PxRect]) -> PxRect {
         return win;
     };
     let (w, h) = (win.w.min(s.w), win.h.min(s.h));
-    PxRect::new(
-        win.x.clamp(s.x, s.r() - w),
-        win.y.clamp(s.y, s.b() - h),
-        w,
-        h,
-    )
+    PxRect::new(win.x.clamp(s.x, s.r() - w), win.y.clamp(s.y, s.b() - h), w, h)
 }
 
 /// Puts the real layout of all displays into a box, to scale. Negative coordinates are fine.
@@ -126,22 +107,8 @@ pub fn fit_displays(screens: &[PxRect], area: Rect, gap: f32) -> Vec<Rect> {
         b = b.max(s.b());
     }
     let k = (area.w / (r - l).max(1) as f32).min(area.h / (b - t).max(1) as f32);
-    let (ox, oy) = (
-        area.cx() - (r - l) as f32 * k / 2.0,
-        area.cy() - (b - t) as f32 * k / 2.0,
-    );
-    screens
-        .iter()
-        .map(|s| {
-            rect(
-                ox + (s.x - l) as f32 * k,
-                oy + (s.y - t) as f32 * k,
-                s.w as f32 * k,
-                s.h as f32 * k,
-            )
-            .inset(gap / 2.0, gap / 2.0)
-        })
-        .collect()
+    let (ox, oy) = (area.cx() - (r - l) as f32 * k / 2.0, area.cy() - (b - t) as f32 * k / 2.0);
+    screens.iter().map(|s| rect(ox + (s.x - l) as f32 * k, oy + (s.y - t) as f32 * k, s.w as f32 * k, s.h as f32 * k).inset(gap / 2.0, gap / 2.0)).collect()
 }
 
 #[cfg(test)]
@@ -160,25 +127,15 @@ mod tests {
         let lost = PxRect::new(-1080, 100, 800, 600);
         let r = rescue(lost, &[main]);
         assert!(main.overlap(&r) == 800 * 600);
-        assert_eq!(
-            rescue(PxRect::new(10, 10, 100, 100), &[main]),
-            PxRect::new(10, 10, 100, 100)
-        );
+        assert_eq!(rescue(PxRect::new(10, 10, 100, 100), &[main]), PxRect::new(10, 10, 100, 100));
         assert_eq!(rescue(PxRect::new(9000, 0, 9000, 9000), &[main]), main);
     }
     #[test]
     fn displays_keep_their_arrangement() {
-        let s = [
-            PxRect::new(-1080, -200, 1080, 1920),
-            PxRect::new(0, 0, 2560, 1440),
-            PxRect::new(2560, -300, 1080, 1920),
-        ];
+        let s = [PxRect::new(-1080, -200, 1080, 1920), PxRect::new(0, 0, 2560, 1440), PxRect::new(2560, -300, 1080, 1920)];
         let v = fit_displays(&s, rect(0.0, 0.0, 1000.0, 400.0), 0.0);
         assert!(v[0].r() <= v[1].x + 0.01 && v[1].r() <= v[2].x + 0.01);
         assert!(v[0].h > v[0].w && v[1].w > v[1].h && v[2].y < v[1].y);
-        assert!(
-            v.iter()
-                .all(|r| r.x >= -0.01 && r.r() <= 1000.01 && r.b() <= 400.01)
-        );
+        assert!(v.iter().all(|r| r.x >= -0.01 && r.r() <= 1000.01 && r.b() <= 400.01));
     }
 }
