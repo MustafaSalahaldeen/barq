@@ -144,6 +144,10 @@ pub struct Note {
     pub done: bool,
 }
 
+settings!(
+    /// What one display has for itself.
+    Display { scale: f32 = 1.0, bar: bool = true, dock: bool = true }
+);
 settings!(Config {
     version: u32 = VERSION,
     /// What was taken over from Barq already.
@@ -158,6 +162,8 @@ settings!(Config {
     files: Files = Files::default(),
     tasks: Tasks = Tasks::default(),
     keys: Keys = Keys::default(),
+    /// By the stable name of the display, so they come back with it.
+    displays: BTreeMap<String, Display> = BTreeMap::new(),
     pins: Vec<Pin> = default_pins(),
     start_pins: Vec<Pin> = vec![],
     widgets: Vec<Widget> = ["clock", "prayer", "notes"].iter().enumerate()
@@ -226,6 +232,7 @@ impl Config {
         a.tint = num(a.tint, 0.0, 1.0, 0.5);
         a.blur = num(a.blur, 0.0, 60.0, 18.0);
         a.saturation = num(a.saturation, 0.0, 2.0, 1.15);
+        self.displays.values_mut().for_each(|d| d.scale = num(d.scale, 0.6, 1.6, 1.0));
         self.dock.icon = num(self.dock.icon, 24.0, 80.0, 45.0);
         self.dock.magnify = num(self.dock.magnify, 0.0, 1.0, 0.28);
         self.tasks.interval_ms = self.tasks.interval_ms.clamp(250, 10_000);
@@ -236,6 +243,9 @@ impl Config {
             self.zones.layouts = zones::defaults();
         }
         self
+    }
+    pub fn display(&self, id: &str) -> Display {
+        self.displays.get(id).cloned().unwrap_or_default()
     }
     pub fn layout_for(&self, display: &str, portrait: bool) -> &Layout {
         let l = &self.zones.layouts;

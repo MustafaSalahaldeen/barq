@@ -78,6 +78,29 @@ pub fn combo(s: &str) -> Option<(HOT_KEY_MODIFIERS, u32)> {
     }
     (m.0 != 0).then_some((m, k?))
 }
+/// The other way round. None while only Ctrl and the like are held, or where nothing of them is.
+pub fn combo_name(ctrl: bool, alt: bool, shift: bool, k: u16) -> Option<String> {
+    let key = match k {
+        0x20 => "Space".into(),
+        0x09 => "Tab".into(),
+        0x0d => "Enter".into(),
+        0x25 => "Left".into(),
+        0x26 => "Up".into(),
+        0x27 => "Right".into(),
+        0x28 => "Down".into(),
+        0x30..=0x39 | 0x41..=0x5a => char::from(k as u8).to_string(),
+        0x70..=0x87 => format!("F{}", k - 0x6f),
+        _ => return None,
+    };
+    let held: String = [(ctrl, "Ctrl+"), (alt, "Alt+"), (shift, "Shift+")].into_iter().filter(|h| h.0).map(|h| h.1).collect();
+    (ctrl || alt).then(|| held + &key)
+}
+pub fn no_hotkey(w: isize, id: i32) {
+    // SAFETY: a window of this thread.
+    unsafe {
+        let _ = UnregisterHotKey(Some(HWND(w as _)), id);
+    }
+}
 /// False: another program has it already.
 pub fn hotkey(w: isize, id: i32, c: &str) -> bool {
     let Some((m, k)) = combo(c) else { return false };

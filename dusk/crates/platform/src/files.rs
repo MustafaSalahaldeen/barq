@@ -814,3 +814,33 @@ pub fn archive(extract: bool, zip: &str, dir: &str, names: &[String]) -> std::re
     let o = c.creation_flags(0x0800_0000).output().map_err(|e| e.to_string())?;
     if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("The archive could not be read").to_string()) }
 }
+
+/// The window of Windows that asks for a file. Blocks, so it belongs on a thread of its own. `kinds`: "*.jpg;*.png".
+pub fn ask_file(owner: isize, save: bool, name: &str, kinds: &str) -> Option<String> {
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    let (name, kinds) = (name.to_string(), kinds.to_string());
+    std::thread::spawn(move || {
+        let _com = crate::util::Com::window();
+        let (n, k) = (hs(&name), hs(&kinds));
+        // SAFETY: the texts live until the window has closed.
+        unsafe {
+            let id = if save { FileSaveDialog } else { FileOpenDialog };
+            let d: IFileDialog = CoCreateInstance(&id, None, CLSCTX_ALL).ok()?;
+            let f = COMDLG_FILTERSPEC { pszName: PCWSTR(k.as_ptr()), pszSpec: PCWSTR(k.as_ptr()) };
+            d.SetFileTypes(&[f]).ok()?;
+            d.SetOptions(d.GetOptions().ok()? | FOS_FORCEFILESYSTEM).ok()?;
+            if save {
+                d.SetFileName(PCWSTR(n.as_ptr())).ok()?;
+                let e = hs(kinds.trim_start_matches("*."));
+                d.SetDefaultExtension(PCWSTR(e.as_ptr())).ok()?;
+            }
+            d.Show(Some(HWND(owner as _))).ok()?;
+            let p = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+            let s = p.to_string().ok();
+            CoTaskMemFree(Some(p.0 as _));
+            s
+        }
+    })
+    .join()
+    .ok()?
+}

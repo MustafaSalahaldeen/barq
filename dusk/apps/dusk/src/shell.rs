@@ -63,6 +63,8 @@ pub enum Act {
     /// Settings were changed: save them, and make everything anew that depends on them.
     Saved,
     Relook,
+    /// The shortcuts for everywhere were changed.
+    Keys,
     Copy(String),
     /// Files that were dragged out of the window.
     DragOut(Vec<String>),
@@ -357,6 +359,7 @@ pub struct Shell {
     dock_out: HashMap<isize, bool>,
     told: Option<(Day, usize)>,
     saved_look: dusk_core::config::Appearance,
+    saved_displays: std::collections::BTreeMap<String, dusk_core::config::Display>,
     windows_changed: bool,
     following: bool,
     safe: bool,
@@ -395,6 +398,7 @@ impl Shell {
         cx.toast = note.map(|n| (n, Instant::now()));
         cx.refresh_time();
         let saved_look = cx.cfg.appearance.clone();
+        let saved_displays = cx.cfg.displays.clone();
         Ok(Shell {
             cx,
             g,
@@ -412,6 +416,7 @@ impl Shell {
             dock_out: Default::default(),
             told: None,
             saved_look,
+            saved_displays,
             windows_changed: true,
             following: false,
             safe: false,
@@ -441,7 +446,7 @@ impl Shell {
         }
         for s in &screens {
             let k = self.scale(s);
-            if self.cx.cfg.bar.on && (s.primary || self.cx.cfg.bar.all_screens) {
+            if self.cx.cfg.bar.on && self.cx.cfg.display(&s.id).bar && (s.primary || self.cx.cfg.bar.all_screens) {
                 let r = crate::bar::place(s, k);
                 self.add("bar", Kind::Shell, "Dusk bar", r, s, Box::new(crate::bar::Bar::default()));
                 if self.cx.cfg.bar.reserve && !self.offline {
@@ -451,7 +456,7 @@ impl Shell {
                     self.strips.push((s.handle, strip));
                 }
             }
-            if self.cx.cfg.dock.on && (s.primary || self.cx.cfg.dock.all_screens) {
+            if self.cx.cfg.dock.on && self.cx.cfg.display(&s.id).dock && (s.primary || self.cx.cfg.dock.all_screens) {
                 let r = crate::dock::place(s, k, &self.cx);
                 self.add("dock", Kind::Shell, "Dusk dock", r, s, Box::new(crate::dock::Dock::default()));
             }
@@ -467,7 +472,7 @@ impl Shell {
         self.cx.redraw.insert("all");
     }
     pub fn scale(&self, s: &Screen) -> f32 {
-        auto_scale(s.full.w, s.full.h, s.dpi, self.cx.cfg.appearance.scale)
+        auto_scale(s.full.w, s.full.h, s.dpi, self.cx.cfg.appearance.scale * self.cx.cfg.display(&s.id).scale)
     }
     pub fn add(&mut self, name: &'static str, kind: Kind, title: &str, r: PxRect, s: &Screen, view: Box<dyn View>) -> usize {
         let Ok(win) = Window::new(kind, title, r) else {
@@ -750,18 +755,25 @@ impl Shell {
                     self.cx.say(e);
                 }
             }
+            Act::Keys => {
+                let lost = self.keys();
+                if !lost.is_empty() {
+                    self.cx.say(format!("{}: {}", self.cx.t("Another program has", "يستخدمه برنامج آخر"), lost.join(", ")));
+                }
+            }
             Act::Relook => {
                 let a = self.cx.cfg.appearance.clone();
                 self.cx.th = Theme::new(&a, session::windows_is_dark());
                 if (a.blur, a.saturation) != (self.saved_look.blur, self.saved_look.saturation) {
                     self.look_at_wallpapers();
                 }
-                let sized = a.scale != self.saved_look.scale;
+                let sized = a.scale != self.saved_look.scale || self.saved_displays != self.cx.cfg.displays;
+                self.saved_displays = self.cx.cfg.displays.clone();
                 self.saved_look = a;
                 for s in &mut self.surfs {
                     if sized && s.win.kind == Kind::App {
                         let m = self.cx.screens.iter().find(|m| m.handle == s.screen);
-                        s.scale = m.map_or(s.scale, |m| auto_scale(m.full.w, m.full.h, m.dpi, self.cx.cfg.appearance.scale));
+                        s.scale = m.map_or(s.scale, |m| auto_scale(m.full.w, m.full.h, m.dpi, self.cx.cfg.appearance.scale * self.cx.cfg.display(&m.id).scale));
                     }
                 }
                 self.run(Act::Saved, me);
@@ -998,9 +1010,11 @@ impl Shell {
         self.cx.say(t);
     }
     /// The shortcuts for everywhere. One that another program has is told, not fought for.
-    pub fn keys(&mut self) {
+    pub fn keys(&mut self) -> Vec<String> {
         let k = self.cx.cfg.keys.clone();
         let mut lost = vec![];
+        (1..30).for_each(|i| dusk_platform::input::no_hotkey(self.host.hwnd, i));
+        self.hot.clear();
         for (i, (c, n)) in [(&k.start, "start"), (&k.windows, "windows"), (&k.displays, "displays"), (&k.tasks, "tasks"), (&k.files, "files"), (&k.recover, "recover")].into_iter().enumerate() {
             self.hot.insert(i as i32 + 1, n);
             if !c.is_empty() && !dusk_platform::input::hotkey(self.host.hwnd, i as i32 + 1, c) {
@@ -1019,6 +1033,7 @@ impl Shell {
         if !lost.is_empty() {
             util::log(&format!("shortcuts that another program has: {}", lost.join(", ")));
         }
+        lost
     }
     pub fn pump(&mut self) {
         for (e, w) in EVENTS.take() {
