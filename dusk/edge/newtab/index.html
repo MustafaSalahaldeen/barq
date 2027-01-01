@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title></title>
+  <link rel="stylesheet" href="dusk.css">
+  <script src="dusk.js" defer></script>
+</head>
+<body class="tab">
+  <img id="wall" alt="" hidden>
+  <div id="shade"></div>
+  <main>
+    <div id="clock"><b></b><span></span></div>
+    <h1></h1>
+    <form id="find" class="glass" role="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input name="q" autocomplete="off" autofocus>
+      <button data-tip="go"><svg viewBox="0 0 24 24"><path d="M7 7h10v10M7 17 17 7"/></svg></button>
+    </form>
+    <nav id="sites"></nav>
+  </main>
+  <button id="open" class="glass" data-tip="panel"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></svg></button>
+  <section id="panel" class="glass" hidden></section>
+</body>
+</html>
