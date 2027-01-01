@@ -50,6 +50,23 @@ pub fn import(dir: &Path, c: &mut Config) -> Vec<&'static str> {
     c.night.warm = num("night.k").unwrap_or(0.5).clamp(0.05, 1.0) as f32;
     c.night.slow = num("night.slow").unwrap_or(45.0).clamp(0.0, 120.0) as i32;
     c.night.games = on("night.game", true);
+    for (k, to, of) in [("ramadan.mode", &mut c.ramadan.mode, ["auto", "on", "off"]), ("ramadan.isl", &mut c.ramadan.bar, ["all", "near", "off"])] {
+        if let Some(s) = v.get(k).filter(|s| of.contains(s)) {
+            *to = s.to_string();
+        }
+    }
+    c.ramadan.tell = on("ramadan.say", true);
+    c.adhkar.on = on("adhkar.on", false);
+    c.adhkar.morning = on("adhkar.am", true);
+    c.adhkar.evening = on("adhkar.pm", true);
+    for (k, to, most) in [
+        ("ramadan.imsak", &mut c.ramadan.imsak, 30.0),
+        ("ramadan.tarawih", &mut c.ramadan.tarawih, 120.0),
+        ("adhkar.am.after", &mut c.adhkar.after_fajr, 120.0),
+        ("adhkar.pm.after", &mut c.adhkar.after_asr, 120.0),
+    ] {
+        *to = num(k).map_or(*to, |n| n.clamp(0.0, most) as i32);
+    }
     for m in &mut c.modes.list {
         if let Some(n) = v.get(format!("mode.{}.name", m.id).as_str()) {
             m.name = n.trim().into();
@@ -87,7 +104,7 @@ mod tests {
     fn takes_over_a_barq_folder() {
         let d = std::env::temp_dir().join(format!("dusk-legacy-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("barq.ini"), "# Barq\r\nweather.lat=32.07\r\nweather.lon=36.09\r\nweather.city=الزرقاء\r\npray.fix2=3\r\npray.method=jordan\r\nmoney.on=1\r\nmoney.home=eur\r\nnight.on=1\r\nnight.k=0.8\r\nmode.work.vol=30\r\nmode.study.hush=0\r\ncity.list=tokyo, nowhere,cairo\r\ndock.pins=Code>C:\\code.exe>-n>#code|Start>barq:start\r\n").unwrap();
+        std::fs::write(d.join("barq.ini"), "# Barq\r\nweather.lat=32.07\r\nweather.lon=36.09\r\nweather.city=الزرقاء\r\npray.fix2=3\r\npray.method=jordan\r\nmoney.on=1\r\nmoney.home=eur\r\nnight.on=1\r\nnight.k=0.8\r\nadhkar.on=1\r\nramadan.isl=near\r\nramadan.imsak=12\r\nmode.work.vol=30\r\nmode.study.hush=0\r\ncity.list=tokyo, nowhere,cairo\r\ndock.pins=Code>C:\\code.exe>-n>#code|Start>barq:start\r\n").unwrap();
         std::fs::write(d.join("todo.txt"), "x done\n- مهمة\n- \n").unwrap();
         let mut c = Config::default();
         let did = import(&d, &mut c);
@@ -97,6 +114,7 @@ mod tests {
         assert_eq!(c.notes, [Note { text: "done".into(), done: true }, Note { text: "مهمة".into(), done: false }]);
         assert_eq!((c.money.on, c.money.home.as_str(), c.daily.cities.len()), (true, "EUR", 2));
         assert_eq!((c.night.on, c.night.warm, c.modes.list[0].volume, c.modes.list[1].quiet, c.modes.list[2].volume), (true, 0.8, 30, false, -1));
+        assert_eq!((c.adhkar.on, c.ramadan.bar.as_str(), c.ramadan.mode.as_str(), c.ramadan.imsak, c.ramadan.tarawih), (true, "near", "auto", 12, 20));
         assert!(import(Path::new("/nowhere"), &mut c).is_empty());
     }
 }

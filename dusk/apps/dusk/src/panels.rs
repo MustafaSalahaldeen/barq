@@ -22,7 +22,10 @@ pub fn make(name: &'static str, cx: &mut Cx, s: &Screen, k: f32) -> Option<(Box<
         "start" => (Box::new(crate::start::Start::new(cx)), fit(715.0, 685.0), At::Middle(95.0)),
         "windows" => (Box::new(crate::switcher::Switcher::new(cx)), fit(1160.0, 698.0), At::Middle(88.0)),
         "displays" => (Box::new(crate::displays::Displays::new(cx)), fit(1172.0, 674.0), At::Middle(97.0)),
-        "prayer" => (Box::new(Prayers), (313.0, if cx.prayer.is_some() { 360.0 } else { 168.0 }), At::Anchor),
+        "prayer" => {
+            let fast = cx.fast().is_some();
+            (Box::new(Prayers(fast)), (313.0, if cx.prayer.is_some() { 394.0 + if fast { 62.0 } else { 0.0 } } else { 168.0 }), At::Anchor)
+        }
         "language" => (Box::new(Languages), (300.0, 128.0 + 46.0 * cx.layouts.len().clamp(1, 9) as f32), At::Anchor),
         "profile" => (Box::new(Profile), (296.0, 298.0), At::Anchor),
         "control" => {
@@ -55,7 +58,8 @@ fn row(ui: &mut Ui, n: usize, r: Rect, icon: &str, label: &str, hint: &str, c: C
     h.click
 }
 
-struct Prayers;
+/// With room for how long it is until iftar.
+struct Prayers(bool);
 impl View for Prayers {
     fn draw(&mut self, ui: &mut Ui, cx: &mut Cx) {
         let (ar, t) = (cx.ar(), ui.t.clone());
@@ -77,8 +81,15 @@ impl View for Prayers {
         let town = cx.place().map(|p| p.name.clone()).unwrap_or_default();
         ui.text(rect(c.x, r.y + 13.0, c.w, 30.0), &town, t.head());
         ui.text(rect(c.x, r.y + 38.0, c.w, 22.0), &format!("{} {} {}", cx.hijri.d, hijri_month(cx.hijri.m, ar), cx.hijri.y), t.small());
+        let mut top = r.y + 70.0;
+        if self.0 {
+            if let Some(f) = cx.fast() {
+                crate::faith::line(ui, cx, rect(r.x + 10.0, top, r.w - 20.0, 52.0), &f);
+            }
+            top += 62.0;
+        }
         for i in 0..6 {
-            let q = rect(r.x + 10.0, r.y + 70.0 + i as f32 * 40.0, r.w - 20.0, 38.0);
+            let q = rect(r.x + 10.0, top + i as f32 * 40.0, r.w - 20.0, 38.0);
             let on = i == p.next;
             if on {
                 ui.fill(q, 11.0, t.warn.a(0.15));
@@ -99,7 +110,12 @@ impl View for Prayers {
             }
             ui.text(rect(q.x, q.y, q.w - 14.0, q.h), &cx.clock(p.at[i]), Style::new(14.5, col).weight(if on { 600 } else { 450 }).end().tab());
         }
-        ui.divider(c.x, r.b() - 44.0, c.w);
+        ui.divider(c.x, r.b() - 78.0, c.w);
+        let part = cx.part_now();
+        if row(ui, 21, rect(r.x + 8.0, r.b() - 74.0, r.w - 16.0, 34.0), "book-open", crate::faith::name(part, ar), "", t.text2) {
+            crate::faith::open(cx, part);
+            cx.act(Act::ClosePopups);
+        }
         if row(ui, 20, rect(r.x + 8.0, r.b() - 40.0, r.w - 16.0, 34.0), "settings-2", cx.t("Prayer settings", "إعدادات الصلاة"), "", t.text2) {
             cx.act(Act::App("settings", "prayer".into()));
             cx.act(Act::ClosePopups);

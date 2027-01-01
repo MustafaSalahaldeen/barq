@@ -1462,6 +1462,89 @@ impl Settings {
             &mut q.hijri_shift,
             &[("−1", -1), ("0", 0), ("+1", 1)],
         );
+        let minutes = move |v: f32| if v < 0.5 { l("Off", "معطل").to_string() } else { format!("{v:.0} {}", l("min", "د")) };
+        let known = p.known();
+        let town = l("Choose your town above first", "اختر مدينتك أعلاه أولًا");
+        r.head(ui, l("Ramadan", "رمضان"));
+        let q = &mut cx.cfg.ramadan;
+        let words = ["auto", "on", "off"];
+        let mut at = words.iter().position(|w| *w == q.mode).unwrap_or(0);
+        let about = if known { l("By itself goes by the Hijri date above", "تلقائيًا حسب التاريخ الهجري أعلاه") } else { town };
+        if r.pick(ui, "moon-star", l("Ramadan mode", "وضع رمضان"), about, &mut at, &[(l("By itself", "تلقائي"), 0), (l("On", "مفعّل"), 1), (l("Off", "معطل"), 2)])
+        {
+            q.mode = words[at].into();
+            *look = true;
+        }
+        if q.mode != "off" {
+            let bars = ["all", "near", "off"];
+            let mut at = bars.iter().position(|w| *w == q.bar).unwrap_or(0);
+            if r.pick(
+                ui,
+                "sunset",
+                l("Countdown in the bar", "العد التنازلي في الشريط"),
+                l("To iftar, and to the end of suhoor", "إلى الإفطار وإلى الإمساك"),
+                &mut at,
+                &[(l("All day", "طوال اليوم"), 0), (l("Last hour", "آخر ساعة"), 1), (l("Off", "معطل"), 2)],
+            ) {
+                q.bar = bars[at].into();
+                *look = true;
+            }
+            let mut v = q.imsak as f32;
+            if r.slider(ui, "moon", l("Imsak before Fajr", "الإمساك قبل الفجر"), "", &mut v, 0.0, 30.0, minutes) {
+                q.imsak = v.round() as i32;
+                *save = true;
+            }
+            *save |= r.toggle(ui, "bell", l("Tell me at imsak", "التنبيه وقت الإمساك"), "", &mut q.tell);
+            let mut v = q.tarawih as f32;
+            if r.slider(ui, "moon-star", l("Tarawih", "التراويح"), l("A notice so long after Isha", "تنبيه بعد العشاء بهذه المدة"), &mut v, 0.0, 120.0, minutes)
+            {
+                q.tarawih = (v / 5.0).round() as i32 * 5;
+                *save = true;
+            }
+        }
+        r.head(ui, l("Morning and evening adhkar", "أذكار الصباح والمساء"));
+        let q = &mut cx.cfg.adhkar;
+        let about = if known { l("Click it to count. It goes when you are through.", "انقر للعد، وتختفي عند الانتهاء.") } else { town };
+        *save |= r.toggle(ui, "book-open", l("A card at their time", "بطاقة في وقتها"), about, &mut q.on);
+        if q.on {
+            for (icon, name, when, after, on, v) in [
+                (
+                    "sunrise",
+                    l("In the morning", "في الصباح"),
+                    l("After Fajr, until Dhuhr", "بعد الفجر حتى الظهر"),
+                    l("So long after Fajr", "بعد الفجر بـ"),
+                    &mut q.morning,
+                    &mut q.after_fajr,
+                ),
+                (
+                    "sunset",
+                    l("In the evening", "في المساء"),
+                    l("After Asr, until Isha", "بعد العصر حتى العشاء"),
+                    l("So long after Asr", "بعد العصر بـ"),
+                    &mut q.evening,
+                    &mut q.after_asr,
+                ),
+            ] {
+                *save |= r.toggle(ui, icon, name, when, on);
+                let mut k = *v as f32;
+                if *on && r.slider(ui, "timer", after, "", &mut k, 0.0, 120.0, |v| format!("{v:.0} {}", l("min", "د"))) {
+                    *v = (k / 5.0).round() as i32 * 5;
+                    *save = true;
+                }
+            }
+        }
+        if r.buttons(
+            ui,
+            "book-open",
+            l("The card", "البطاقة"),
+            l("Also: type “adhkar” in Start", "أو اكتب «أذكار» في ابدأ"),
+            &[("", l("Show it now", "إظهارها الآن"), Btn::Glass)],
+        )
+        .is_some()
+        {
+            let p = cx.part_now();
+            crate::faith::open(cx, p);
+        }
     }
 }
 /// What stands at one end of the bar: on or off, and its place in the order.

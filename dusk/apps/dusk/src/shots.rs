@@ -155,6 +155,7 @@ fn settle(s: &mut Shell, ms: u64) {
         s.pump();
         s.cx.refresh_time();
         crate::daily::second(&mut s.cx);
+        crate::faith::second(&mut s.cx);
         let busy = s.frame();
         window::wait(false);
         if (t.elapsed() > Duration::from_millis(ms) && !busy) || t.elapsed() > Duration::from_millis(ms + 3000) {

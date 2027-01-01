@@ -144,6 +144,28 @@ impl View for Bar {
             }
             end = b.r() + 6.0;
         }
+        let mut counted = false;
+        if let Some(f) = cx.fast_in_bar() {
+            // In words if there is room, otherwise only the time; the buttons at the end come first.
+            let room = r.r() - 14.0 - 37.0 * c.right.len() as f32 - end - 44.0;
+            let (long, short) = (dusk_core::faith::words(&f, ar), dusk_core::faith::left(f.left, ar));
+            let s = [long.clone(), short].into_iter().map(|s| (ui.measure(&s, &b2), s)).find(|s| s.0 <= room);
+            if let Some((w, s)) = s {
+                let b = rect(end, r.y + 7.0, w + 42.0, H - 14.0);
+                let h = ui.hit(id("fast", 0), b);
+                ui.fill(b, 11.0, t.accent.a(0.18));
+                ui.wash(id("fast", 0), b, 11.0, &h);
+                ui.icon(crate::faith::icon(&f), b.x + 9.0, cy, 15.0, t.accent2);
+                ui.text(rect(b.x + 30.0, r.y, w + 4.0, H), &s, b2);
+                ui.tip(id("fast", 0), b, h.hover, &format!("{long} · {}", cx.clock(f.at)));
+                if h.click {
+                    cx.anchor = cx.px(ui, b.cx(), 0.0).0;
+                    cx.act(Act::Toggle("prayer"));
+                }
+                end = b.r() + 6.0;
+                counted = true;
+            }
+        }
         if cx.cfg.daily.uses {
             for (i, camera) in [true, false].into_iter().enumerate() {
                 let who: Vec<String> = cx.daily.uses.iter().filter(|u| u.camera == camera).map(|u| u.who.clone()).collect();
@@ -200,7 +222,9 @@ impl View for Bar {
                 }
                 "prayer" => {
                     let Some(p) = cx.prayer.clone() else { continue };
-                    let name = format!("{} {}", prayer::NAMES[ar as usize][p.next], cx.clock(p.next_at));
+                    // Where the countdown had no room, this says what Maghrib is today.
+                    let iftar = !counted && p.next == 4 && cx.fast_in_bar().is_some();
+                    let name = format!("{} {}", if iftar { cx.t("Iftar", "الإفطار") } else { prayer::NAMES[ar as usize][p.next] }, cx.clock(p.next_at));
                     let rest = format!("{} {}", cx.t("in", "بعد"), prayer::left_text(p.left, ar));
                     let soft = Style::new(14.0, t.text2);
                     let (a, b) = (ui.measure(&name, &bold), ui.measure(&rest, &soft));

@@ -7,6 +7,7 @@ mod daily;
 mod desk;
 mod displays;
 mod dock;
+mod faith;
 mod files;
 mod files_view;
 mod menu;

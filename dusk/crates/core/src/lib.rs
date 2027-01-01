@@ -9,6 +9,7 @@ pub mod clips;
 pub mod config;
 pub mod dates;
 pub mod edit;
+pub mod faith;
 pub mod files;
 pub mod geom;
 pub mod i18n;

@@ -135,7 +135,7 @@ fn file(cx: &Cx, name: &str) -> PathBuf {
     cx.file.with_file_name(name)
 }
 /// Beside and then swapped in, as the settings.
-fn write(p: PathBuf, text: String) {
+pub fn write(p: PathBuf, text: String) {
     let t = p.with_extension("tmp");
     if let Err(e) = std::fs::write(&t, text).and_then(|_| std::fs::rename(&t, &p)) {
         util::log(&format!("{} could not be written: {e}", p.display()));
@@ -157,7 +157,11 @@ impl Cx {
             self.redraw.insert("bar");
         }
     }
-    fn notice(&mut self, key: &str, icon: &'static str, title: &str, about: &str, sec: Option<u64>, acts: Vec<(&str, Act, Btn)>) {
+    /// A notice that no longer says what is true.
+    pub fn forget(&mut self, key: &str) {
+        self.daily.notices.retain(|x| x.key != key);
+    }
+    pub fn notice(&mut self, key: &str, icon: &'static str, title: &str, about: &str, sec: Option<u64>, acts: Vec<(&str, Act, Btn)>) {
         let n = Notice {
             key: key.into(),
             icon,
@@ -397,7 +401,7 @@ pub fn second(cx: &mut Cx) {
         cx.daily.notices.retain(|n| n.until.is_none_or(|u| u > now));
     }
 }
-fn ring(cx: &Cx) {
+pub fn ring(cx: &Cx) {
     if cx.cfg.daily.sound {
         cx.work.run(media::chime, |_, _, _| {});
     }
@@ -577,6 +581,7 @@ fn order(cx: &mut Cx, o: Order) {
             cx.save();
         }
         Do::ModeEnd => crate::modes::go(cx, ""),
+        Do::Adhkar | Do::AdhkarMorning | Do::AdhkarEvening => crate::faith::open(cx, part(cx, o.what)),
         Do::Mode => {
             if let Some(m) = cx.cfg.modes.list.get(o.n.unwrap_or(0.0) as usize).map(|m| m.id.clone()) {
                 crate::modes::toggle(cx, &m);
@@ -608,6 +613,13 @@ fn order(cx: &mut Cx, o: Order) {
             |_, _, _| {},
         ),
         _ => {}
+    }
+}
+fn part(cx: &Cx, d: Do) -> dusk_core::faith::Part {
+    match d {
+        Do::AdhkarMorning => dusk_core::faith::Part::Morning,
+        Do::AdhkarEvening => dusk_core::faith::Part::Evening,
+        _ => cx.part_now(),
     }
 }
 /// For all displays that can be asked.
@@ -665,10 +677,12 @@ pub fn describe(cx: &Cx, o: &Order) -> (&'static str, String, String) {
         Do::QuietOff => ("bell", "Hear from Dusk again", "إلغاء عدم الإزعاج"),
         Do::ModeEnd => ("undo-2", "Back to how it was", "العودة كما كان"),
         Do::Mode => ("layers", "Mode", "وضع"),
+        Do::Adhkar | Do::AdhkarMorning | Do::AdhkarEvening => ("book-open", "", ""),
     };
     let mut name = if ar { a } else { en }.to_string();
     match o.what {
         Do::Volume | Do::Light => name += &format!(" {n:.0}%"),
+        Do::Adhkar | Do::AdhkarMorning | Do::AdhkarEvening => name = crate::faith::name(part(cx, o.what), ar).into(),
         Do::Timer => name += &format!(": {}", orders::span(n as i64, ar)),
         _ => {}
     }

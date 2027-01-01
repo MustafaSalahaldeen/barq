@@ -40,6 +40,10 @@ pub enum Do {
     ModeEnd,
     Quiet,
     QuietOff,
+    /// Those that suit the hour.
+    Adhkar,
+    AdhkarMorning,
+    AdhkarEvening,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Order {
@@ -76,6 +80,9 @@ const PHRASES: &[(Do, &str)] = &[
     (Do::ModeEnd, "normal mode|end the mode|end mode|stop mode|stop the mode|leave the mode|mode off|as it was|الوضع العادي|وقف الوضع|انهي الوضع|اطلع من الوضع|رجع كل شي|رجع زي ما كان"),
     (Do::Quiet, "quiet|be quiet|do not disturb|don't disturb|dont disturb|عدم الازعاج|لا تزعجني|بدون ازعاج"),
     (Do::QuietOff, "quiet off|disturb me|do not disturb off|الغي عدم الازعاج|وقف عدم الازعاج"),
+    (Do::Adhkar, "adhkar|azkar|athkar|my adhkar|اذكار|الاذكار|افتح الاذكار"),
+    (Do::AdhkarMorning, "morning adhkar|morning azkar|adhkar of the morning|اذكار الصباح|اذكار الصبح"),
+    (Do::AdhkarEvening, "evening adhkar|evening azkar|adhkar of the evening|اذكار المساء|اذكار المسا"),
     (Do::Focus, "focus|focus mode|start focus|start focusing|ركز|تركيز|ابدا تركيز|شغل التركيز|بدي اركز"),
     (Do::FocusEnd, "stop focus|end focus|stop focusing|focus off|وقف التركيز|الغي التركيز|خلص تركيز"),
     (Do::Play, "play music|play the music|resume music|شغل الموسيقى|شغل الاغنية|كمل الاغنية"),
@@ -301,6 +308,9 @@ mod tests {
         ("طفي الضوء الليلي", Do::NightOff, -1.0, 0),
         ("رجّع كل شي", Do::ModeEnd, -1.0, 0),
         ("do not disturb", Do::Quiet, -1.0, 0),
+        ("أذكار الصباح", Do::AdhkarMorning, -1.0, 0),
+        ("أذكار المساء", Do::AdhkarEvening, -1.0, 0),
+        ("adhkar", Do::Adhkar, -1.0, 0),
         ("pause", Do::Pause, -1.0, 0),
         ("next song", Do::Next, -1.0, 0),
         ("screenshot", Do::Shot, -1.0, 0),

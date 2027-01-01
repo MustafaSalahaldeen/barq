@@ -40,7 +40,7 @@ The taskbar of Windows stays visible until "Hide the taskbar of Windows" is swit
 
 Start also answers sentences: `5 kg in pounds`, `50 usd to jod`, `timer 10 minutes`, `remind me tomorrow at 5 to call`,
 `shut down in 20 minutes`, `volume 30`, and the same in Arabic. Options are in Settings, Daily helpers.
-`work mode`, `normal mode` and `night light` work as well; what a mode does is chosen in Settings, Modes and night light.
+`work mode`, `normal mode`, `night light` and `adhkar` work as well; what a mode does is chosen in Settings, Modes and night light.
 
 All shortcuts can be seen and changed in Settings, Shortcuts.
 

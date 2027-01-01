@@ -287,7 +287,13 @@ fn clock(ui: &mut Ui, cx: &mut Cx, r: Rect) {
 fn pray(ui: &mut Ui, cx: &mut Cx, r: Rect) {
     let (ar, t) = (cx.ar(), ui.t.clone());
     ui.icon("sunset", r.x, r.y + 32.0, 20.0, t.warn);
-    ui.text(rect(r.x + 32.0, r.y + 20.0, 160.0, 24.0), cx.t("Next prayer", "الصلاة القادمة"), t.body());
+    use dusk_core::faith::What;
+    let head = match cx.fast() {
+        Some(f) if f.what == What::Iftar && cx.prayer.as_ref().is_some_and(|p| p.next == 4) => cx.t("Iftar", "الإفطار").to_string(),
+        Some(f) if f.what == What::Suhoor && cx.prayer.as_ref().is_some_and(|p| p.next == 0) => format!("{} {}", cx.t("Imsak", "الإمساك"), cx.clock(f.at)),
+        _ => cx.t("Next prayer", "الصلاة القادمة").to_string(),
+    };
+    ui.text(rect(r.x + 32.0, r.y + 20.0, 160.0, 24.0), &head, t.body());
     let Some(p) = cx.prayer.clone() else {
         ui.text(rect(r.x, r.y + 54.0, r.w, 40.0), cx.t("Choose your town to see the prayer times.", "اختر مدينتك لعرض أوقات الصلاة."), t.small().wrap());
         if ui.button(id("town", 0), rect(r.x, r.y + 102.0, 150.0, 34.0), "globe", cx.t("Choose town", "اختيار المدينة"), Btn::Glass) {

@@ -103,6 +103,30 @@ settings!(Prayer {
     notify_before: i32 = 10,
     hijri_shift: i32 = 0,
 });
+settings!(Ramadan {
+    /// "auto" goes by the Hijri date, "on" and "off" do not ask it.
+    mode: String = "auto".into(),
+    /// The countdown in the bar: "all" day, "near" (the last hour) or "off".
+    bar: String = "all".into(),
+    /// Minutes before Fajr.
+    imsak: i32 = 10,
+    tell: bool = true,
+    /// Minutes after Isha; 0 is none.
+    tarawih: i32 = 20,
+});
+settings!(
+    /// A card at their time. Off until it is wanted, as in Barq.
+    Adhkar {
+        on: bool = false,
+        morning: bool = true,
+        evening: bool = true,
+        /// Minutes.
+        after_fajr: i32 = 20,
+        after_asr: i32 = 20,
+        /// The middle of the card on the desktop, once it was moved.
+        at: Option<[i32; 2]> = None,
+    }
+);
 settings!(Weather { on: bool = false, fahrenheit: bool = false });
 settings!(Zones {
     on: bool = true,
@@ -258,6 +282,8 @@ settings!(Config {
     /// No songs, hints and offers; what was asked for (timers, reminders, prayers) still comes.
     quiet: bool = false,
     night: Night = Night::default(),
+    ramadan: Ramadan = Ramadan::default(),
+    adhkar: Adhkar = Adhkar::default(),
     modes: Modes = Modes::default(),
     /// By the stable name of the display, so they come back with it.
     displays: BTreeMap<String, Display> = BTreeMap::new(),
@@ -345,6 +371,8 @@ impl Config {
         let n = &mut self.night;
         n.warm = num(n.warm, 0.05, 1.0, 0.5);
         (n.from, n.to, n.slow) = (n.from.rem_euclid(1440), n.to.rem_euclid(1440), n.slow.clamp(0, 120));
+        (self.ramadan.imsak, self.ramadan.tarawih) = (self.ramadan.imsak.clamp(0, 30), self.ramadan.tarawih.clamp(0, 120));
+        (self.adhkar.after_fajr, self.adhkar.after_asr) = (self.adhkar.after_fajr.clamp(0, 120), self.adhkar.after_asr.clamp(0, 120));
         self.modes.list.retain(|m| !m.id.is_empty());
         self.modes.list.truncate(9);
         self.zones.gap = self.zones.gap.clamp(0, 80);

@@ -25,6 +25,7 @@ public static class W {
   public static string Place(IntPtr h) { R r; GetWindowRect(h, out r); return r.l + "," + r.t + " " + (r.r - r.l) + "x" + (r.b - r.t); }
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+  public static void Button(bool down) { mouse_event(down ? 2u : 4u, 0, 0, 0, IntPtr.Zero); }
   public static void Nudge() { mouse_event(1, 1, 1, 0, IntPtr.Zero); mouse_event(1, -3, -3, 0, IntPtr.Zero); }
   [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateDC(string d, string n, string o, IntPtr i);
   [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr h);
@@ -56,7 +57,7 @@ New-Item -ItemType Directory (Join-Path $tmp 'data') | Out-Null
 $pic = Join-Path $tmp 'mode.png'
 $i = New-Object System.Drawing.Bitmap 64, 64; $g = [System.Drawing.Graphics]::FromImage($i); $g.Clear([System.Drawing.Color]::DarkGreen); $i.Save($pic); $g.Dispose(); $i.Dispose()
 $modes = "[modes]`n[[modes.list]]`nid = 'work'`nicon = 'briefcase'`nlook = 'light'`nquiet = true`nwall = '$pic'`n[[modes.list.apps]]`nname = 'Character Map'`npath = '$env:SystemRoot\System32\charmap.exe'`n[[modes.list.apps.spots]]`nat = [100, 200, 400, 500]`n"
-"$modes[daily]`ncorners = ['start', '', '', '']`nsound = false" | Set-Content (Join-Path $tmp 'data\dusk.toml') -Encoding utf8NoBOM
+"$modes[ramadan]`nmode = 'on'`n[prayer.place]`nname = 'Amman'`nlat = 31.95`nlon = 35.93`n[daily]`ncorners = ['start', '', '', '']`nsound = false" | Set-Content (Join-Path $tmp 'data\dusk.toml') -Encoding utf8NoBOM
 $p = Start-Process (Join-Path $tmp 'dusk.exe') -PassThru
 Start-Sleep 8
 Check 'starts and keeps running' (-not $p.HasExited)
@@ -121,6 +122,25 @@ Check 'Start is closed' (-not (There 'start'))
 [void][W]::SetCursorPos(0, 0); [W]::Nudge(); Pump 1500
 Check 'a corner of the screen opens Start' (There 'start')
 [W]::Keys(0x1B); [void][W]::SetCursorPos(400, 400); Pump 800
+# ---- the adhkar: counted with the mouse, moved, and away again
+[W]::Keys(0x11, 0x12, 0x20); Pump 1500
+[System.Windows.Forms.SendKeys]::SendWait('morning adhkar'); Pump 900; [W]::Keys(0x0D); Pump 1800; Shot 'live-adhkar'
+$card = [W]::FindWindow('DuskWindow', 'Morning adhkar')
+Check 'the card of the adhkar comes, and the keyboard stays where it was' ($card -ne [IntPtr]::Zero -and [W]::GetForegroundWindow() -ne $card)
+if ($card -ne [IntPtr]::Zero) {
+    $r = New-Object W+R; [void][W]::GetWindowRect($card, [ref]$r); $x = [int](($r.l + $r.r) / 2); $y = [int](($r.t + $r.b) / 2)
+    [void][W]::SetCursorPos($x, $y); Pump 200
+    1..4 | ForEach-Object { [W]::Button($true); Pump 40; [W]::Button($false); Pump 60 } # as fast as somebody who counts
+    Pump 600; $said = Get-Content (Join-Path $tmp 'data\adhkar.txt') -TotalCount 1; Shot 'live-adhkar-4'
+    Check "counts every click, also fast ones (after four it says '$said')" ($said -match ' 2 0 0$')
+    $a = [W]::Place($card); [W]::Button($true); Pump 100; 1..10 | ForEach-Object { [void][W]::SetCursorPos($x - 15 * $_, $y - 8 * $_); Pump 30 }; [W]::Button($false); Pump 800
+    $b = [W]::Place($card); $after = Get-Content (Join-Path $tmp 'data\adhkar.txt') -TotalCount 1; Shot 'live-adhkar-moved'
+    Check "can be moved, which does not count ($a to $b)" ($a -ne $b -and $after -eq $said -and (Get-Content (Join-Path $tmp 'data\dusk.toml') -Raw) -match '(?s)\[adhkar\].*?\nat = \[')
+    [void][W]::GetWindowRect($card, [ref]$r); $k = ($r.r - $r.l) / 416
+    [void][W]::SetCursorPos([int]($r.l + 51 * $k), [int]($r.t + 48 * $k)); Pump 200; [W]::Button($true); Pump 60; [W]::Button($false); Pump 1500
+    Check 'its cross sends it away' (-not (There 'Morning adhkar'))
+    [void][W]::SetCursorPos(400, 400); Pump 300
+}
 # ---- a mode, and back
 $cfg = Join-Path $tmp 'data\dusk.toml'
 $disp = [System.Windows.Forms.Screen]::PrimaryScreen.DeviceName; $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea

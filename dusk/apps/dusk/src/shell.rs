@@ -40,6 +40,9 @@ pub enum Act {
     CloseMe,
     MinimizeMe,
     MaximizeMe,
+    /// The window that gave the command goes along with the mouse, and was let go.
+    MoveMe(i32, i32),
+    Moved,
     CloseNamed(&'static str),
     Activate(isize),
     Minimize(isize),
@@ -135,6 +138,8 @@ pub struct Cx {
     pub th: Theme,
     pub now: Now,
     pub hijri: Day,
+    /// The day it was asked for, with the days that are added.
+    hijri_of: Day,
     pub prayer: Option<Status>,
     pub screens: Vec<Screen>,
     pub wins: Vec<Win>,
@@ -177,6 +182,7 @@ pub struct Cx {
     pub alerted: Option<Instant>,
     pub daily: crate::daily::State,
     pub modes: crate::modes::State,
+    pub faith: crate::faith::State,
     /// Safe mode, or only a picture is made: nothing in Windows is changed.
     pub hands_off: bool,
 }
@@ -187,6 +193,7 @@ impl Cx {
             th,
             now: Now::default(),
             hijri: Day::default(),
+            hijri_of: Day::default(),
             prayer: None,
             screens,
             wins: vec![],
@@ -223,6 +230,7 @@ impl Cx {
             alerted: None,
             daily: Default::default(),
             modes: Default::default(),
+            faith: Default::default(),
             hands_off: false,
         }
     }
@@ -273,10 +281,13 @@ impl Cx {
     }
     pub fn refresh_time(&mut self) {
         let n = session::now();
-        if n.day != self.now.day || self.hijri == Day::default() {
-            self.hijri = session::hijri(n.day.plus(self.cfg.prayer.hijri_shift as i64));
+        let day = n.day.plus(self.cfg.prayer.hijri_shift as i64);
+        if self.hijri_of != day {
+            (self.hijri, self.hijri_of) = (session::hijri(day), day);
         }
         self.now = n;
+        self.refresh_fasting();
+        let mut fajr = 0;
         self.prayer = self.place().map(|p| {
             let c = &self.cfg.prayer;
             let m = prayer::method(if c.method.is_empty() { prayer::method_of_zone(&session::zone_name()).unwrap_or("mwl") } else { &c.method });
@@ -285,8 +296,11 @@ impl Cx {
                 t.iter_mut().zip(c.adjust).for_each(|(a, b)| *a += b);
                 t
             };
-            prayer::status(of(n.day), of(n.day.plus(1)), of(n.day.plus(-1))[5], n.sec)
+            let next = of(n.day.plus(1));
+            fajr = next[0];
+            prayer::status(of(n.day), next, of(n.day.plus(-1))[5], n.sec)
         });
+        self.faith.fajr = fajr;
     }
     /// The name under which the picture of a program lies; asks for it if it is not there yet.
     pub fn icon(&mut self, g: &Gfx, target: &str) -> String {
@@ -703,6 +717,23 @@ impl Shell {
             }
             Act::MinimizeMe => wins::minimize(me),
             Act::MaximizeMe => wins::maximize(me, !self.cx.my_max),
+            Act::MoveMe(x, y) => {
+                if let Some(i) = self.find(me) {
+                    let r = self.surfs[i].win.rect;
+                    self.surfs[i].place(PxRect::new(x, y, r.w, r.h));
+                }
+            }
+            Act::Moved => {
+                let Some(i) = self.find(me) else { return };
+                let r = self.surfs[i].win.rect;
+                self.cx.cfg.adhkar.at = Some([r.x + r.w / 2, r.y + r.h / 2]);
+                self.run(Act::Saved, me);
+                let (screen, r) = crate::faith::place(&self.cx, |s| self.scale(s));
+                let k = self.scale(self.cx.screen(screen));
+                let s = &mut self.surfs[i];
+                (s.screen, s.scale) = (screen, k);
+                s.place(r);
+            }
             Act::CloseNamed(n) => {
                 if let Some(i) = self.surfs.iter().position(|s| s.name == n && !s.closing) {
                     self.close(i);
@@ -942,6 +973,7 @@ impl Shell {
         self.surfs.retain(|s| !(s.closing && s.show.x <= 0.004));
         self.toast();
         self.notices();
+        self.adhkar();
         busy || !self.cx.redraw.is_empty()
     }
     fn draw(&mut self, i: usize) -> bool {
@@ -1058,6 +1090,29 @@ impl Shell {
             s.title = title;
         }
         self.cx.redraw.insert("notice");
+    }
+    /// The card of the adhkar comes and goes as `faith` wants it.
+    fn adhkar(&mut self) {
+        if self.cx.gaming {
+            return;
+        }
+        let there = self.surfs.iter().position(|s| s.name == "adhkar" && !s.closing);
+        let title = self.cx.faith.card.map(|p| crate::faith::name(p, false));
+        if let Some(i) = there {
+            if title == Some(self.surfs[i].title.as_str()) {
+                return;
+            }
+            self.close(i);
+            self.cx.redraw.insert("adhkar");
+        }
+        let (Some(title), Some(p)) = (title, self.cx.faith.card) else { return };
+        let (screen, r) = crate::faith::place(&self.cx, |s| self.scale(s));
+        let s = self.cx.screen(screen).clone();
+        let i = self.add("adhkar", Kind::Shell, title, r, &s, Box::new(crate::faith::Card::new(p)));
+        if let Some(s) = self.surfs.get_mut(i) {
+            s.title = title.into();
+        }
+        self.cx.redraw.insert("adhkar");
     }
     fn toast(&mut self) {
         if self.cx.gaming {
@@ -1279,6 +1334,7 @@ impl Shell {
         }
         crate::daily::second(&mut self.cx);
         crate::modes::second(&mut self.cx);
+        crate::faith::second(&mut self.cx);
         if full {
             return;
         }
