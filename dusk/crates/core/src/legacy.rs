@@ -33,6 +33,19 @@ pub fn import(dir: &Path, c: &mut Config) -> Vec<&'static str> {
     }
     c.prayer.hijri_shift = num("hijri.shift").unwrap_or(0.0).clamp(-3.0, 3.0) as i32;
     c.weather.fahrenheit = v.get("weather.unit") == Some(&"f");
+    c.money.on = on("money.on", false);
+    for (k, to) in [("money.home", &mut c.money.home), ("money.second", &mut c.money.second)] {
+        if let Some(m) = v.get(k).map(|s| s.to_uppercase()).filter(|m| crate::money::CURRENCIES.iter().any(|c| c.0 == m)) {
+            *to = m;
+        }
+    }
+    c.clipboard.on = on("clip.on", true);
+    c.clipboard.paste = on("clip.paste", true);
+    let cities: Vec<String> = v.get("city.list").unwrap_or(&"").split(',').map(|s| s.trim().to_string()).filter(|c| crate::cities::by_id(c).is_some()).collect();
+    if !cities.is_empty() {
+        c.daily.cities = cities;
+        did.push("cities");
+    }
     if let Some(p) = v.get("dock.pins") {
         // "name>target>args>#key|..."
         let pins: Vec<Pin> = p
@@ -63,14 +76,15 @@ mod tests {
     fn takes_over_a_barq_folder() {
         let d = std::env::temp_dir().join(format!("dusk-legacy-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("barq.ini"), "# Barq\r\nweather.lat=32.07\r\nweather.lon=36.09\r\nweather.city=الزرقاء\r\npray.fix2=3\r\npray.method=jordan\r\ndock.pins=Code>C:\\code.exe>-n>#code|Start>barq:start\r\n").unwrap();
+        std::fs::write(d.join("barq.ini"), "# Barq\r\nweather.lat=32.07\r\nweather.lon=36.09\r\nweather.city=الزرقاء\r\npray.fix2=3\r\npray.method=jordan\r\nmoney.on=1\r\nmoney.home=eur\r\ncity.list=tokyo, nowhere,cairo\r\ndock.pins=Code>C:\\code.exe>-n>#code|Start>barq:start\r\n").unwrap();
         std::fs::write(d.join("todo.txt"), "x done\n- مهمة\n- \n").unwrap();
         let mut c = Config::default();
         let did = import(&d, &mut c);
-        assert_eq!(did, ["town", "prayer method", "dock", "to-dos"]);
+        assert_eq!(did, ["town", "prayer method", "cities", "dock", "to-dos"]);
         assert_eq!((c.prayer.place.name.as_str(), c.prayer.adjust[2]), ("الزرقاء", 3));
         assert_eq!(c.pins[1], Pin { name: "Code".into(), target: "C:\\code.exe".into(), args: "-n".into() });
         assert_eq!(c.notes, [Note { text: "done".into(), done: true }, Note { text: "مهمة".into(), done: false }]);
+        assert_eq!((c.money.on, c.money.home.as_str(), c.daily.cities.len()), (true, "EUR", 2));
         assert!(import(Path::new("/nowhere"), &mut c).is_empty());
     }
 }
