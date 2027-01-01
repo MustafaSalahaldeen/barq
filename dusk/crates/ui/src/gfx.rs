@@ -525,13 +525,19 @@ impl Gfx {
         if t.is_empty() {
             return 0.0;
         }
-        let Some((l, ..)) = self.layout(t, s, 1e4) else { return 0.0 };
+        let Some((l, w, _)) = self.layout(t, s, 1e4) else { return 0.0 };
         let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
-        unsafe {
+        let ok = unsafe {
             let _ = l.SetTextAlignment(if dusk_core::text::is_rtl(t) { DWRITE_TEXT_ALIGNMENT_TRAILING } else { DWRITE_TEXT_ALIGNMENT_LEADING });
-            let _ = l.HitTestTextPosition(i as u32, false, &mut x, &mut y, &mut m);
+            l.HitTestTextPosition(i as u32, false, &mut x, &mut y, &mut m).is_ok()
+        };
+        if ok {
+            return x;
         }
-        x
+        // Wine cannot tell. The text before it is as wide as it is, as long as there is one direction.
+        let before: String = String::from_utf16_lossy(&t.encode_utf16().take(i).collect::<Vec<_>>());
+        let b = if before.is_empty() { 0.0 } else { self.layout(&before, s, 1e4).map_or(0.0, |l| l.1) };
+        if dusk_core::text::is_rtl(t) { w - b } else { b }
     }
     /// Which letter is there.
     pub fn letter_at(&mut self, t: &str, s: &Style, x: f32) -> usize {
@@ -540,9 +546,13 @@ impl Gfx {
         }
         let Some((l, ..)) = self.layout(t, s, 1e4) else { return 0 };
         let (mut after, mut inside, mut m) = (BOOL(0), BOOL(0), DWRITE_HIT_TEST_METRICS::default());
-        unsafe {
+        let ok = unsafe {
             let _ = l.SetTextAlignment(if dusk_core::text::is_rtl(t) { DWRITE_TEXT_ALIGNMENT_TRAILING } else { DWRITE_TEXT_ALIGNMENT_LEADING });
-            let _ = l.HitTestPoint(x, s.size / 2.0, &mut after, &mut inside, &mut m);
+            l.HitTestPoint(x, s.size / 2.0, &mut after, &mut inside, &mut m).is_ok()
+        };
+        if !ok {
+            let n = t.encode_utf16().count();
+            return (0..=n).min_by_key(|i| ((self.caret_x(t, s, *i) - x).abs() * 10.0) as i32).unwrap_or(0);
         }
         m.textPosition as usize + if after.as_bool() { m.length as usize } else { 0 }
     }

@@ -97,6 +97,7 @@ pub struct Mem {
     active: Option<Id>,
     grab: (f32, f32),
     pub focus: Option<Id>,
+    wish: Option<Id>,
     /// The keyboard was used last, so it is shown where it is.
     pub keyboard: bool,
     targets: HashMap<Id, f32>,
@@ -253,7 +254,9 @@ impl<'a> Ui<'a> {
         if !self.inp.down {
             m.active = None;
         }
-        if !m.hits.iter().any(|h| Some(h.id) == m.focus) {
+        // What was given the focus just now may be drawn for the first time in the next frame.
+        let wish = m.wish.take();
+        if m.focus != wish && !m.hits.iter().any(|h| Some(h.id) == m.focus) {
             m.focus = None;
         }
         // Something else may have come under a mouse that did not move.
@@ -344,6 +347,8 @@ impl<'a> Ui<'a> {
     }
     pub fn focus(&mut self, id: Id) {
         self.mem.focus = Some(id);
+        self.mem.wish = Some(id);
+        self.again();
     }
     /// Draw once more, all of it.
     pub fn again(&mut self) {

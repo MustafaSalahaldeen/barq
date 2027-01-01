@@ -366,6 +366,7 @@ impl Shell {
     pub fn new(offline: Option<(Config, Vec<Screen>)>) -> Result<Shell, String> {
         window::register();
         let host = Window::new(Kind::Host, "", PxRect::new(0, 0, 0, 0)).map_err(|e| e.to_string())?;
+        dusk_platform::input::own_clipboard(host.hwnd);
         let (tx, later) = channel();
         let work = Worker::new(tx, host.hwnd);
         let file = util::data_dir().join("dusk.toml");

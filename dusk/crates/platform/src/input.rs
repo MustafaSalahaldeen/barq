@@ -127,12 +127,18 @@ pub fn set_layout(id: isize, window: isize) {
     }
 }
 
+/// What is copied has to belong to a window; without one Windows refuses it.
+static OWNER: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+pub fn own_clipboard(w: isize) {
+    OWNER.store(w, std::sync::atomic::Ordering::Relaxed);
+}
 struct Clip;
 impl Clip {
     fn open() -> Option<Clip> {
         (0..5).find_map(|i| {
             // SAFETY: closed in drop.
-            let ok = unsafe { OpenClipboard(None).is_ok() };
+            let w = OWNER.load(std::sync::atomic::Ordering::Relaxed);
+            let ok = unsafe { OpenClipboard((w != 0).then_some(HWND(w as _))).is_ok() };
             if !ok && i < 4 {
                 std::thread::sleep(std::time::Duration::from_millis(8));
             }
@@ -198,12 +204,12 @@ pub fn set_clipboard_files(paths: &[String], cut: bool) -> bool {
     };
     put(CF_HDROP.0 as u32, &b).and_then(|_| put(f, &if cut { 2u32 } else { 5 }.to_le_bytes())).is_some()
 }
-/// Files and whether they were cut.
 /// A look without opening it, cheap enough for every frame.
 pub fn has_files() -> bool {
     // SAFETY: a plain question.
     unsafe { IsClipboardFormatAvailable(CF_HDROP.0 as u32).is_ok() }
 }
+/// Files and whether they were cut.
 pub fn clipboard_files() -> Option<(Vec<String>, bool)> {
     use windows::Win32::UI::Shell::{DragQueryFileW, HDROP};
     let _c = Clip::open()?;
