@@ -9,6 +9,13 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::*;
 
+/// What bars of all kinds leave free right now.
+pub fn work(screen: isize) -> Option<PxRect> {
+    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: a handle that is no longer valid only makes the call fail.
+    unsafe { GetMonitorInfoW(HMONITOR(screen as _), &mut i).as_bool() }.then(|| px(&i.rcWork))
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Screen {
     /// HMONITOR, valid until the displays change.

@@ -18,7 +18,8 @@ pub fn place(s: &Screen, k: f32, cx: &Cx) -> PxRect {
     let room = (s.full.w as f32 / k - 24.0).max(200.0);
     let w = (n * (i * 1.33) + 3.0 * 22.0 + 60.0 + i * 3.0).min(room);
     let (w, h) = ((w * k).round() as i32, ((TOP + H * i / 45.0 + LOW) * k).round() as i32);
-    PxRect::new(s.full.x + (s.full.w - w) / 2, s.full.b() - h, w, h)
+    // Above the taskbar of Windows, as long as that is there.
+    PxRect::new(s.full.x + (s.full.w - w) / 2, s.work.b() - h, w, h)
 }
 
 #[derive(Clone)]

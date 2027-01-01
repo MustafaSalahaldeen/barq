@@ -1576,7 +1576,7 @@ impl Files {
                 let mut v = vec![(cx.t("Location", "الموقع"), place)];
                 if let Some((w, h)) = p.dim {
                     v.push((cx.t("Dimensions", "الأبعاد"), format!("{w} × {h} px")));
-                } else {
+                } else if !one || p.item.dir {
                     v.push((cx.t("Contains", "المحتوى"), p.size.map_or("…".into(), |s| format!("{} {}", text::thousands(s.1), cx.t("files", "ملفات")))));
                 }
                 v.push((if p.item.origin.is_some() { cx.t("Date deleted", "تاريخ الحذف") } else { cx.t("Modified", "التعديل") }, when(cx, &p.item)));

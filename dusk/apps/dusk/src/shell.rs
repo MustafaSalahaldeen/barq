@@ -1152,6 +1152,12 @@ impl Shell {
         if self.cx.cfg.general.hide_taskbar && !self.offline {
             taskbar::hide();
         }
+        for s in self.cx.screens.iter_mut().filter(|_| !self.offline) {
+            if let Some(w) = screens::work(s.handle).filter(|w| *w != s.work) {
+                s.work = w;
+                self.cx.redraw.insert("dock");
+            }
+        }
         let l = dusk_platform::input::layout_now();
         if l != self.cx.layout && l.id != 0 {
             self.cx.layout = l;
@@ -1191,7 +1197,7 @@ impl Shell {
         }
         v.retain(|w| !w.path.starts_with("dusk:") || self.surfs.iter().any(|s| s.win.hwnd == w.hwnd && s.win.kind == Kind::App));
         let f = wins::foreground();
-        let front = if v.iter().any(|w| w.hwnd == f) {
+        let front = if v.iter().any(|w| w.hwnd == f && !w.minimized) {
             f
         } else if self.surfs.iter().any(|s| s.win.hwnd == f) {
             self.cx.front

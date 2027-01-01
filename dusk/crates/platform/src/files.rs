@@ -803,14 +803,21 @@ pub fn share(w: isize, title: &str, files: Shared) -> bool {
     };
     run().is_ok()
 }
+/// The `tar` of Windows itself. The one that comes first in the search path may be another, which knows no zip files.
+fn tar() -> std::path::PathBuf {
+    let mut b = [0u16; 260];
+    // SAFETY: the buffer's length goes along.
+    let n = unsafe { windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut b)) } as usize;
+    std::path::PathBuf::from(String::from_utf16_lossy(&b[..n.min(b.len())])).join("tar.exe")
+}
 /// Zip files with the `tar` that Windows 11 ships.
 pub fn archive(extract: bool, zip: &str, dir: &str, names: &[String]) -> std::result::Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let mut c = std::process::Command::new("tar.exe");
+    let mut c = std::process::Command::new(tar());
     if extract {
         c.args(["-xf", zip, "-C", dir]);
     } else {
-        c.args(["-a", "-cf", zip, "-C", dir, "--"]).args(names);
+        c.args(["-a", "-cf", zip, "-C", dir, "--"]).args(names.iter().map(|n| format!("./{n}"))); // "@name" alone would mean something else
     }
     let o = c.creation_flags(0x0800_0000).output().map_err(|e| e.to_string())?;
     if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("The archive could not be read").to_string()) }
@@ -982,5 +989,21 @@ mod tests {
         });
         assert_eq!((n.get(), folder_size(&d.p("from"), &never)), (1, (5, 1)));
         assert_eq!(list(&d.p("nowhere")).err(), Some(Trouble::Missing));
+    }
+    #[test]
+    fn packs_and_unpacks() {
+        if !tar().exists() {
+            return eprintln!("no tar.exe here (Wine): not tested");
+        }
+        let d = Dir::new("zip");
+        d.put("from\\a b.txt", "one");
+        d.put("from\\@at.txt", "two");
+        let zip = d.p("x.zip");
+        archive(false, &zip, &d.p("from"), &["a b.txt".into(), "@at.txt".into()]).unwrap();
+        assert_eq!(&fs::read(&zip).unwrap()[..2], b"PK");
+        archive(true, &zip, &d.p("to"), &[]).unwrap();
+        assert_eq!((d.read("to\\a b.txt"), d.read("to\\@at.txt")), ("one".into(), "two".into()));
+        d.put("bad.zip", "nothing");
+        assert!(archive(true, &d.p("bad.zip"), &d.p("to"), &[]).is_err());
     }
 }

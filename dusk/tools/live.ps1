@@ -13,6 +13,16 @@ using System; using System.Runtime.InteropServices;
 public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr x);
+  public struct R { public int l, t, r, b; }
+  public static void Keys(params byte[] k) {
+    foreach (byte b in k) keybd_event(b, 0, 0, IntPtr.Zero);
+    Array.Reverse(k); foreach (byte b in k) keybd_event(b, 0, 2, IntPtr.Zero);
+  }
+  public static string Place(IntPtr h) { R r; GetWindowRect(h, out r); return r.l + "," + r.t + " " + (r.r - r.l) + "x" + (r.b - r.t); }
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
 }
 '@
@@ -43,6 +53,20 @@ $cpu = ($p.TotalProcessorTime - $a).TotalSeconds / ((Get-Date) - $t).TotalSecond
 Say ('at rest: {0:N2} % of the processor, {1:N0} MB working set, {2:N0} MB private, {3} handles' -f $cpu, ($p.WorkingSet64 / 1MB), ($p.PrivateMemorySize64 / 1MB), $p.HandleCount)
 $second = Start-Process (Join-Path $tmp 'dusk.exe') -PassThru
 Check 'a second one ends at once' ($second.WaitForExit(5000))
+# ---- with the window of another program
+[W]::Keys(0x11, 0x12, 0x20); Start-Sleep 2; Shot 'live-start'; [W]::Keys(0x1B); Start-Sleep 1
+$n = Start-Process charmap.exe -PassThru; $m = Start-Process mspaint.exe -PassThru
+Start-Sleep 5
+$n.Refresh(); $w = $n.MainWindowHandle; [void][W]::SetForegroundWindow($w); Start-Sleep 1
+[W]::Keys(0x11, 0x12, 0x09); Start-Sleep 2; Shot 'live-windows'; [W]::Keys(0x1B); Start-Sleep 1
+$m.Refresh(); $w = $m.MainWindowHandle
+if ($w -ne [IntPtr]::Zero) {
+    [void][W]::SetForegroundWindow($w); Start-Sleep 1
+    $a = [W]::Place($w); [W]::Keys(0x11, 0x12, 0x27); Start-Sleep 2; $b = [W]::Place($w); Shot 'live-zone'
+    Say "a window of another program went from $a to $b"
+    Check 'moves a window into a zone by keyboard' ($a -ne $b)
+} else { Say 'no window of another program to move' }
+$n, $m | Stop-Process -ErrorAction SilentlyContinue
 # ---- the worst case: killed while the taskbar of Windows is hidden
 $host_ = [W]::FindWindow('DuskWindow', 'Dusk host')
 Check 'answers to its name' ($host_ -ne [IntPtr]::Zero)
