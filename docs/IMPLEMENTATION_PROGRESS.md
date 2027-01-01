@@ -36,8 +36,9 @@ Statuses: Not started, In progress, Implemented, Tested, Verified, Blocked.
 | 13 | Taskbar hidden, Dusk killed, taskbar back | Verified | |
 | 13 | Safe mode, recovery window | Tested | |
 | 15 | Start: units, currencies, plain-word commands, reminders | Tested | Barq's own example sentences are the tests |
-| 15 | Timer, focus, stopwatch, reminders, switching off later | Tested | |
-| 15 | Clipboard history, plain paste, wrong keyboard, hot corners | In progress | Checked by `tools/live.ps1` on Windows |
+| 15 | Timer | Verified | |
+| 15 | Focus, stopwatch, reminders, switching off later | Tested | The PC was never really switched off by it |
+| 15 | Clipboard history, plain paste, wrong keyboard, hot corners | Verified | In the text box of another program |
 | 15 | World clocks, photo card, changes shown in the bar | Tested | |
 | 15 | Brightness, camera and microphone in use, End task, new startup programs, sound | Implemented | The test PCs have no such display, camera or sound |
 | 14 | Daily use on the three-display PC | Not started | Needs that PC |

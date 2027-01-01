@@ -35,11 +35,11 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | New startup programs | `newcomers.cpp` | `daily.rs`; Task Manager, Startup | Wine | Looks every five minutes |
 | Commands in plain words | `orders.cpp` | `core/orders.rs` | tests, Wine | Without dimming the other screens, which Dusk does not have |
 | Photo cards | `photo.cpp` | `desk.rs` | Wine | One folder, a new picture every ten minutes |
-| Pasting without formats | `plain.cpp` | `core/clips.rs`, `platform/paste.rs` | tests | The clipboard holds only the text afterwards |
+| Pasting without formats | `plain.cpp` | `core/clips.rs`, `platform/paste.rs` | tests, Windows | The clipboard holds only the text afterwards |
 | Reminders in plain words | `remind.cpp` | `core/remind.rs`, `daily.rs` | tests, Wine | Reminders of Barq are taken over the first time |
 | End task from the dock | `stop.cpp` | Dock menu, asks first | Implemented | What Windows needs is refused |
-| Timers and stopwatch | `timers.cpp` | `daily.rs` | Wine | One timer at a time |
-| Wrong keyboard language | `twist.cpp` | `core/twist.rs`, `platform/paste.rs` | tests | Not in consoles |
+| Timers and stopwatch | `timers.cpp` | `daily.rs` | Wine, Windows | One timer at a time |
+| Wrong keyboard language | `twist.cpp` | `core/twist.rs`, `platform/paste.rs` | tests, Windows | Not in consoles |
 | Units in Start | `units.cpp` | `core/units.rs` | tests, Wine |  |
 | Who has the camera or microphone | `uses.cpp` | `platform/uses.rs`, upper bar | tests | Never seen with a real camera |
 
