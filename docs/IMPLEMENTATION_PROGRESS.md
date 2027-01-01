@@ -46,7 +46,7 @@ Statuses: Not started, In progress, Implemented, Tested, Verified, Blocked.
 | 16 | Modes: volume | Implemented | The test PCs have no sound |
 | 16 | Night light, and the colors back after a crash | Verified | The color table of one display was read; nobody has looked at it yet. Maghrib to Fajr is covered by tests |
 | 17 | Ramadan: countdown to iftar and imsak, notices for imsak and tarawih | Tested | Under Wine with shifted times; a real Ramadan has not come yet |
-| 17 | Adhkar: card, counting, moving it | In progress | `tools/live.ps1` tries it on Windows |
+| 17 | Adhkar: card, counting, moving it | Verified | Opened from Start; coming by itself at its time was seen under Wine |
 | 14 | Daily use on the three-display PC | Not started | Needs that PC |
 
 ## Measured

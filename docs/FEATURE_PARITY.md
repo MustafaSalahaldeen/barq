@@ -22,7 +22,7 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Search in the settings | `lookup.cpp` | `settings.rs` | Wine |  |
 | Start, host window, heartbeat | `main.cpp` | `main.rs`, `shell.rs` | Wine |  |
 | Prayer times, Hijri date | `pray.cpp` | `core/prayer.rs`, `core/dates.rs` | tests, Wine | Same formulas and checks |
-| Ramadan, adhkar | `day.cpp` | `core/faith.rs`, `faith.rs` | tests, Wine | The same texts. Nothing is drawn over games: what is said at imsak waits until the game ends, or falls away after Fajr |
+| Ramadan, adhkar | `day.cpp` | `core/faith.rs`, `faith.rs` | tests, Wine; the card on Windows | The same texts. Nothing is drawn over games: what is said at imsak waits until the game ends, or falls away after Fajr |
 | Settings | `settings.cpp` | `settings.rs` | Wine | Own options of Dusk; adds profiles, import and export |
 | Virtual desktops | `spaces.cpp` | Screen navigator | Wine | Other programs' windows cannot be moved between desktops |
 | Load, sound, screens, time | `sys.cpp` | `platform/stats.rs`, `media.rs`, `screens.rs`, `session.rs` | tests, Wine |  |
