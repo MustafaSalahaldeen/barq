@@ -78,7 +78,10 @@ function There($title) { [W]::FindWindow('DuskWindow', $title) -ne [IntPtr]::Zer
 $form = New-Object System.Windows.Forms.Form; $form.Text = 'Text box'; $form.TopMost = $true; $form.Width = 500
 $box = New-Object System.Windows.Forms.TextBox; $box.Dock = 'Fill'; $form.Controls.Add($box)
 $form.Show(); Pump 500
-function Front($text) { $box.Text = $text; [void][W]::SetForegroundWindow($form.Handle); $form.Activate(); [void]$box.Focus(); $box.SelectAll(); Pump 1500 }
+function Front($text) { $box.Text = $text; [void][W]::SetForegroundWindow($form.Handle); $form.Activate(); [void]$box.Focus(); $box.SelectAll(); Pump 600
+    if ([W]::GetForegroundWindow() -ne $form.Handle) { [W]::Keys(0x12); [void][W]::SetForegroundWindow($form.Handle); Pump 600 }
+    if ([W]::GetForegroundWindow() -ne $form.Handle) { Say 'the text box did not come to the front' }
+    $box.SelectAll(); Pump 200 }
 [System.Windows.Forms.Clipboard]::SetText('the first'); Pump 700
 [System.Windows.Forms.Clipboard]::SetText('the second'); Pump 700
 Front ''

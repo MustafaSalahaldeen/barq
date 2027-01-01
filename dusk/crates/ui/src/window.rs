@@ -225,10 +225,12 @@ impl Window {
     pub fn show(&mut self, front: bool) {
         if !self.shown {
             self.shown = true;
+            OURS.set(true); // where it is while it comes in is not where it belongs
             // SAFETY: our own window.
             unsafe {
                 let _ = ShowWindow(self.h(), if front { SW_SHOW } else { SW_SHOWNA });
             }
+            OURS.set(false);
         }
         if front {
             dusk_platform::wins::activate(self.hwnd);

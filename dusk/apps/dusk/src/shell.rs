@@ -547,6 +547,11 @@ impl Shell {
     fn find(&self, h: isize) -> Option<usize> {
         self.surfs.iter().position(|s| s.win.hwnd == h)
     }
+    /// Where a panel opens that no button belongs to.
+    fn middle(&self) -> i32 {
+        let s = self.under_mouse();
+        s.full.x + s.full.w / 2
+    }
     fn under_mouse(&self) -> Screen {
         let (x, y) = dusk_platform::input::mouse();
         self.cx.screens.iter().find(|s| s.full.has(x, y)).unwrap_or(self.cx.screen(0)).clone()
@@ -663,8 +668,10 @@ impl Shell {
                     Some("bin") => self.app("files", "bin:"),
                     Some("windows") => self.toggle("windows"),
                     Some("displays") => self.toggle("displays"),
-                    Some("clips") => self.toggle("clips"),
-                    Some("timers") => self.toggle("timers"),
+                    Some(n @ ("clips" | "timers")) => {
+                        self.cx.anchor = self.middle();
+                        self.toggle(if n == "clips" { "clips" } else { "timers" });
+                    }
                     Some("zones") => self.run(Act::ZoneEditor, me),
                     _ => {
                         let t = self.cx.t("It could not be opened", "تعذّر الفتح").to_string();
@@ -1200,6 +1207,10 @@ impl Shell {
             Ev::Timer(n) => self.host.timer(n, 0),
             Ev::Hotkey(k) => {
                 self.cx.my_screen = 0;
+                self.cx.anchor = self.middle();
+                // Which window is in front must be true now, not a second ago: text may go there.
+                self.windows_changed = true;
+                self.windows();
                 match self.hot.get(&k) {
                     Some(&"tasks") => self.app("tasks", ""),
                     Some(&"files") => self.app("files", ""),
@@ -1385,7 +1396,8 @@ impl Shell {
                     }
                 }
             }
-            Ev::Placed => {
+            // Only these can be moved by somebody else.
+            Ev::Placed if s.win.kind == Kind::App => {
                 let old = s.win.rect;
                 if s.win.reread() {
                     s.need = true;
