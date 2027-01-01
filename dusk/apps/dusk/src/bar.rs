@@ -1,4 +1,5 @@
 //! The bar at the top: which program is in front, the next prayer, the time, and the way into the panels.
+use crate::daily::{Isle, Phase, digits};
 use crate::shell::{Act, Cx, View};
 use dusk_core::dates::{hijri_month, month_name, weekday_name};
 use dusk_core::prayer;
@@ -56,21 +57,120 @@ impl View for Bar {
         let hij = format!("{} {}", cx.hijri.d, hijri_month(cx.hijri.m, ar));
         let (b2, s2) = (bold.tab(), Style::new(14.0, t.text).weight(450));
         let (w1, w2, w3) = (ui.measure(&clock, &b2), ui.measure(&day, &s2), ui.measure(&hij, &s2));
-        let all = if wide { w1 + 31.0 + w2 + 24.0 + w3 } else { w1 + 24.0 + w2 };
+        let isle = cx.daily.isle.as_ref().map(|i| i.0.clone());
+        let words = match &isle {
+            Some(Isle::Volume(v, mute)) => {
+                if *mute {
+                    cx.t("Sound off", "الصوت مكتوم").into()
+                } else {
+                    format!("{:.0}%", v * 100.0)
+                }
+            }
+            Some(Isle::Mic(mute)) => {
+                if *mute { cx.t("Microphone off", "الميكروفون مكتوم") } else { cx.t("Microphone on", "الميكروفون يعمل") }.into()
+            }
+            Some(Isle::Track(s)) | Some(Isle::Lang(s)) => s.clone(),
+            None => String::new(),
+        };
+        let all = if isle.is_some() {
+            ui.measure(&words, &s2).min(300.0) + 34.0 + if matches!(isle, Some(Isle::Volume(_, false))) { 124.0 } else { 0.0 }
+        } else if wide {
+            w1 + 31.0 + w2 + 24.0 + w3
+        } else {
+            w1 + 24.0 + w2
+        };
+        let all = ui.anim(id("isle", 0), all, dusk_core::anim::speed::MENU);
         let x = (ui.w - all) / 2.0;
         let mid = rect(x - 14.0, r.y + 6.0, all + 28.0, H - 12.0);
         let h = ui.hit(id("clock", 0), mid);
         ui.wash(id("clock", 0), mid, 11.0, &h);
-        ui.text(rect(x, r.y, w1 + 4.0, H), &clock, b2);
-        ui.vline(x + w1 + 15.0, cy - 10.0, 20.0);
-        ui.text(rect(x + w1 + 31.0, r.y, w2 + 4.0, H), &day, s2);
-        if wide {
+        if let Some(i) = &isle {
+            ui.fill(mid, 17.0, t.press);
+            ui.clip(mid);
+            let icon = match i {
+                Isle::Volume(v, mute) => volume_icon(Some(dusk_platform::media::Volume { level: *v, mute: *mute })),
+                Isle::Mic(mute) => {
+                    if *mute {
+                        "mic-off"
+                    } else {
+                        "mic"
+                    }
+                }
+                Isle::Track(_) => "music",
+                Isle::Lang(_) => "languages",
+            };
+            ui.icon(icon, x + 1.0, cy, 17.0, t.blue);
+            let mut x = x + 30.0;
+            if let Isle::Volume(v, false) = i {
+                let v = ui.anim(id("isle", 1), *v, dusk_core::anim::speed::HOVER);
+                ui.bar(rect(x, cy - 3.0, 110.0, 6.0), v, t.accent2);
+                x += 124.0;
+            }
+            ui.text(rect(x, r.y, (mid.r() - 8.0 - x).max(0.0), H), &words, s2.tab());
+            ui.unclip();
+        } else {
+            ui.text(rect(x, r.y, w1 + 4.0, H), &clock, b2);
+            ui.vline(x + w1 + 15.0, cy - 10.0, 20.0);
+            ui.text(rect(x + w1 + 31.0, r.y, w2 + 4.0, H), &day, s2);
+        }
+        if wide && isle.is_none() {
             ui.circle(x + w1 + 31.0 + w2 + 12.0, cy, 1.4, t.text2);
             ui.text(rect(x + w1 + 31.0 + w2 + 24.0, r.y, w3 + 4.0, H), &hij, s2);
         }
         if h.click {
             cx.anchor = cx.px(ui, mid.cx(), 0.0).0;
             cx.act(Act::Toggle("calendar"));
+        }
+
+        // ---- what runs by itself, and who listens or looks
+        let mut end = mid.r() + 4.0;
+        let runs = match (&cx.daily.timer, crate::daily::off_words(cx)) {
+            (_, Some(s)) => Some(("power", t.bad, s)),
+            (Some(k), _) => Some((if k.phase == Phase::Break { "coffee" } else { "timer" }, if k.phase == Phase::Plain { t.warn } else { t.ok }, digits(k.left()))),
+            _ if cx.daily.watch.running() => Some(("timer", t.blue, digits(cx.daily.watch.sec().floor()))),
+            _ => None,
+        };
+        if let Some((icon, c, s)) = runs {
+            let w = ui.measure(&s, &b2) + 42.0;
+            let b = rect(end, r.y + 7.0, w, H - 14.0);
+            let h = ui.hit(id("timer", 0), b);
+            ui.fill(b, 11.0, c.a(0.16));
+            ui.wash(id("timer", 0), b, 11.0, &h);
+            ui.icon(icon, b.x + 9.0, cy, 15.0, c);
+            ui.text(rect(b.x + 30.0, r.y, w - 30.0, H), &s, b2);
+            if h.click {
+                cx.anchor = cx.px(ui, b.cx(), 0.0).0;
+                cx.act(Act::Toggle("timers"));
+            }
+            end = b.r() + 6.0;
+        }
+        if cx.cfg.daily.uses {
+            for (i, camera) in [true, false].into_iter().enumerate() {
+                let who: Vec<String> = cx.daily.uses.iter().filter(|u| u.camera == camera).map(|u| u.who.clone()).collect();
+                if who.is_empty() {
+                    continue;
+                }
+                let mut names: Vec<String> = who
+                    .iter()
+                    .map(|w| {
+                        if w.contains('\\') {
+                            cx.names.entry(w.clone()).or_insert_with(|| dusk_platform::apps::program_name(w)).clone()
+                        } else {
+                            w.split('_').next().unwrap_or(w).to_string()
+                        }
+                    })
+                    .collect();
+                names.dedup();
+                let b = rect(end, r.y + 8.0, 30.0, H - 16.0);
+                let h = ui.touch(id("uses", i), b, false);
+                let c = if camera { t.ok } else { t.warn };
+                ui.fill(b, 10.0, c.a(0.18));
+                ui.icon_in(if camera { "camera" } else { "mic" }, b, 15.0, c);
+                let what =
+                    if camera { cx.t("Uses the camera", "يستخدم الكاميرا") } else { cx.t("Uses the microphone", "يستخدم الميكروفون") };
+                ui.tip(id("uses", i), b, h.hover, &format!("{what}: {}", names.join(", ")));
+                end = b.r() + 5.0;
+            }
         }
 
         // ---- where one is
@@ -158,7 +258,7 @@ impl View for Bar {
 
         // ---- the way into the panels, from the outside to the inside
         let mut x = r.r() - 12.0;
-        let right = mid.r() + 8.0;
+        let right = end + 4.0;
         for (i, k) in c.right.iter().enumerate().rev() {
             if x < right + 40.0 {
                 break;
@@ -240,6 +340,8 @@ impl View for Bar {
                         button(ui, cx, if b.charging { "battery-charging" } else { "battery" }, &format!("{}%", b.percent), "control");
                     }
                 }
+                "clips" => drop(button(ui, cx, "clipboard-list", cx.t("Clipboard", "الحافظة"), "clips")),
+                "timers" => drop(button(ui, cx, "alarm-clock", cx.t("Timers and reminders", "المؤقتات والتذكيرات"), "timers")),
                 "search" => drop(button(ui, cx, "search", cx.t("Search", "بحث"), "start")),
                 "displays" => drop(button(ui, cx, "monitor-cog", cx.t("Displays", "الشاشات"), "displays")),
                 "windows" => drop(button(ui, cx, "app-window", cx.t("Windows", "النوافذ"), "windows")),

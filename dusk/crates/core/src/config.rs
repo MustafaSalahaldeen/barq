@@ -127,6 +127,36 @@ settings!(Files {
     pins: Vec<String> = vec![],
 });
 settings!(Tasks { first: String = "overview".into(), interval_ms: u32 = 1000, on_top: bool = false, compact: bool = false, alerts: bool = true });
+settings!(
+    /// Currencies in Start. Off at first: the rates come from the internet.
+    Money { on: bool = false, home: String = "JOD".into(), second: String = "USD".into() }
+);
+settings!(Clipboard {
+    on: bool = true,
+    most: usize = 25,
+    /// What is chosen goes into the window in front at once.
+    paste: bool = true,
+});
+settings!(Daily {
+    /// Plain words that do something, in Start.
+    orders: bool = true,
+    /// The time in the bar makes room for what just changed.
+    island: bool = true,
+    sound: bool = true,
+    focus_min: u32 = 25,
+    break_min: u32 = 5,
+    /// Every 20 minutes: look away for a moment.
+    eyes: bool = false,
+    /// Shows in the bar who has the camera or the microphone.
+    uses: bool = true,
+    /// Tells when a program adds itself to what starts with Windows.
+    newcomers: bool = true,
+    /// Top left, top right, bottom left, bottom right: what resting the mouse there does.
+    corners: [String; 4] = Default::default(),
+    cities: Vec<String> = ["amman", "london", "newyork"].map(String::from).to_vec(),
+    /// Folder for the photo card.
+    photos: String = String::new(),
+});
 settings!(Keys {
     start: String = "Ctrl+Alt+Space".into(),
     windows: String = "Ctrl+Alt+W".into(),
@@ -134,6 +164,12 @@ settings!(Keys {
     tasks: String = "Ctrl+Shift+Alt+T".into(),
     files: String = "Ctrl+Alt+E".into(),
     recover: String = "Ctrl+Alt+Shift+R".into(),
+    clips: String = "Ctrl+Alt+V".into(),
+    /// Pastes without colors, sizes and links.
+    plain: String = "Ctrl+Alt+Shift+V".into(),
+    mic: String = "Ctrl+Alt+M".into(),
+    /// Turns the selected text into the other keyboard language.
+    twist: String = "Ctrl+Alt+K".into(),
     /// With an arrow: the window in front goes to the next zone. Empty switches it off.
     snap: String = "Ctrl+Alt".into(),
 });
@@ -162,6 +198,9 @@ settings!(Config {
     files: Files = Files::default(),
     tasks: Tasks = Tasks::default(),
     keys: Keys = Keys::default(),
+    money: Money = Money::default(),
+    clipboard: Clipboard = Clipboard::default(),
+    daily: Daily = Daily::default(),
     /// By the stable name of the display, so they come back with it.
     displays: BTreeMap<String, Display> = BTreeMap::new(),
     pins: Vec<Pin> = default_pins(),
@@ -236,6 +275,10 @@ impl Config {
         self.dock.icon = num(self.dock.icon, 24.0, 80.0, 45.0);
         self.dock.magnify = num(self.dock.magnify, 0.0, 1.0, 0.28);
         self.tasks.interval_ms = self.tasks.interval_ms.clamp(250, 10_000);
+        self.clipboard.most = self.clipboard.most.clamp(5, 200);
+        self.daily.focus_min = self.daily.focus_min.clamp(5, 180);
+        self.daily.break_min = self.daily.break_min.clamp(1, 60);
+        self.daily.cities.retain(|c| crate::cities::by_id(c).is_some());
         self.zones.gap = self.zones.gap.clamp(0, 80);
         self.zones.margin = self.zones.margin.clamp(0, 80);
         self.zones.layouts.retain(Layout::valid);

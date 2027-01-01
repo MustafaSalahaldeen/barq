@@ -47,6 +47,25 @@ pub fn to_local(utc: u64) -> u64 {
         if fine { filetime(o) } else { utc }
     }
 }
+/// The clock in another time zone of Windows, and how many minutes it is ahead of ours. Asks the registry, so once a
+/// minute is enough.
+pub fn clock_in(zone: &str) -> Option<(Now, i64)> {
+    let mut z = DYNAMIC_TIME_ZONE_INFORMATION::default();
+    // SAFETY: plain structs; the list ends with an error.
+    unsafe {
+        (0..).map_while(|i| (EnumDynamicTimeZoneInformation(i, &mut z) == 0).then(|| text(&z.TimeZoneKeyName) == zone)).find(|found| *found)?;
+        let (mut u, mut l) = (GetSystemTime(), SYSTEMTIME::default());
+        u.wMilliseconds = 0;
+        let mut y = TIME_ZONE_INFORMATION::default(); // with the summer time of this year
+        GetTimeZoneInformationForYear(u.wYear, Some(&z), &mut y).ok()?;
+        SystemTimeToTzSpecificLocalTime(Some(&y), &u, &mut l).ok()?;
+        let there = Now { day: Day::new(l.wYear as i32, l.wMonth as i32, l.wDay as i32), sec: l.wHour as i32 * 3600 + l.wMinute as i32 * 60 + l.wSecond as i32 };
+        let here = now();
+        let min = |n: Now| dusk_core::dates::number(n.day) * 1440 + n.sec as i64 / 60;
+        // The two clocks were read one after the other; zones differ by quarters of an hour.
+        Some((there, ((min(there) - min(here)) as f64 / 15.0).round() as i64 * 15))
+    }
+}
 pub fn zone_name() -> String {
     let mut z = DYNAMIC_TIME_ZONE_INFORMATION::default();
     // SAFETY: plain struct.
@@ -239,7 +258,32 @@ pub fn set_autostart(on: bool) -> Result<()> {
     let v = sz(&format!("\"{}\"", exe.display()));
     user_value(RUN, "Dusk", on.then_some((REG_SZ, &v[..])))
 }
+/// What the switch in the settings of Windows does, for its own parts and for programs.
+pub fn set_windows_dark(dark: bool) -> Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let v = (!dark as u32).to_le_bytes();
+    for n in ["AppsUseLightTheme", "SystemUsesLightTheme"] {
+        user_value(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", n, Some((REG_DWORD, &v)))?;
+    }
+    // SAFETY: the text outlives the call; windows that hang are not waited for.
+    unsafe { SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("ImmersiveColorSet").as_ptr() as isize), SMTO_ABORTIFHUNG, 200, None) };
+    Ok(())
+}
 /// Dark or light, as chosen in Windows.
 pub fn windows_is_dark() -> bool {
     Key::open(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize").and_then(|k| k.dword("AppsUseLightTheme")) == Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn clocks_elsewhere() {
+        for c in dusk_core::cities::CITIES {
+            let (_, min) = clock_in(c.4).unwrap_or_else(|| panic!("Windows has no zone {}", c.4));
+            assert!(min.abs() <= 26 * 60, "{} {min}", c.0);
+        }
+        let of = |z| clock_in(z).unwrap().1;
+        assert_eq!(of("Arabian Standard Time") - of("UTC"), 240);
+    }
 }

@@ -10,6 +10,7 @@ cpu memory-stick gpu microchip leaf circle-stop octagon-x calendar calendar-days
 ellipsis arrow-down-wide-narrow grid-2x2 columns-3 layout-grid download circle-alert info eye file file-archive file-code file-spreadsheet file-image file-video file-music
 pin pin-off maximize minimize app-window layout-panel-left panels-top-left external-link play pause skip-back skip-forward mic mic-off bluetooth sun-medium bell bell-off
 search-x cloud-off server printer type keyboard save undo-2 folder-plus timer accessibility shield-check triangle-alert battery battery-charging terminal
+camera alarm-clock coffee clipboard-list repeat
 clock message-circle code flower gamepad-2 calculator shopping-bag mail package bug database wrench star ban circle-play circle-pause table-2 mountain headphones""".split()
 def n(v): return ("%.3f" % float(v)).rstrip("0").rstrip(".")
 def d(e):

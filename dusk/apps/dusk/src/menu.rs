@@ -10,12 +10,14 @@ pub struct Menu {
     at: Option<usize>,
 }
 const ROW: f32 = 36.0;
+/// What is longer can be scrolled.
+const MOST: f32 = 600.0;
 impl Menu {
     pub fn new(items: Vec<Item>, g: &mut Gfx) -> Menu {
         let st = Style::new(14.0, C::default());
         let w = items.iter().map(|i| g.measure(&i.label, &st, 1e4).0 + if i.hint.is_empty() { 0.0 } else { g.measure(&i.hint, &st, 1e4).0 + 26.0 }).fold(150.0, f32::max);
         let h: f32 = items.iter().map(|i| if i.act.is_none() { 11.0 } else { ROW }).sum();
-        Menu { items, size: ((w + 78.0).min(440.0), h + 16.0), at: None }
+        Menu { items, size: ((w + 78.0).min(440.0), (h + 16.0).min(MOST)), at: None }
     }
 }
 impl View for Menu {
@@ -33,7 +35,18 @@ impl View for Menu {
             self.at = Some(real[here.map_or(n - 1, |p| (p + n - 1) % n)]);
         }
         let enter = ui.inp.key(vk::ENTER);
-        let mut y = r.y + 8.0;
+        let all: f32 = self.items.iter().map(|i| if i.act.is_none() { 11.0 } else { ROW }).sum();
+        let view = rect(r.x, r.y + 8.0, r.w, r.h - 16.0);
+        let long = all > view.h + 0.5;
+        let mut y = view.y;
+        if long {
+            y -= ui.scroll(id("items", 0), view, all);
+            if let Some(a) = self.at.filter(|_| ui.inp.key(vk::DOWN) || ui.inp.key(vk::UP)) {
+                let top: f32 = self.items[..a].iter().map(|i| if i.act.is_none() { 11.0 } else { ROW }).sum();
+                ui.scroll_into(id("items", 0), view.h, top, top + ROW);
+            }
+            ui.clip(view);
+        }
         for (i, m) in self.items.iter().enumerate() {
             let Some(act) = &m.act else {
                 ui.divider(r.x + 12.0, y + 5.0, r.w - 24.0);
@@ -64,6 +77,9 @@ impl View for Menu {
                 cx.act(Act::CloseNamed("menu"));
             }
             y += ROW;
+        }
+        if long {
+            ui.unclip();
         }
         if ui.inp.key(vk::ESC) {
             cx.act(Act::CloseNamed("menu"));

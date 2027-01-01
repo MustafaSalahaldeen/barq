@@ -25,7 +25,13 @@ pub fn make(name: &'static str, cx: &mut Cx, s: &Screen, k: f32) -> Option<(Box<
         "prayer" => (Box::new(Prayers), (313.0, if cx.prayer.is_some() { 360.0 } else { 168.0 }), At::Anchor),
         "language" => (Box::new(Languages), (300.0, 128.0 + 46.0 * cx.layouts.len().clamp(1, 9) as f32), At::Anchor),
         "profile" => (Box::new(Profile), (296.0, 298.0), At::Anchor),
-        "control" => (Box::new(Control), (340.0, if cx.track.is_some() { 420.0 } else { 338.0 }), At::Anchor),
+        "control" => {
+            cx.fetch_bright();
+            let more = if cx.track.is_some() { 82.0 } else { 0.0 } + if cx.daily.bright.is_some() { 42.0 } else { 0.0 };
+            (Box::new(Control(cx.daily.bright.is_some())), (340.0, 338.0 + more), At::Anchor)
+        }
+        "timers" => (Box::new(crate::daily::Panel::new(cx)), crate::daily::SIZE, At::Anchor),
+        "clips" => (Box::new(crate::clips::Panel::default()), crate::clips::SIZE, At::Anchor),
         "calendar" => (Box::new(Month(0)), (330.0, 344.0), At::Anchor),
         _ => return None,
     })
@@ -167,7 +173,8 @@ impl View for Profile {
         }
     }
 }
-struct Control;
+/// Whether there is room for the brightness.
+struct Control(bool);
 impl View for Control {
     fn draw(&mut self, ui: &mut Ui, cx: &mut Cx) {
         cx.work.want(1000, false);
@@ -243,6 +250,16 @@ impl View for Control {
             }
             None => drop(ui.text(rect(c.x, y, c.w, 34.0), cx.t("No sound device", "لا يوجد جهاز صوت"), t.small())),
         }
+        if self.0 {
+            y += 42.0;
+            let mut v = cx.daily.bright.unwrap_or(0.5);
+            ui.icon("sun", c.x + 4.0, y + 17.0, 18.0, t.text);
+            if ui.slider(id("bright", 0), rect(c.x + 42.0, y, c.w - 90.0, 34.0), &mut v) {
+                cx.set_bright(v);
+                ui.again();
+            }
+            ui.text(rect(c.r() - 44.0, y, 44.0, 34.0), &format!("{:.0}%", v * 100.0), t.small().end().tab());
+        }
         y += 46.0;
         // ---- what plays
         if let Some(k) = cx.track.clone() {
@@ -310,7 +327,11 @@ impl View for Month {
         let ar = cx.ar();
         ui.divider(r.x + 16.0, r.b() - 42.0, r.w - 32.0);
         ui.text(rect(r.x + 18.0, r.b() - 40.0, r.w, 36.0), &format!("{} {} {}", cx.hijri.d, hijri_month(cx.hijri.m, ar), cx.hijri.y), ui.t.small());
-        if self.0 != 0 && ui.button(id("today", 0), rect(r.r() - 88.0, r.b() - 36.0, 74.0, 28.0), "", cx.t("Today", "اليوم"), Btn::Plain) {
+        if ui.icon_button(id("timers", 0), rect(r.r() - 48.0, r.b() - 38.0, 32.0, 32.0), "alarm-clock", 16.0, cx.t("Timers and reminders", "المؤقتات والتذكيرات"))
+        {
+            cx.act(Act::Toggle("timers"));
+        }
+        if self.0 != 0 && ui.button(id("today", 0), rect(r.r() - 128.0, r.b() - 36.0, 74.0, 28.0), "", cx.t("Today", "اليوم"), Btn::Plain) {
             self.0 = 0;
             ui.again();
         }

@@ -32,6 +32,13 @@ The taskbar of Windows stays visible until "Hide the taskbar of Windows" is swit
 | `Ctrl+Shift+Alt+T` | Task Manager |
 | `Ctrl+Alt+arrow` | Window in front to the next zone |
 | `Ctrl+Alt+Shift+R` | Bring lost windows back |
+| `Ctrl+Alt+V` | Clipboard: choose what was copied before |
+| `Ctrl+Alt+Shift+V` | Paste as plain text |
+| `Ctrl+Alt+K` | Selected text was typed with the wrong keyboard language |
+| `Ctrl+Alt+M` | Microphone on or off |
+
+Start also answers sentences: `5 kg in pounds`, `50 usd to jod`, `timer 10 minutes`, `remind me tomorrow at 5 to call`,
+`shut down in 20 minutes`, `volume 30`, and the same in Arabic. Options are in Settings, Daily helpers.
 
 All shortcuts can be seen and changed in Settings, Shortcuts.
 

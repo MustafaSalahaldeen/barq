@@ -179,6 +179,8 @@ pub fn tile(name: &str) -> Option<(u32, u32, &'static str)> {
         "zones" => (0x9C86FF, 0x5E4BD6, "layout-panel-left"),
         "windows" => (0x5AA9FF, 0x3459D8, "app-window"),
         "displays" => (0x58B7F5, 0x2C66C9, "monitor"),
+        "clips" => (0x6FC3E8, 0x2E7FB8, "clipboard-list"),
+        "timers" => (0xFF9F6B, 0xE0553D, "alarm-clock"),
         "notes" => (0xFFCB5E, 0xF5A02F, "notebook-pen"),
         "image" => (0xF27FA8, 0x8C52D6, "image"),
         "video" => (0x9A7BFF, 0x5B3FD0, "film"),

@@ -1,11 +1,13 @@
 //! Start: what is pinned, every program, what was used last, and one field that finds all of it.
+use crate::daily::{self, Job};
 use crate::panels::sheet;
 use crate::shell::{Act, Cx, Item, View};
 use dusk_core::config::Pin;
 use dusk_core::dates::{ago, from_filetime};
 use dusk_core::edit::Edit;
 use dusk_core::files::{self, Kind, kind};
-use dusk_core::{calc, search};
+use dusk_core::orders::{self, Order};
+use dusk_core::{calc, money, remind, search, units};
 use dusk_platform::session::Power;
 use dusk_ui::theme::tile_of;
 use dusk_ui::ui::vk;
@@ -42,7 +44,7 @@ const PAGES: [(&str, &str, &str); 26] = [
     ("about", "About this PC", "حول هذا الجهاز"),
     ("recovery", "Recovery", "الاسترداد"),
 ];
-pub const OWN: [(&str, &str, &str); 8] = [
+pub const OWN: [(&str, &str, &str); 10] = [
     ("files", "File Explorer", "مستكشف الملفات"),
     ("tasks", "Task Manager", "مدير المهام"),
     ("settings", "Settings", "الإعدادات"),
@@ -50,6 +52,8 @@ pub const OWN: [(&str, &str, &str); 8] = [
     ("bin", "Recycle Bin", "سلة المحذوفات"),
     ("windows", "Windows", "النوافذ"),
     ("displays", "Displays", "الشاشات"),
+    ("clips", "Clipboard", "الحافظة"),
+    ("timers", "Timers and reminders", "المؤقتات والتذكيرات"),
     ("start", "Start", "ابدأ"),
 ];
 
@@ -60,6 +64,12 @@ enum What {
     Setting(Pin),
     Web(String),
     Sum(String),
+    Order(Order),
+    Remind(remind::Sec, remind::Repeat, String),
+    /// A page of Dusk's settings, where something is missing.
+    Page(&'static str),
+    /// Only says what it waits for.
+    Hint,
 }
 #[derive(Clone, Debug)]
 struct Found {
@@ -76,6 +86,8 @@ pub struct Start {
     found: Arc<Mutex<Vec<files::Item>>>,
     busy: Arc<AtomicU8>,
     first: bool,
+    /// What ends everything is asked twice.
+    sure: Option<Order>,
 }
 impl Start {
     pub fn new(cx: &mut Cx) -> Start {
@@ -83,12 +95,13 @@ impl Start {
         if cx.apps.is_empty() {
             cx.fetch_apps();
         }
-        Start { q: Edit::default(), all: false, tab: 0, at: 0, found: Default::default(), busy: Default::default(), first: true }
+        Start { q: Edit::default(), all: false, tab: 0, at: 0, found: Default::default(), busy: Default::default(), first: true, sure: None }
     }
     /// Files are looked for where people keep them, and only as long as the question stays the same.
     fn look(&mut self, cx: &Cx) {
         self.busy.store(1, Ordering::Relaxed);
         self.at = 0;
+        self.sure = None;
         self.found = Default::default();
         let q = self.q.text().trim().to_string();
         if q.chars().count() < 2 {
@@ -128,7 +141,7 @@ impl Start {
         let (q, ar) = (self.q.text(), cx.ar());
         let (q, n) = (q.trim().to_string(), search::normal(q.trim()));
         let mut v: Vec<(i32, Found)> = vec![];
-        for (k, en, a) in &OWN[..7] {
+        for (k, en, a) in &OWN[..9] {
             let s = search::score(&search::normal(en), &n).max(search::score(&search::normal(a), &n));
             let name = if ar { a } else { en };
             v.push((
@@ -174,15 +187,7 @@ impl Start {
         v.retain(|x| x.0 > 0);
         v.sort_by_key(|x| -x.0);
         let mut v: Vec<Found> = v.into_iter().map(|x| x.1).collect();
-        if let Some(x) = calc::eval(&q) {
-            let s = calc::show(x);
-            v.insert(
-                0,
-                Found {
-                    what: What::Sum(s.clone()), name: format!("= {s}"), about: cx.t("Calculator · Enter copies it", "الحاسبة · Enter للنسخ").into(), group: 0
-                },
-            );
-        }
+        v.splice(0..0, self.answers(cx, &q));
         v.push(Found {
             what: What::Web(q.clone()),
             name: format!("{} “{q}”", cx.t("Search for", "ابحث عن")),
@@ -208,6 +213,68 @@ impl Start {
         }
         out
     }
+    /// What the words themselves ask for.
+    fn answers(&self, cx: &Cx, q: &str) -> Vec<Found> {
+        let (ar, now, sun) = (cx.ar(), cx.sec(), cx.sun());
+        let mut v = vec![];
+        let mut put = |what, name: String, about: String| v.push(Found { what, name, about, group: 0 });
+        if cx.cfg.daily.orders
+            && let Some(o) = orders::read(q, now, sun.as_ref())
+        {
+            let (_, name, mut about) = daily::describe(cx, &o);
+            if self.sure.as_ref() == Some(&o) {
+                about = cx.t("Enter once more", "اضغط Enter مرة أخرى").into();
+            } else if daily::needs_two(&o) {
+                about = cx.t("Everything open is closed", "سيُغلق كل ما هو مفتوح").into();
+            }
+            put(What::Order(o), name, about);
+        }
+        let w = remind::read(q, now, sun.as_ref());
+        if w.asked {
+            let text = if w.text.is_empty() { cx.t("Reminder", "تذكير").to_string() } else { w.text.clone() };
+            if w.ok {
+                let when = remind::say(w.at, w.rep, now, ar, &cx.clock((w.at.rem_euclid(remind::DAY) / 60) as i32));
+                put(What::Remind(w.at, w.rep, w.text), text, when);
+            } else if w.no_town {
+                put(What::Page("prayer"), text, cx.t("Choose your town first", "اختر مدينتك أولًا").into());
+            } else if w.past {
+                put(What::Hint, text, cx.t("That is over already", "هذا الوقت مضى").into());
+            } else {
+                put(What::Hint, text, cx.t("When? “in an hour”, “tomorrow at 5”", "متى؟ «بعد ساعة»، «غدا الساعة 5»").into());
+            }
+        }
+        if let Some(x) = calc::eval(q) {
+            let s = calc::show(x);
+            put(What::Sum(s.clone()), format!("= {s}"), cx.t("Calculator · Enter copies it", "الحاسبة · Enter للنسخ").into());
+        }
+        for (out, given) in units::find(q, ar).into_iter().take(4) {
+            put(What::Sum(out.clone()), out, given);
+        }
+        let m = &cx.cfg.money;
+        if let Some(h) = money::find(q, &m.home, &m.second, cx.daily.rates.as_ref(), ar) {
+            match (h.out, &cx.daily.rates) {
+                (Some(out), Some(r)) => {
+                    let d = dusk_core::dates::from_number(r.at.div_euclid(86400));
+                    let about = format!("{} · {} {} {}", h.given, cx.t("rate of", "سعر"), d.d, dusk_core::dates::month_name(d.m, ar, true));
+                    put(What::Sum(out.clone()), out, about);
+                }
+                _ if !m.on => put(What::Page("daily"), h.given, cx.t("Switched off · Enter: settings", "غير مفعلة · Enter: الإعدادات").into()),
+                _ if cx.daily.fetching => put(What::Hint, h.given, cx.t("The rates are on their way", "جارٍ جلب الأسعار").into()),
+                _ => put(What::Hint, h.given, cx.t("The rates could not be reached", "تعذّر الوصول إلى الأسعار").into()),
+            }
+        }
+        v
+    }
+    fn take(&mut self, ui: &mut Ui, cx: &mut Cx, f: &Found) {
+        if let What::Order(o) = &f.what
+            && daily::needs_two(o)
+            && self.sure.as_ref() != Some(o)
+        {
+            self.sure = Some(*o);
+            return ui.again();
+        }
+        Start::go(cx, f);
+    }
     fn go(cx: &mut Cx, f: &Found) {
         match &f.what {
             What::App(p) | What::Setting(p) => cx.act(Act::Open(p.clone())),
@@ -215,6 +282,10 @@ impl Start {
             What::File(i) => cx.act(Act::Open(Pin { name: i.name.clone(), target: i.path.clone(), args: String::new() })),
             What::Web(q) => cx.act(Act::Open(Pin { name: q.clone(), target: format!("https://www.google.com/search?q={}", escape(q)), args: String::new() })),
             What::Sum(s) => cx.act(Act::Copy(s.clone())),
+            What::Order(o) => cx.act(Act::Do(Job::Order(*o))),
+            What::Remind(at, rep, s) => cx.act(Act::Do(Job::Remind(*at, *rep, s.clone()))),
+            What::Page(p) => return cx.act(Act::App("settings", p.to_string())),
+            What::Hint => return,
         }
         cx.act(Act::ClosePopups);
     }
@@ -318,7 +389,7 @@ impl View for Start {
         if e.enter
             && let Some(f) = found.get(self.at)
         {
-            Start::go(cx, f);
+            self.take(ui, cx, f);
         }
         let body = rect(c.x, f.b() + 14.0, c.w, r.b() - 68.0 - f.b() - 14.0);
         if !found.is_empty() {
@@ -548,7 +619,7 @@ impl Start {
             }
             if m.click {
                 if self.at == i || !wide || m.double {
-                    Start::go(cx, f);
+                    self.take(ui, cx, f);
                 }
                 self.at = i;
                 ui.again();
@@ -570,9 +641,14 @@ impl Start {
             What::File(i) if i.dir => (cx.t("Open folder", "فتح المجلد"), "folder-open"),
             What::Web(_) => (cx.t("Search", "بحث"), "globe"),
             What::Sum(_) => (cx.t("Copy", "نسخ"), "copy"),
+            What::Order(o) if self.sure.as_ref() == Some(o) => (cx.t("Yes, do it", "نعم، نفّذ"), "check"),
+            What::Order(_) => (cx.t("Do it", "تنفيذ"), "check"),
+            What::Remind(..) => (cx.t("Remind me", "ذكّرني"), "bell"),
+            What::Page(_) => (cx.t("Settings", "الإعدادات"), "settings"),
+            What::Hint => ("", ""),
             _ => (cx.t("Open", "فتح"), "arrow-up-right"),
         };
-        let mut rows: Vec<(&str, &str, Btn, Option<Act>)> = vec![(icon, open, Btn::Primary, None)];
+        let mut rows: Vec<(&str, &str, Btn, Option<Act>)> = if open.is_empty() { vec![] } else { vec![(icon, open, Btn::Primary, None)] };
         let (pin, path) = match &f.what {
             What::App(p) | What::Setting(p) => (Some(p.clone()), None),
             What::File(i) => (Some(Pin { name: i.name.clone(), target: i.path.clone(), args: String::new() }), Some(i.path.clone())),
@@ -600,7 +676,7 @@ impl Start {
             if b.b() < d.b() && ui.button(id("do", i), b, &icon, &label, kind) {
                 match a {
                     Some(a) => cx.act(a),
-                    None => Start::go(cx, f),
+                    None => self.take(ui, cx, f),
                 }
             }
         }
@@ -615,6 +691,10 @@ impl Start {
             What::Setting(_) => ui.tile(r, "settings"),
             What::Web(_) => ui.icon_in("globe", r, r.w * 0.6, ui.t.blue),
             What::Sum(_) => ui.icon_in("calculator", r, r.w * 0.6, ui.t.blue),
+            What::Order(o) => ui.icon_in(daily::describe(cx, o).0, r, r.w * 0.6, if daily::needs_two(o) { ui.t.bad } else { ui.t.blue }),
+            What::Remind(..) => ui.icon_in("bell", r, r.w * 0.6, ui.t.warn),
+            What::Page(_) => ui.tile(r, "settings"),
+            What::Hint => ui.icon_in("clock", r, r.w * 0.6, ui.t.text2),
         }
     }
 }

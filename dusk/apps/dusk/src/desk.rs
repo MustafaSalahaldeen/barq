@@ -10,7 +10,7 @@ use dusk_ui::ui::vk;
 use dusk_ui::*;
 
 const P: f32 = 12.0;
-pub const KINDS: [(&str, &str, &str); 7] = [
+pub const KINDS: [(&str, &str, &str); 9] = [
     ("clock", "Clock and weather", "الساعة والطقس"),
     ("prayer", "Next prayer", "الصلاة القادمة"),
     ("notes", "Notes", "ملاحظات"),
@@ -18,6 +18,8 @@ pub const KINDS: [(&str, &str, &str); 7] = [
     ("media", "Now playing", "يُشغَّل الآن"),
     ("calendar", "Calendar", "التقويم"),
     ("weather", "Forecast", "توقعات الطقس"),
+    ("cities", "World clocks", "ساعات العالم"),
+    ("photo", "Photos", "الصور"),
 ];
 
 pub fn place(w: &Widget, s: &Screen, k: f32, size: (f32, f32)) -> PxRect {
@@ -48,6 +50,8 @@ impl Desk {
             "system" => 190.0,
             "media" => 110.0,
             "calendar" => 288.0,
+            "cities" => 66.0 + 37.0 * cx.cfg.daily.cities.len().clamp(1, 8) as f32,
+            "photo" => 218.0,
             _ => 170.0,
         };
         (325.0, h)
@@ -114,8 +118,57 @@ impl View for Desk {
             "system" => system(ui, cx, c),
             "media" => media(ui, cx, c),
             "calendar" => calendar(ui, cx, rect(c.x, c.y + 16.0, c.w, c.h - 24.0), 0),
+            "cities" => cities(ui, cx, c),
+            "photo" => photo(ui, cx, r),
             _ => forecast(ui, cx, c),
         }
+    }
+}
+fn cities(ui: &mut Ui, cx: &mut Cx, r: Rect) {
+    let t = ui.t.clone();
+    ui.icon("globe", r.x, r.y + 31.0, 19.0, t.blue);
+    ui.text(rect(r.x + 31.0, r.y + 14.0, 200.0, 34.0), cx.t("World clocks", "ساعات العالم"), t.head());
+    if cx.cfg.daily.cities.is_empty() && ui.button(id("city", 0), rect(r.x, r.y + 54.0, 160.0, 34.0), "plus", cx.t("Choose cities", "اختيار المدن"), Btn::Glass)
+    {
+        cx.act(Act::App("settings", "daily".into()));
+    }
+    for (i, (k, ahead)) in cx.daily.cities.iter().take(8).enumerate() {
+        let Some(c) = dusk_core::cities::by_id(k) else { continue };
+        let y = r.y + 54.0 + i as f32 * 37.0;
+        let m = (cx.now.sec / 60) as i64 + ahead;
+        let day = match m.div_euclid(1440) {
+            0 => String::new(),
+            d if d > 0 => format!(" · {}", cx.t("tomorrow", "غدًا")),
+            _ => format!(" · {}", cx.t("yesterday", "أمس")),
+        };
+        let night = !(6 * 60..18 * 60).contains(&m.rem_euclid(1440));
+        ui.icon(if night { "moon" } else { "sun" }, r.x, y + 16.0, 15.0, if night { t.purple } else { t.warn });
+        ui.text(rect(r.x + 31.0, y - 2.0, 150.0, 20.0), cx.t(c.1, c.2), t.body());
+        ui.text(rect(r.x + 31.0, y + 15.0, 170.0, 17.0), &(dusk_core::cities::ahead(*ahead, cx.ar()) + &day), t.small().size(11.5));
+        ui.text(rect(r.x, y, r.w, 32.0), &cx.clock(m.rem_euclid(1440) as i32), Style::new(18.0, t.text).weight(500).end().tab());
+    }
+}
+/// One after the other from a folder, each for ten minutes.
+fn photo(ui: &mut Ui, cx: &mut Cx, r: Rect) {
+    let t = ui.t.clone();
+    let n = cx.daily.photos.len();
+    if n == 0 {
+        ui.icon_in("image", rect(r.x, r.y + 48.0, r.w, 40.0), 30.0, t.text2);
+        let s = cx.t("Choose a folder", "اختيار مجلد");
+        let w = ui.button_width("folder-open", s);
+        if ui.button(id("folder", 0), rect(r.cx() - w / 2.0, r.y + 108.0, w, 34.0), "folder-open", s, Btn::Glass) {
+            cx.act(Act::App("settings", "daily".into()));
+        }
+        return;
+    }
+    let at = (cx.now.day.d as usize * 144 + cx.now.sec as usize / 600) % n;
+    let p = cx.daily.photos[at].clone();
+    let key = cx.thumb(ui.g, &p, 0, 512);
+    if !ui.image(&key, r, radius::WIDGET) {
+        ui.icon_in("image", r, 30.0, t.text3);
+    }
+    if ui.touch(id("open", 0), r, false).double {
+        cx.act(Act::Open(dusk_core::config::Pin { name: String::new(), target: p, args: String::new() }));
     }
 }
 pub fn add(cx: &mut Cx, kind: &str) {
@@ -310,6 +363,9 @@ pub fn calendar(ui: &mut Ui, cx: &mut Cx, r: Rect, off: i32) {
         let b = rect(r.x + c as f32 * w, r.y + 56.0 + q as f32 * h, w, h);
         if day == now {
             ui.circle(b.cx(), b.cy(), h.min(w) / 2.0 - 1.0, t.accent);
+        }
+        if cx.daily.list.on(day) {
+            ui.circle(b.cx(), b.b() - 3.5, 2.0, if day == now { t.on_accent } else { t.warn });
         }
         ui.text(
             b,

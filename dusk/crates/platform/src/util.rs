@@ -96,6 +96,11 @@ impl Key {
         // SAFETY: four bytes, as told.
         unsafe { RegGetValueW(self.0, None, &hs(name), RRF_RT_REG_DWORD, None, Some(&mut v as *mut _ as _), Some(&mut len)).is_ok().then_some(v) }
     }
+    pub fn qword(&self, name: &str) -> Option<u64> {
+        let (mut v, mut len) = (0u64, 8u32);
+        // SAFETY: eight bytes, as told.
+        unsafe { RegGetValueW(self.0, None, &hs(name), RRF_RT_REG_QWORD, None, Some(&mut v as *mut _ as _), Some(&mut len)).is_ok().then_some(v) }
+    }
     pub fn bytes(&self, name: &str) -> Option<Vec<u8>> {
         let mut b = vec![0u8; 4096];
         let mut len = b.len() as u32;

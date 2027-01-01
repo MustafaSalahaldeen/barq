@@ -30,6 +30,12 @@ pub fn h(w: isize) -> HWND {
     HWND(w as _)
 }
 
+pub fn class(w: isize) -> String {
+    let mut c = [0u16; 128];
+    // SAFETY: the buffer's length goes along.
+    unsafe { GetClassNameW(h(w), &mut c) };
+    text(&c)
+}
 pub fn title(w: isize) -> String {
     let mut b = [0u16; 512];
     // SAFETY: the buffer's length goes along.

@@ -1,4 +1,5 @@
 //! What ties everything together: the state all views share, the commands they can give, and the windows they live in.
+use crate::daily::Isle;
 use crate::work::{Live, Worker};
 use dusk_core::anim::{Spring, speed};
 use dusk_core::config::{Config, Hide, Loaded, Pin};
@@ -57,6 +58,9 @@ pub enum Act {
     Volume(f32),
     Mute(bool, bool),
     Media(i32),
+    Do(crate::daily::Job),
+    /// Into the window in front, if that is wished.
+    Paste(String),
     Identify,
     ZoneEditor,
     /// Settings were changed: save them, and make everything anew that depends on them.
@@ -171,6 +175,7 @@ pub struct Cx {
     /// Counts up whenever the folder of apps, the clipboard of files or the like has changed.
     pub asked: HashSet<String>,
     pub alerted: Option<Instant>,
+    pub daily: crate::daily::State,
 }
 impl Cx {
     fn new(cfg: Config, th: Theme, screens: Vec<Screen>, work: Worker, file: PathBuf) -> Cx {
@@ -213,6 +218,7 @@ impl Cx {
             anchor: 0,
             asked: Default::default(),
             alerted: None,
+            daily: Default::default(),
         }
     }
     pub fn ar(&self) -> bool {
@@ -332,6 +338,8 @@ pub struct Surf {
     last: Instant,
     /// The window a menu answers to.
     owner: isize,
+    /// Which notice it shows.
+    title: String,
     active: bool,
 }
 impl Surf {
@@ -465,6 +473,10 @@ impl Shell {
                 let r = crate::dock::place(s, k, &self.cx);
                 self.add("dock", Kind::Shell, "Dusk dock", r, s, Box::new(crate::dock::Dock::default()));
             }
+            for i in (0..4).filter(|i| !self.cx.cfg.daily.corners[*i].is_empty()).collect::<Vec<_>>() {
+                let (x, y) = (if i % 2 == 0 { s.full.x } else { s.full.r() - 2 }, if i < 2 { s.full.y } else { s.full.b() - 2 });
+                self.add("corner", Kind::Shell, "Dusk corner", PxRect::new(x, y, 2, 2), s, Box::new(crate::daily::Corner::new(i)));
+            }
             for (i, w) in self.cx.cfg.widgets.clone().iter().enumerate() {
                 if w.display == s.id || (w.display.is_empty() && s.primary) {
                     let v = crate::desk::Desk::new(i, w);
@@ -502,6 +514,7 @@ impl Shell {
             need: true,
             last: Instant::now(),
             owner: 0,
+            title: String::new(),
             active: false,
         });
         self.surfs.len() - 1
@@ -650,6 +663,8 @@ impl Shell {
                     Some("bin") => self.app("files", "bin:"),
                     Some("windows") => self.toggle("windows"),
                     Some("displays") => self.toggle("displays"),
+                    Some("clips") => self.toggle("clips"),
+                    Some("timers") => self.toggle("timers"),
                     Some("zones") => self.run(Act::ZoneEditor, me),
                     _ => {
                         let t = self.cx.t("It could not be opened", "تعذّر الفتح").to_string();
@@ -732,8 +747,27 @@ impl Shell {
                 self.run(Act::Saved, me);
                 self.cx.touch(&["start"]);
             }
+            Act::Do(j) => crate::daily::run(&mut self.cx, j),
+            Act::Paste(s) => {
+                self.close_popups();
+                let (w, copied) = (self.cx.front, self.cx.t("Copied", "تم النسخ").to_string());
+                if !self.cx.cfg.clipboard.paste || w == 0 {
+                    dusk_platform::input::set_clipboard(&s);
+                    return self.cx.say(copied);
+                }
+                wins::activate(w);
+                self.cx.work.run(
+                    move || dusk_platform::paste::into(w, &s),
+                    |did, cx, _| {
+                        if !did {
+                            cx.say(copied)
+                        }
+                    },
+                );
+            }
             Act::Volume(v) => {
                 self.cx.volume = self.cx.volume.map(|o| Volume { level: v, mute: o.mute && v == 0.0 });
+                self.cx.isle(Isle::Volume(v, false));
                 self.cx.work.run(
                     move || {
                         dusk_platform::media::set_volume(v);
@@ -747,6 +781,8 @@ impl Shell {
             Act::Mute(mic, on) => {
                 let v = if mic { &mut self.cx.mic } else { &mut self.cx.volume };
                 v.iter_mut().for_each(|v| v.mute = on);
+                let i = if mic { Isle::Mic(on) } else { Isle::Volume(v.map_or(0.0, |v| v.level), on) };
+                self.cx.isle(i);
                 self.cx.work.run(move || dusk_platform::media::set_mute(mic, on), |_, _, _| {});
                 self.cx.redraw.insert("bar");
             }
@@ -892,6 +928,7 @@ impl Shell {
         }
         self.surfs.retain(|s| !(s.closing && s.show.x <= 0.004));
         self.toast();
+        self.notices();
         busy || !self.cx.redraw.is_empty()
     }
     fn draw(&mut self, i: usize) -> bool {
@@ -972,7 +1009,47 @@ impl Shell {
             }
         }
     }
+    /// One at a time below the bar. What comes during a game waits for its end.
+    fn notices(&mut self) {
+        if self.cx.gaming {
+            return;
+        }
+        let there = self.surfs.iter().position(|s| s.name == "notice" && !s.closing);
+        let Some(n) = self.cx.daily.notices.front_mut() else {
+            if let Some(i) = there {
+                self.close(i);
+            }
+            return;
+        };
+        n.shown();
+        let n = n.clone();
+        if let Some(i) = there {
+            if self.surfs[i].title == n.title() {
+                return;
+            }
+            self.close(i);
+        }
+        let m = self.cx.screen(0).clone();
+        let (k, s) = (self.scale(&m), crate::daily::Card::size(&n));
+        let (w, h) = (((s.0 + 2.0 * PAD) * k) as i32, ((s.1 + 2.0 * PAD) * k) as i32);
+        let title = n.title().to_string();
+        let i = self.add(
+            "notice",
+            Kind::Shell,
+            &title,
+            PxRect::new(m.full.x + (m.full.w - w) / 2, m.full.y + ((70.0 - PAD) * k) as i32, w, h),
+            &m,
+            Box::new(crate::daily::Card::new(n)),
+        );
+        if let Some(s) = self.surfs.get_mut(i) {
+            s.title = title;
+        }
+        self.cx.redraw.insert("notice");
+    }
     fn toast(&mut self) {
+        if self.cx.gaming {
+            return;
+        }
         let Some((s, t)) = self.cx.toast.clone() else { return };
         let there = self.surfs.iter().position(|s| s.name == "toast" && !s.closing);
         let old = t.elapsed().as_millis() > 3600;
@@ -1008,6 +1085,8 @@ impl Shell {
             cx.redraw.extend(["bar", "start"]);
         });
         c.work.begin();
+        c.load_daily(util::data_dir().parent().map(|d| d.join("Barq")));
+        dusk_platform::paste::watch(self.host.hwnd, true);
         self.keys();
         if self.cx.cfg.general.hide_taskbar {
             self.run(Act::ExplorerBar(true), 0);
@@ -1038,9 +1117,20 @@ impl Shell {
         let mut lost = vec![];
         (1..30).for_each(|i| dusk_platform::input::no_hotkey(self.host.hwnd, i));
         self.hot.clear();
-        for (i, (c, n)) in [(&k.start, "start"), (&k.windows, "windows"), (&k.displays, "displays"), (&k.tasks, "tasks"), (&k.files, "files"), (&k.recover, "recover")]
-            .into_iter()
-            .enumerate()
+        for (i, (c, n)) in [
+            (&k.start, "start"),
+            (&k.windows, "windows"),
+            (&k.displays, "displays"),
+            (&k.tasks, "tasks"),
+            (&k.files, "files"),
+            (&k.recover, "recover"),
+            (&k.clips, "clips"),
+            (&k.plain, "plain"),
+            (&k.mic, "mic"),
+            (&k.twist, "twist"),
+        ]
+        .into_iter()
+        .enumerate()
         {
             self.hot.insert(i as i32 + 1, n);
             if !c.is_empty() && !dusk_platform::input::hotkey(self.host.hwnd, i as i32 + 1, c) {
@@ -1114,11 +1204,19 @@ impl Shell {
                     Some(&"tasks") => self.app("tasks", ""),
                     Some(&"files") => self.app("files", ""),
                     Some(&"recover") => self.run(Act::RecoverWindows, 0),
+                    Some(&"plain") => crate::daily::plain(&mut self.cx),
+                    Some(&"twist") => crate::daily::twist(&mut self.cx),
+                    Some(&"mic") => {
+                        if let Some(m) = self.cx.mic {
+                            self.run(Act::Mute(true, !m.mute), 0);
+                        }
+                    }
                     Some(d) if d.starts_with("snap") => crate::zones::step(&mut self.cx, d),
                     Some(n) => self.toggle(n),
                     None => {}
                 }
             }
+            Ev::Clipboard => self.cx.copied(),
             // Windows tells it several times while displays come and go.
             Ev::Displays | Ev::Power(true) => self.host.timer(2, 700),
             Ev::Settings if self.edit_screens.elapsed().as_secs() > 2 => {
@@ -1146,6 +1244,7 @@ impl Shell {
                 if full { s.win.hide() } else { s.win.show(false) }
             }
         }
+        crate::daily::second(&mut self.cx);
         if full {
             return;
         }
@@ -1160,6 +1259,9 @@ impl Shell {
         }
         let l = dusk_platform::input::layout_now();
         if l != self.cx.layout && l.id != 0 {
+            if self.cx.layout.id != 0 {
+                self.cx.isle(Isle::Lang(l.name.clone()));
+            }
             self.cx.layout = l;
             self.cx.redraw.extend(["bar", "language"]);
         }

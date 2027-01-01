@@ -1,5 +1,6 @@
 //! Threads. The one that draws never waits: whatever reads a disk, the network or other programs runs here and sends
 //! back what to do with the result.
+use crate::daily::Isle;
 use crate::shell::{Cx, Later, Slot};
 use dusk_core::recorder::{Recorder, Sample};
 use dusk_platform::hardware::Hardware;
@@ -32,6 +33,8 @@ impl Live {
     }
 }
 
+/// Instead of a wish for the player: the volume was changed by somebody.
+const HEARD: i32 = i32::MIN;
 struct IconJob {
     key: String,
     target: String,
@@ -138,13 +141,23 @@ impl Worker {
     pub fn begin(&self) {
         let (tx, host, slow) = (self.tx.clone(), self.host, self.slow.clone());
         let (mtx, mrx) = channel::<i32>();
+        let heard = mtx.clone();
         *self.media.lock().unwrap_or_else(|e| e.into_inner()) = Some(mtx);
         std::thread::spawn(move || {
             let _com = Com::start();
             let player = media::Player::new();
             let (mut last, mut cover, mut n) = (None, String::new(), 0u32);
+            let mut _ear = None;
             loop {
+                // Made anew now and then: another device may have become the chosen one.
+                if n.is_multiple_of(10) {
+                    let tell = Mutex::new(heard.clone());
+                    _ear = media::Ear::new(move || {
+                        let _ = tell.lock().unwrap_or_else(|e| e.into_inner()).send(HEARD);
+                    });
+                }
                 let now = (media::volume(), media::microphone(), net::adapter(), dusk_platform::session::battery(), player.as_ref().and_then(|p| p.now()));
+                let uses = dusk_platform::uses::now();
                 let title = now.4.as_ref().map(|t| format!("{}{}", t.title, t.artist)).unwrap_or_default();
                 let picture = if title != cover {
                     cover = title;
@@ -158,10 +171,17 @@ impl Worker {
                 } else {
                     None
                 };
-                if last.as_ref() != Some(&now) || picture.is_some() {
-                    last = Some(now.clone());
+                if last.as_ref() != Some(&(now.clone(), uses.clone())) || picture.is_some() {
+                    last = Some((now.clone(), uses.clone()));
                     let f: Later = Box::new(move |cx, g| {
-                        (cx.volume, cx.mic, cx.net, cx.battery, cx.track) = now;
+                        cx.sounds(now.0, now.1);
+                        if let (Some(a), Some(b)) = (&cx.track, &now.4)
+                            && a.title != b.title
+                            && b.playing
+                        {
+                            cx.isle(Isle::Track(if b.artist.is_empty() { b.title.clone() } else { format!("{} — {}", b.title, b.artist) }));
+                        }
+                        (cx.net, cx.battery, cx.track, cx.daily.uses) = (now.2, now.3, now.4, uses);
                         match picture {
                             Some(Some(i)) => g.put_image("cover", &i),
                             Some(None) => g.forget_image("cover"),
@@ -177,14 +197,37 @@ impl Worker {
                 if n.is_multiple_of(600) {
                     let _ = tx.send(Box::new(|cx, _| cx.fetch_weather()));
                     let _ = tx.send(Box::new(|cx, _| cx.fetch_apps()));
+                    let _ = tx.send(Box::new(|cx, _| cx.fetch_rates()));
+                    let _ = tx.send(Box::new(|cx, _| cx.fetch_cities()));
+                    window::wake(host);
+                }
+                if n.is_multiple_of(100) {
+                    let _ = tx.send(Box::new(|cx, _| cx.look_for_newcomers()));
                     window::wake(host);
                 }
                 n += 1;
-                if let Ok(d) = mrx.recv_timeout(Duration::from_secs(if slow.load(Relaxed) { 15 } else { 3 }))
-                    && let Some(p) = &player
-                {
-                    p.go(d);
-                    std::thread::sleep(Duration::from_millis(250));
+                let until = Instant::now() + Duration::from_secs(if slow.load(Relaxed) { 15 } else { 3 });
+                while let Ok(d) = mrx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                    if d == HEARD {
+                        // Many at once while somebody turns the wheel.
+                        std::thread::sleep(Duration::from_millis(25));
+                        let next = std::iter::from_fn(|| mrx.try_recv().ok()).find(|d| *d != HEARD);
+                        let (v, m) = (media::volume(), media::microphone());
+                        if let Some((l, _)) = &mut last {
+                            (l.0, l.1) = (v, m);
+                        }
+                        let _ = tx.send(Box::new(move |cx, _| cx.sounds(v, m)));
+                        window::wake(host);
+                        if let (Some(d), Some(p)) = (next, &player) {
+                            p.go(d);
+                        }
+                        continue;
+                    }
+                    if let Some(p) = &player {
+                        p.go(d);
+                        std::thread::sleep(Duration::from_millis(250));
+                    }
+                    break;
                 }
             }
         });
@@ -231,6 +274,24 @@ impl Worker {
 }
 
 impl Cx {
+    /// Of the speakers and the microphone, whoever changed them.
+    fn sounds(&mut self, v: Option<media::Volume>, m: Option<media::Volume>) {
+        let pc = |v: &media::Volume| ((v.level * 100.0).round(), v.mute);
+        if let (Some(a), Some(b)) = (&self.volume, &v)
+            && pc(a) != pc(b)
+        {
+            self.isle(Isle::Volume(b.level, b.mute));
+        }
+        if let (Some(a), Some(b)) = (&self.mic, &m)
+            && a.mute != b.mute
+        {
+            self.isle(Isle::Mic(b.mute));
+        }
+        if (self.volume, self.mic) != (v, m) {
+            (self.volume, self.mic) = (v, m);
+            self.redraw.extend(["bar", "control"]);
+        }
+    }
     fn measured(&mut self, s: Stats, p: Option<Vec<Proc>>) {
         let l = &mut self.live;
         if l.hist.len() >= HISTORY {

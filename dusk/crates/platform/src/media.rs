@@ -50,6 +50,41 @@ pub fn set_mute(microphone: bool, on: bool) {
     }
 }
 
+/// Called by Windows on a thread of its own whenever somebody changes the volume, the keys of the keyboard included.
+#[implement(IAudioEndpointVolumeCallback)]
+struct Heard(Box<dyn Fn() + Send + Sync>);
+impl IAudioEndpointVolumeCallback_Impl for Heard_Impl {
+    fn OnNotify(&self, _: *mut AUDIO_VOLUME_NOTIFICATION_DATA) -> Result<()> {
+        (self.0)();
+        Ok(())
+    }
+}
+/// As long as it lives, `tell` hears of every change of the speakers that were the chosen ones when it was made.
+pub struct Ear(IAudioEndpointVolume, IAudioEndpointVolumeCallback);
+impl Ear {
+    pub fn new(tell: impl Fn() + Send + Sync + 'static) -> Option<Ear> {
+        let (v, c) = (endpoint(eRender).ok()?, IAudioEndpointVolumeCallback::from(Heard(Box::new(tell))));
+        // SAFETY: both live as long as the connection, which drop ends.
+        unsafe { v.RegisterControlChangeNotify(&c).ok()? };
+        Some(Ear(v, c))
+    }
+}
+impl Drop for Ear {
+    fn drop(&mut self) {
+        // SAFETY: registered in new.
+        unsafe {
+            let _ = self.0.UnregisterControlChangeNotify(&self.1);
+        }
+    }
+}
+/// The sound Windows has for reminders, as loud as Windows is.
+pub fn chime() {
+    // SAFETY: a name of Windows; it plays on a thread of its own.
+    unsafe {
+        let _ = PlaySoundW(w!("Notification.Reminder"), None, SND_ALIAS | SND_ASYNC | SND_SYSTEM);
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Track {
     pub title: String,

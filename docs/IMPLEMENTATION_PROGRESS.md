@@ -35,6 +35,11 @@ Statuses: Not started, In progress, Implemented, Tested, Verified, Blocked.
 | 13 | Installing and removing | Verified | |
 | 13 | Taskbar hidden, Dusk killed, taskbar back | Verified | |
 | 13 | Safe mode, recovery window | Tested | |
+| 15 | Start: units, currencies, plain-word commands, reminders | Tested | Barq's own example sentences are the tests |
+| 15 | Timer, focus, stopwatch, reminders, switching off later | Tested | |
+| 15 | Clipboard history, plain paste, wrong keyboard, hot corners | In progress | Checked by `tools/live.ps1` on Windows |
+| 15 | World clocks, photo card, changes shown in the bar | Tested | |
+| 15 | Brightness, camera and microphone in use, End task, new startup programs, sound | Implemented | The test PCs have no such display, camera or sound |
 | 14 | Daily use on the three-display PC | Not started | Needs that PC |
 
 ## Measured
@@ -64,5 +69,5 @@ rates, start time and battery use were not measured.
 ## To go on from here
 
 1. Use it on the three-display PC; write down what is wrong here.
-2. Then, by wish: clipboard history, hot corners, units and currencies in Start, island (see [FEATURE_PARITY.md](FEATURE_PARITY.md)).
+2. Then, by wish: screenshots to draw on, shelf for files, modes, night light and the rest of [FEATURE_PARITY.md](FEATURE_PARITY.md).
 3. Then UI Automation, hover previews in the dock, DirectComposition.

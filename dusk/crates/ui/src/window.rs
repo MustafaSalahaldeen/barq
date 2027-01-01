@@ -42,6 +42,8 @@ pub enum Ev {
     Wake,
     App(u32, usize, isize),
     Power(bool),
+    /// Something was copied. Only the window that asked for it hears this.
+    Clipboard,
     End,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -478,6 +480,7 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                 pump();
                 return LRESULT(0);
             }
+            WM_CLIPBOARDUPDATE => put(h, Ev::Clipboard),
             WM_DISPLAYCHANGE => put(h, Ev::Displays),
             WM_SETTINGCHANGE | WM_THEMECHANGED => put(h, Ev::Settings),
             WM_DPICHANGED => return LRESULT(0), // sizes follow from the screen, see geom::auto_scale

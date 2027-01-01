@@ -2,6 +2,8 @@
 #![windows_subsystem = "windows"]
 mod bar;
 mod chrome;
+mod clips;
+mod daily;
 mod desk;
 mod displays;
 mod dock;

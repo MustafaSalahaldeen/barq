@@ -1,5 +1,6 @@
 //! All settings in one window. Every line says what it is, so that the search goes through all pages at once.
 use crate::chrome::Chrome;
+use crate::daily::Job;
 use crate::shell::{Act, Cx, Item, Slot, View, taken};
 use dusk_core::config::{Config, Hide, Mode, Pin, View as Look};
 use dusk_core::edit::Edit;
@@ -9,7 +10,7 @@ use dusk_ui::ui::vk;
 use dusk_ui::*;
 use std::path::PathBuf;
 
-const PAGES: [(&str, &str, &str, &str); 12] = [
+const PAGES: [(&str, &str, &str, &str); 13] = [
     ("general", "settings", "General", "عام"),
     ("appearance", "palette", "Appearance", "المظهر"),
     ("displays", "monitor", "Displays", "الشاشات"),
@@ -17,6 +18,7 @@ const PAGES: [(&str, &str, &str, &str); 12] = [
     ("dock", "app-window", "Dock", "المرسى"),
     ("desktop", "layout-dashboard", "Desktop", "سطح المكتب"),
     ("prayer", "moon", "Prayer and weather", "الصلاة والطقس"),
+    ("daily", "alarm-clock", "Daily helpers", "مساعدات يومية"),
     ("zones", "layout-grid", "Zones", "المناطق"),
     ("apps", "folder", "Files and tasks", "الملفات والمهام"),
     ("keys", "keyboard", "Shortcuts", "الاختصارات"),
@@ -30,7 +32,7 @@ const LEFT: [(&str, &str, &str); 4] = [
     ("prayer", "Next prayer", "الصلاة القادمة"),
     ("numbers", "Processor and memory", "المعالج والذاكرة"),
 ];
-const RIGHT: [(&str, &str, &str); 9] = [
+const RIGHT: [(&str, &str, &str); 11] = [
     ("search", "Search", "بحث"),
     ("windows", "Window navigator", "متصفح النوافذ"),
     ("displays", "Screen navigator", "متصفح الشاشات"),
@@ -39,6 +41,8 @@ const RIGHT: [(&str, &str, &str); 9] = [
     ("battery", "Battery", "البطارية"),
     ("language", "Keyboard language", "لغة الكتابة"),
     ("control", "Control center", "مركز التحكم"),
+    ("clips", "Clipboard", "الحافظة"),
+    ("timers", "Timers and reminders", "المؤقتات والتذكيرات"),
     ("profile", "Profile", "الملف الشخصي"),
 ];
 
@@ -48,6 +52,8 @@ enum Choice {
     Method,
     Zone(String),
     FirstPage,
+    Corner(usize),
+    Money(bool),
 }
 pub struct Settings {
     chrome: Chrome,
@@ -57,6 +63,7 @@ pub struct Settings {
     relook: bool,
     save: bool,
     town: Edit,
+    city: Edit,
     towns: Option<Slot<Option<Vec<Place>>>>,
     found: Option<Vec<Place>>,
     choice: Option<Choice>,
@@ -167,6 +174,7 @@ impl Settings {
             relook: false,
             save: false,
             town: Edit::default(),
+            city: Edit::default(),
             towns: None,
             found: None,
             choice: None,
@@ -239,6 +247,18 @@ impl View for Settings {
             Some(Choice::FirstPage) => {
                 if let Some(p) = crate::tasks::PAGES.get(i) {
                     cx.cfg.tasks.first = p.0.into();
+                    self.save = true;
+                }
+            }
+            Some(Choice::Corner(c)) => {
+                if let Some(k) = crate::daily::CORNERS.get(i) {
+                    cx.cfg.daily.corners[c] = k.0.into();
+                    self.relook = true;
+                }
+            }
+            Some(Choice::Money(home)) => {
+                if let Some(k) = dusk_core::money::CURRENCIES.get(i) {
+                    *if home { &mut cx.cfg.money.home } else { &mut cx.cfg.money.second } = k.0.into();
                     self.save = true;
                 }
             }
@@ -318,6 +338,11 @@ impl View for Settings {
                         cx.say(e.err().unwrap_or(s));
                     }
                     1 => self.take(cx, std::path::Path::new(&p)),
+                    3 => {
+                        cx.cfg.daily.photos = dusk_core::files::parent(&p).unwrap_or_default();
+                        cx.fetch_photos();
+                        self.save = true;
+                    }
                     _ => {
                         let s = cx.screens.iter().find(|s| s.id == whom).cloned();
                         cx.work.run(
@@ -572,6 +597,8 @@ impl Settings {
                         "system" => "activity",
                         "media" => "music",
                         "calendar" => "calendar",
+                        "cities" => "globe",
+                        "photo" => "image",
                         _ => "cloud",
                     };
                     let mut on = cx.cfg.widgets.iter().any(|w| w.kind == k);
@@ -600,6 +627,7 @@ impl Settings {
                     }
                 }
             }
+            "daily" => self.daily(ui, cx, r, &mut save),
             "prayer" => self.prayer(ui, cx, r, &mut look, &mut save),
             "zones" => {
                 let z = &mut cx.cfg.zones;
@@ -712,7 +740,7 @@ impl Settings {
                 }
             }
             "keys" => {
-                for i in 0..7 {
+                for i in [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 6] {
                     let (en, a, v) = key_of(cx, i);
                     let v = v.clone();
                     let here = self.catching == Some(i);
@@ -720,6 +748,10 @@ impl Settings {
                         l("Press the keys now. Esc leaves it, Delete switches it off.", "اضغط المفاتيح الآن. Esc للإلغاء وDelete للتعطيل.")
                     } else if i == 6 {
                         l("With an arrow. Write only what is held.", "مع سهم. المفاتيح المضغوطة فقط.")
+                    } else if i == 8 {
+                        l("Without colors, sizes and links", "دون ألوان وأحجام وروابط")
+                    } else if i == 10 {
+                        l("Turns selected text like “lvpfh” into “مرحبا”, and back", "يحوّل النص المحدد مثل «اثممخ» إلى «hello» والعكس")
                     } else {
                         ""
                     };
@@ -849,6 +881,168 @@ impl Settings {
         }
         self.relook |= look;
         self.save |= save;
+    }
+    fn daily(&mut self, ui: &mut Ui, cx: &mut Cx, r: &mut Rows, save: &mut bool) {
+        let ar = cx.ar();
+        let l = move |en: &'static str, a: &'static str| if ar { a } else { en };
+        let t = ui.t.clone();
+        r.head(ui, l("In Start", "في ابدأ"));
+        *save |= r.toggle(
+            ui,
+            "check",
+            l("Commands in plain words", "أوامر بكلمات عادية"),
+            l("“volume 30”, “shut down in 20 minutes”, “dark mode”", "«الصوت 30»، «أطفئ الجهاز بعد 20 دقيقة»، «وضع داكن»"),
+            &mut cx.cfg.daily.orders,
+        );
+        if r.toggle(
+            ui,
+            "chart-pie",
+            l("Currencies", "العملات"),
+            l("Gets one table of rates a day. What you type stays here.", "يجلب جدول أسعار واحدًا يوميًا. ما تكتبه يبقى هنا."),
+            &mut cx.cfg.money.on,
+        ) {
+            *save = true;
+            cx.act(Act::Do(Job::Rates));
+        }
+        if cx.cfg.money.on {
+            let (a, b) = (cx.cfg.money.home.clone(), cx.cfg.money.second.clone());
+            let n = |c: &str| format!("{c} · {}", dusk_core::money::name(c, ar));
+            let about = match &cx.daily.rates {
+                Some(x) => {
+                    let d = dusk_core::dates::from_number(x.at.div_euclid(86400));
+                    format!("{} {} {}. Rates By Exchange Rate API", l("From", "بتاريخ"), d.d, dusk_core::dates::month_name(d.m, ar, true))
+                }
+                None if cx.daily.fetching => l("On their way", "جارٍ الجلب").into(),
+                None => l("The rates could not be reached yet", "تعذّر الوصول إلى الأسعار بعد").into(),
+            };
+            if let Some(i) = r.buttons(ui, "globe", l("Yours, and the other one", "عملتك والعملة الأخرى"), &about, &[("", &a, Btn::Glass), ("", &b, Btn::Glass)])
+            {
+                self.choice = Some(Choice::Money(i == 0));
+                let now = if i == 0 { a } else { b };
+                let v = dusk_core::money::CURRENCIES.iter().enumerate().map(|(i, c)| Item::new("", n(c.0), Act::Tell(i as u32)).checked(c.0 == now)).collect();
+                let at = cx.px(ui, ui.mouse().0 - 200.0, ui.mouse().1 + 16.0);
+                cx.act(Act::Menu(v, at));
+            }
+        }
+        r.head(ui, l("Clipboard", "الحافظة"));
+        if r.toggle(
+            ui,
+            "clipboard-list",
+            l("Remember what was copied", "تذكّر ما نُسخ"),
+            l("In memory only. What password managers mark is left out.", "في الذاكرة فقط، دون ما تحميه برامج كلمات المرور."),
+            &mut cx.cfg.clipboard.on,
+        ) {
+            if !cx.cfg.clipboard.on {
+                cx.daily.clips.0.clear();
+            }
+            *save = true;
+        }
+        *save |= r.pick(
+            ui,
+            "list",
+            l("How many", "العدد"),
+            l("Pinned ones always stay", "المثبتة تبقى دائمًا"),
+            &mut cx.cfg.clipboard.most,
+            &[("10", 10), ("25", 25), ("50", 50), ("100", 100)],
+        );
+        *save |= r.toggle(
+            ui,
+            "arrow-up-right",
+            l("Paste at once", "اللصق مباشرة"),
+            l("What is chosen goes into the window in front", "يُلصق ما تختاره في النافذة الأمامية"),
+            &mut cx.cfg.clipboard.paste,
+        );
+        r.head(ui, l("Time", "الوقت"));
+        for (icon, n, v, lo, hi) in [
+            ("timer", l("Focus", "التركيز"), &mut cx.cfg.daily.focus_min, 5.0, 90.0),
+            ("coffee", l("Break after it", "الاستراحة بعده"), &mut cx.cfg.daily.break_min, 1.0, 30.0),
+        ] {
+            let mut f = *v as f32;
+            if r.slider(ui, icon, n, "", &mut f, lo, hi, |v| format!("{v:.0} {}", l("min", "د"))) {
+                *v = f.round() as u32;
+                *save = true;
+            }
+        }
+        let d = &mut cx.cfg.daily;
+        *save |=
+            r.toggle(ui, "eye", l("Rest the eyes", "إراحة العينين"), l("Every 20 minutes: look away for 20 seconds", "كل 20 دقيقة: انظر بعيدًا 20 ثانية"), &mut d.eyes);
+        *save |= r.toggle(ui, "volume-2", l("Sound for timers and reminders", "صوت للمؤقتات والتذكيرات"), "", &mut d.sound);
+        if let Some(b) = r.row(ui, "globe", l("World clocks", "ساعات العالم"), l("For the card on the desktop", "للبطاقة على سطح المكتب")) {
+            ui.field(id("city", 0), rect(b.r() - 254.0, b.cy() - 17.0, 240.0, 34.0), "search", &mut self.city, l("City or country", "مدينة أو دولة"));
+            let q = dusk_core::search::normal(self.city.text().trim());
+            let mine = cx.cfg.daily.cities.clone();
+            let list: Vec<_> = if q.is_empty() {
+                mine.iter().filter_map(|c| dusk_core::cities::by_id(c)).collect()
+            } else {
+                dusk_core::cities::CITIES.iter().filter(|c| [c.1, c.2, c.3].iter().any(|n| dusk_core::search::normal(n).contains(&q))).take(6).collect()
+            };
+            for (i, c) in list.into_iter().enumerate() {
+                let k = rect(b.x + 30.0, r.y, b.w - 30.0, 38.0);
+                let n = id("city", 1 + i);
+                let h = ui.hit(n, k);
+                ui.wash(n, k, 10.0, &h);
+                let on = mine.iter().any(|m| m == c.0);
+                ui.icon(if on { "circle-check" } else { "circle" }, k.x + 14.0, k.cy(), 16.0, if on { t.ok } else { t.text2 });
+                ui.text(rect(k.x + 42.0, k.y, k.w - 60.0, k.h), l(c.1, c.2), t.body());
+                if h.click {
+                    if on {
+                        cx.cfg.daily.cities.retain(|m| m != c.0);
+                    } else if mine.len() < 8 {
+                        cx.cfg.daily.cities.push(c.0.into());
+                    }
+                    cx.fetch_cities();
+                    self.relook = true;
+                    ui.again();
+                }
+                r.y += 40.0;
+            }
+            r.y += 8.0;
+        }
+        let p = cx.cfg.daily.photos.clone();
+        let about = if p.is_empty() {
+            l("Choose one picture; the card shows its whole folder", "اختر صورة واحدة؛ تعرض البطاقة مجلدها كاملًا").to_string()
+        } else {
+            p
+        };
+        if r.buttons(ui, "image", l("Photo card", "بطاقة الصور"), &about, &[("folder-open", l("Choose", "اختيار"), Btn::Glass)]).is_some() {
+            self.ask(cx, 3, "", false, "", "*.jpg;*.jpeg;*.png;*.bmp;*.webp");
+        }
+        r.head(ui, l("Notices", "التنبيهات"));
+        let d = &mut cx.cfg.daily;
+        *save |= r.toggle(
+            ui,
+            "volume-1",
+            l("Show changes in the bar", "إظهار التغييرات في الشريط"),
+            l("Volume, song, keyboard language, microphone", "الصوت والأغنية ولغة الكتابة والميكروفون"),
+            &mut d.island,
+        );
+        *save |= r.toggle(
+            ui,
+            "camera",
+            l("Camera and microphone in use", "استخدام الكاميرا والميكروفون"),
+            l("The bar shows who uses them, as Windows notes it", "يُظهر الشريط من يستخدمهما كما يسجله ويندوز"),
+            &mut d.uses,
+        );
+        *save |= r.toggle(
+            ui,
+            "rocket",
+            l("New programs at startup", "برامج جديدة عند البدء"),
+            l("Tells when something adds itself", "ينبّه عندما يضيف برنامج نفسه"),
+            &mut d.newcomers,
+        );
+        r.head(ui, l("Hot corners", "زوايا الشاشة"));
+        let names = [l("Top left", "أعلى اليسار"), l("Top right", "أعلى اليمين"), l("Bottom left", "أسفل اليسار"), l("Bottom right", "أسفل اليمين")];
+        for (i, n) in names.into_iter().enumerate() {
+            let now = cx.cfg.daily.corners[i].clone();
+            let what = crate::daily::CORNERS.iter().find(|c| c.0 == now).unwrap_or(&crate::daily::CORNERS[0]);
+            let about = if i == 0 { l("Rest the mouse there for a moment", "أبقِ المؤشر هناك لحظة") } else { "" };
+            if r.buttons(ui, "maximize", n, about, &[("chevron-down", l(what.1, what.2), Btn::Glass)]).is_some() {
+                self.choice = Some(Choice::Corner(i));
+                let v = crate::daily::CORNERS.iter().enumerate().map(|(i, c)| Item::new("", l(c.1, c.2), Act::Tell(i as u32)).checked(c.0 == now)).collect();
+                let at = cx.px(ui, ui.mouse().0 - 160.0, ui.mouse().1 + 16.0);
+                cx.act(Act::Menu(v, at));
+            }
+        }
     }
     fn prayer(&mut self, ui: &mut Ui, cx: &mut Cx, r: &mut Rows, look: &mut bool, save: &mut bool) {
         let ar = cx.ar();
@@ -1021,6 +1215,10 @@ fn key_of(cx: &mut Cx, i: usize) -> (&'static str, &'static str, &mut String) {
         3 => ("Task Manager", "مدير المهام", &mut k.tasks),
         4 => ("File Explorer", "مستكشف الملفات", &mut k.files),
         5 => ("Bring windows back", "استعادة النوافذ", &mut k.recover),
+        7 => ("Clipboard", "الحافظة", &mut k.clips),
+        8 => ("Paste as plain text", "لصق كنص عادي", &mut k.plain),
+        9 => ("Microphone on or off", "كتم الميكروفون أو تشغيله", &mut k.mic),
+        10 => ("Typed with the wrong keyboard", "نص كُتب بلغة لوحة خاطئة", &mut k.twist),
         _ => ("Move a window to the next zone", "نقل النافذة إلى المنطقة التالية", &mut k.snap),
     }
 }

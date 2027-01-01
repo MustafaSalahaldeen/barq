@@ -1,13 +1,13 @@
 # Feature parity
 
 Every module of Barq 0.11.0 against Dusk. **Dusk is a redesign of the desktop, not yet a replacement for all of Barq:**
-of 113 modules with a feature, 17 are carried over, 20 partly, 76 not. Barq therefore stays in this repository, complete, and
+of 113 modules with a feature, 31 are carried over, 17 partly, 65 not. Barq therefore stays in this repository, complete, and
 can run on the same PC (with one of the two bars switched off).
 
 "Tested" says how: *tests* are automatic ones, *Wine* means used in the running program under Wine, which is not Windows.
 What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATION_PROGRESS.md).
 
-## Carried over (17)
+## Carried over (31)
 
 | Feature | Barq | Dusk | Tested | Limits |
 |---|---|---|---|---|
@@ -28,8 +28,22 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Task manager | `tasks.cpp` | `tasks.rs`, `tasks_more.rs` | Wine | 17 pages instead of one list |
 | Settings file, https, threads | `util.cpp` | `core/config.rs`, `platform/util.rs`, `platform/net.rs` | tests, Wine | Typed, with version and backup |
 | Glass from the wallpaper | `wall.cpp` | `core/blur.rs`, `ui/gfx.rs` | tests, Wine |  |
+| World clocks | `cities.cpp` | `core/cities.rs`, card on the desktop | tests, Wine | The same 72 cities |
+| Focus with breaks, eye breaks, switching off later | `daily.cpp` | `daily.rs` | Wine |  |
+| Microphone mute from anywhere | `mic.cpp` | `Ctrl+Alt+M`, control center, Start | Wine |  |
+| Currencies in Start | `money.cpp` | `core/money.rs` | tests, Wine | Off at first, because the rates come from the internet |
+| New startup programs | `newcomers.cpp` | `daily.rs`; Task Manager, Startup | Wine | Looks every five minutes |
+| Commands in plain words | `orders.cpp` | `core/orders.rs` | tests, Wine | Without dimming the other screens, which Dusk does not have |
+| Photo cards | `photo.cpp` | `desk.rs` | Wine | One folder, a new picture every ten minutes |
+| Pasting without formats | `plain.cpp` | `core/clips.rs`, `platform/paste.rs` | tests | The clipboard holds only the text afterwards |
+| Reminders in plain words | `remind.cpp` | `core/remind.rs`, `daily.rs` | tests, Wine | Reminders of Barq are taken over the first time |
+| End task from the dock | `stop.cpp` | Dock menu, asks first | Implemented | What Windows needs is refused |
+| Timers and stopwatch | `timers.cpp` | `daily.rs` | Wine | One timer at a time |
+| Wrong keyboard language | `twist.cpp` | `core/twist.rs`, `platform/paste.rs` | tests | Not in consoles |
+| Units in Start | `units.cpp` | `core/units.rs` | tests, Wine |  |
+| Who has the camera or microphone | `uses.cpp` | `platform/uses.rs`, upper bar | tests | Never seen with a real camera |
 
-## Partly (20)
+## Partly (17)
 
 | Feature | Barq | Dusk | Tested | Limits |
 |---|---|---|---|---|
@@ -37,24 +51,21 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Installed games in one place | `games.cpp` | They appear among all apps | Wine | Not grouped, no launchers |
 | Tells when a program eats the PC | `heavy.cpp` | Alerts for memory, processor, drive | Wine | Only while the Task Manager or control center measures |
 | Before a game: close what costs much | `helper.cpp` | Gaming mode: Dusk itself steps aside | Wine | Does not close programs |
-| Shortcuts for anything | `keys.cpp` | Settings, Shortcuts | tests, Wine | Seven fixed actions |
+| Shortcuts for anything | `keys.cpp` | Settings, Shortcuts | tests, Wine | Eleven fixed actions |
 | Recent files of a program in its menu | `lately.cpp` | Recent files in Start and File Explorer | Wine | Not per program |
 | Uninstalling programs | `leave.cpp` | Link to Installed apps in Windows | Wine |  |
-| Microphone mute from anywhere | `mic.cpp` | Control center | Wine | No shortcut |
-| New startup programs | `newcomers.cpp` | Task Manager, Startup, on and off | Wine | Does not tell by itself |
-| Start, quick settings, home, clipboard history | `panels.cpp` | `start.rs`, `panels.rs` | Wine | No clipboard history, no list of background apps |
+| Start, quick settings, home, clipboard history | `panels.cpp` | `start.rs`, `panels.rs` | Wine | No list of background apps; clipboard history holds text only |
 | Time machine for windows | `past.cpp` | "Bring lost windows back" | Wine | No history of arrangements |
 | First page of a PDF | `pdf.cpp` | Thumbnail from Windows, where it has one | Wine |  |
 | Space shows the selected file | `peekfile.cpp` | Preview in File Explorer | Wine | Pictures and text inside Dusk's Explorer |
 | Windows as live pictures | `pip.cpp` | Window navigator | Wine | Not as floating pictures |
 | WinRT: music, Wi-Fi, Bluetooth | `rt.cpp` | `platform/media.rs` | Wine | Bluetooth and Wi-Fi open the settings of Windows |
-| Bar, dock and island | `shell.cpp` | `bar.rs`, `dock.rs` | Wine | No island; its parts that exist are in the bar and the panels |
-| End task from the dock | `stop.cpp` | Task Manager; window navigator closes politely | Wine | No "End task" in the dock menu |
+| Bar, dock and island | `shell.cpp` | `bar.rs`, `dock.rs` | Wine | The island is the time in the bar: it shows volume, song, language and microphone for a moment |
 | Looks | `themes.cpp` | Dark, light, accents, profiles | Wine | No exchange of looks with others |
 | Cleaning, quieter Windows, startup, installing | `tools.cpp` | Startup in Task Manager, `dusk-recovery.exe --install` | Wine | No cleaning: Dusk never deletes by itself |
-| Zones, always in front, corners | `wintools.cpp` | `zones.rs`, title bar and navigator menus | Wine | No hot corners, no see-through windows |
+| Zones, always in front, corners | `wintools.cpp` | `zones.rs`, title bar and navigator menus | Wine | No see-through windows |
 
-## Not carried over (76)
+## Not carried over (65)
 
 | Feature | Barq | Note |
 |---|---|---|
@@ -63,9 +74,7 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Badges | `badges.cpp` |  |
 | Whiteboard | `board.cpp` |  |
 | Signature, origin and Defender for a file | `check.cpp` |  |
-| World clocks | `cities.cpp` |  |
 | Large desktop clocks | `clocks.cpp` |  |
-| Pomodoro, eye breaks, switching off later | `daily.cpp` |  |
 | Dancing characters | `dance.cpp` |  |
 | Ramadan, adhkar | `day.cpp` |  |
 | Folders in the dock | `dockdirs.cpp` |  |
@@ -89,7 +98,6 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Cards of one's own | `mine.cpp` |  |
 | Small games | `minis.cpp` |  |
 | Modes (work, study, play) | `modes.cpp` |  |
-| Currencies in Start | `money.cpp` |  |
 | Good morning card | `morning.cpp` |  |
 | A home for every program | `nest.cpp` | Dusk remembers only its own windows |
 | Notifications of Windows in the island | `news.cpp` |  |
@@ -98,17 +106,13 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Start that learns by the hour | `often.cpp` |  |
 | Care for OLED screens | `oled.cpp` |  |
 | Program goes online for the first time | `online.cpp` |  |
-| Commands in plain words | `orders.cpp` | Power and settings can be found by name |
 | Headphones take the sound | `outs.cpp` |  |
 | Characters | `pals.cpp` |  |
 | Characters | `pets.cpp` |  |
-| Photo cards | `photo.cpp` |  |
 | Quality of the line | `ping.cpp` |  |
-| Pasting without formats | `plain.cpp` |  |
 | History of games | `plays.cpp` |  |
 | Making QR codes | `qr.cpp` |  |
 | Reading QR codes | `qrread.cpp` |  |
-| Reminders in plain words | `remind.cpp` |  |
 | Phone remote | `remote.cpp` |  |
 | Rules | `rules.cpp` |  |
 | Moving wallpapers | `scenes.cpp` |  |
@@ -121,14 +125,10 @@ What was checked on real Windows is in [IMPLEMENTATION_PROGRESS.md](IMPLEMENTATI
 | Snow and rain | `snow.cpp` |  |
 | Voice commands | `speak.cpp` |  |
 | Mouse strokes | `strokes.cpp` |  |
-| Timers and stopwatch | `timers.cpp` |  |
 | Sounds | `tones.cpp` |  |
 | Duplicate files | `twins.cpp` |  |
-| Wrong keyboard language | `twist.cpp` |  |
-| Units in Start | `units.cpp` | The calculator is there |
 | New releases | `update.cpp` | Dusk does not ask the internet |
 | Screen time | `usage.cpp` |  |
-| Who has the camera or microphone | `uses.cpp` |  |
 | Voice notes | `voice.cpp` |  |
 | Bars that move with the music | `waves.cpp` |  |
 | Weekly report | `week.cpp` |  |

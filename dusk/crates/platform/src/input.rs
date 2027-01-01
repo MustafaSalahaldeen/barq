@@ -44,6 +44,22 @@ pub fn down_named(k: &str) -> bool {
 pub fn down_mouse() -> bool {
     down(VK_LBUTTON) || down(VK_RBUTTON) // swapped for left-handed people
 }
+/// Win+D, and Win+Shift+S for the screenshot tool of Windows.
+pub fn show_desktop() {
+    press(&[VK_LWIN, VK_D])
+}
+pub fn screenshot() {
+    press(&[VK_LWIN, VK_LSHIFT, VK_S])
+}
+/// Seconds since a key or the mouse was touched.
+pub fn idle() -> u64 {
+    let mut l = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: the struct knows its size. Both counters turn over together.
+    unsafe {
+        let _ = GetLastInputInfo(&mut l);
+        windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(l.dwTime) as u64 / 1000
+    }
+}
 pub fn mouse() -> (i32, i32) {
     let mut p = POINT::default();
     // SAFETY: plain struct.
@@ -155,9 +171,9 @@ static OWNER: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::n
 pub fn own_clipboard(w: isize) {
     OWNER.store(w, std::sync::atomic::Ordering::Relaxed);
 }
-struct Clip;
+pub(crate) struct Clip;
 impl Clip {
-    fn open() -> Option<Clip> {
+    pub(crate) fn open() -> Option<Clip> {
         (0..5).find_map(|i| {
             // SAFETY: closed in drop.
             let w = OWNER.load(std::sync::atomic::Ordering::Relaxed);
@@ -191,7 +207,7 @@ pub fn clipboard() -> Option<String> {
         Some(s)
     }
 }
-fn put(format: u32, bytes: &[u8]) -> Option<()> {
+pub(crate) fn put(format: u32, bytes: &[u8]) -> Option<()> {
     // SAFETY: the block is as large as what is copied; Windows owns it after SetClipboardData.
     unsafe {
         let g = GlobalAlloc(GMEM_MOVEABLE, bytes.len()).ok()?;

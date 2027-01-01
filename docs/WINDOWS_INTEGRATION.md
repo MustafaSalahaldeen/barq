@@ -10,6 +10,12 @@ other processes, no changed system file.
 | Start with Windows (off at first) | `HKCU\…\Run` | switch in the settings, uninstalling |
 | Shortcuts | `RegisterHotKey`; one that another program has is reported | ending Dusk |
 | Zones | `SetWinEventHook` out of process, `SetWindowPos` | nothing to undo |
+| Clipboard history | `AddClipboardFormatListener`; text only, in memory only; what is marked as private is left out | switch in the settings, ending Dusk |
+| Pasting, wrong keyboard | `Ctrl+C` and `Ctrl+V` are sent to the window in front, only when asked by a shortcut or a click | nothing to undo |
+| Hot corners (off at first) | A window of two dots in each chosen corner. A click exactly there reaches Dusk, not what is below | switch in the settings |
+| Brightness | DDC/CI, as the buttons of the display | nothing to undo |
+| Camera and microphone in use | Reads what Windows notes for its privacy page (`ConsentStore` in `HKCU`) | nothing to undo |
+| Windows dark or light, by a command | The two values behind the switch of Windows in `HKCU\…\Themes\Personalize` | the same command, or Windows' settings |
 | Window previews | DWM thumbnails | nothing to undo |
 | Installing | `%LOCALAPPDATA%\Programs\Dusk`, a Start menu entry, an uninstall entry in `HKCU` | `dusk-recovery.exe --uninstall`, or Installed apps in Windows |
 | Edge | Theme and extension that the user adds | Remove in `edge://extensions` |
@@ -30,4 +36,5 @@ other processes, no changed system file.
 ## Network
 
 Dusk connects only when weather is switched on or a town is looked up (Open-Meteo, over HTTPS, with the coordinates or the
-name of the town). Searching the web from Start opens the browser with a Google address. There is no account, telemetry or update check.
+name of the town), and when currencies are switched on (one table of rates a day from open.er-api.com; neither amounts nor
+what is typed are sent). Searching the web from Start opens the browser with a Google address. There is no account, telemetry or update check.

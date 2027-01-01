@@ -1,6 +1,6 @@
 //! Draws a screen into a PNG without showing anything, for comparing with the designs. Only built with `--features shots`.
 //! `--shot out.png WxH [dpi=1.25] [ar] [light] [config=file.toml] [wait=ms] [open=panel] [app=name:arg] [do=steps]`
-//! Steps, separated by `;`: `click x,y` `right x,y` `move x,y` `type words` `key code` `wait ms`, in units of the design.
+//! Steps, separated by `;`: `click x,y` `right x,y` `move x,y` `type words` `key code` `copy text` `volume 0.5` `wait ms`, in units of the design.
 use crate::shell::Shell;
 use dusk_core::config::{Config, Mode};
 use dusk_core::geom::PxRect;
@@ -43,6 +43,7 @@ pub fn run(a: &[String]) {
     sh.cx.layouts = dusk_platform::input::layouts();
     sh.cx.layout = sh.cx.layouts.first().cloned().unwrap_or_default();
     sh.cx.work.begin();
+    sh.cx.load_daily(None);
     sh.cx.anchor = get("anchor=").and_then(|s| s.parse().ok()).unwrap_or(w * 9 / 10);
     sh.cx.my_screen = 1;
     sh.build();
@@ -102,6 +103,8 @@ pub fn run(a: &[String]) {
                 let ctrl = arg.starts_with('^');
                 sh.event(i, Ev::Key(Key { vk: arg.trim_start_matches('^').parse().unwrap_or(0), ctrl, ..Default::default() }));
             }
+            "copy" => drop(sh.cx.daily.clips.add(arg.replace('|', "\n"), 25)),
+            "volume" => sh.cx.isle(crate::daily::Isle::Volume(arg.parse().unwrap_or(0.5), false)),
             "wait" => settle(&mut sh, arg.parse().unwrap_or(300)),
             _ => continue,
         }
@@ -150,6 +153,8 @@ fn settle(s: &mut Shell, ms: u64) {
     let t = Instant::now();
     loop {
         s.pump();
+        s.cx.refresh_time();
+        crate::daily::second(&mut s.cx);
         let busy = s.frame();
         window::wait(false);
         if (t.elapsed() > Duration::from_millis(ms) && !busy) || t.elapsed() > Duration::from_millis(ms + 3000) {

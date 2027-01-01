@@ -274,6 +274,10 @@ fn menu(cx: &mut Cx, p: &Pin, pinned: bool, wins: &[Win]) -> Vec<Item> {
         v.push(Item::line());
         v.push(Item::new("minus", cx.t("Minimize", "تصغير"), Act::Minimize(w.hwnd)));
         v.push(Item::new("x", cx.t("Close window", "إغلاق النافذة"), Act::CloseWin(w.hwnd)).danger());
+        if !own && w.pid != 0 {
+            let name = cx.name_of(w);
+            v.push(Item::new("octagon-x", cx.t("End task", "إنهاء المهمة"), Act::Do(crate::daily::Job::AskEnd(w.pid, name))).danger());
+        }
     }
     v
 }
