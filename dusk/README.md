@@ -26,6 +26,12 @@ The taskbar of Windows stays visible until "Hide the taskbar of Windows" is swit
 | Keys | |
 |---|---|
 | `Ctrl+Alt+Space` | Start |
+| `Ctrl+Alt+W` | Windows |
+| `Ctrl+Alt+D` | Displays |
+| `Ctrl+Alt+E` | File Explorer |
+| `Ctrl+Shift+Alt+T` | Task Manager |
+| `Ctrl+Alt+arrow` | Window in front to the next zone |
+| `Ctrl+Alt+Shift+R` | Bring lost windows back |
 
 All shortcuts can be seen and changed in Settings, Shortcuts.
 

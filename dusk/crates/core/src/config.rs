@@ -129,7 +129,7 @@ settings!(Files {
 settings!(Tasks { first: String = "overview".into(), interval_ms: u32 = 1000, on_top: bool = false, compact: bool = false, alerts: bool = true });
 settings!(Keys {
     start: String = "Ctrl+Alt+Space".into(),
-    windows: String = "Ctrl+Alt+Tab".into(),
+    windows: String = "Ctrl+Alt+W".into(),
     displays: String = "Ctrl+Alt+D".into(),
     tasks: String = "Ctrl+Shift+Alt+T".into(),
     files: String = "Ctrl+Alt+E".into(),

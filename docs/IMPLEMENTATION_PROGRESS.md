@@ -20,7 +20,8 @@ Statuses: Not started, In progress, Implemented, Tested, Verified, Blocked.
 | 4 | Upper bar, control center, calendar, prayer, weather | Verified | Sound, Wi-Fi and battery: Implemented only, the test PCs have none |
 | 4 | Dock: pinned, running, magnified, hiding | Tested | Always at the bottom; no preview when hovering |
 | 5 | Window navigator, screen navigator | Tested | Live previews of other windows need real Windows with open programs: not seen yet |
-| 6 | Zones, editor, snapping with the mouse and keys | Tested | Arithmetic has tests; moving windows of real programs not tried |
+| 6 | Zones, snapping with the keys | Verified | Moved a window of Paint |
+| 6 | Zone editor, snapping with the mouse | Tested | |
 | 7 | Task Manager, 17 pages | Verified | Opened with real processes. Graphics, temperatures and drive health depend on hardware: Implemented |
 | 8 | File Explorer | Tested | Copying, conflicts, cancelling, undo, zip and search have tests that also run on Windows |
 | 8 | Recycle Bin, sharing, dragging out to other programs | Implemented | Wine cannot show it |
@@ -28,7 +29,8 @@ Statuses: Not started, In progress, Implemented, Tested, Verified, Blocked.
 | 10 | Edge: theme and new tab page | Tested | The page in Chromium; neither in Edge itself |
 | 11 | Desktop cards, widget gallery | Verified | |
 | 12 | Settings, search, displays, shortcuts | Tested | |
-| 12 | Profiles, import, export, search for a town | Implemented | Never clicked through |
+| 12 | Profiles, search for a town | Tested | |
+| 12 | Import and export of settings | Implemented | The file window of Windows was never used |
 | 13 | Installing and removing | Verified | |
 | 13 | Taskbar hidden, Dusk killed, taskbar back | Verified | |
 | 13 | Safe mode, recovery window | Tested | |

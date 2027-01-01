@@ -58,7 +58,7 @@ Check 'a second one ends at once' ($second.WaitForExit(5000))
 $n = Start-Process charmap.exe -PassThru; $m = Start-Process mspaint.exe -PassThru
 Start-Sleep 5
 $n.Refresh(); $w = $n.MainWindowHandle; [void][W]::SetForegroundWindow($w); Start-Sleep 1
-[W]::Keys(0x11, 0x12, 0x09); Start-Sleep 2; Shot 'live-windows'; [W]::Keys(0x1B); Start-Sleep 1
+[W]::Keys(0x11, 0x12, 0x57); Start-Sleep 2; Shot 'live-windows'; [W]::Keys(0x1B); Start-Sleep 1
 $m.Refresh(); $w = $m.MainWindowHandle
 if ($w -ne [IntPtr]::Zero) {
     [void][W]::SetForegroundWindow($w); Start-Sleep 1
