@@ -134,6 +134,26 @@ void plain_key() {
     if (!only || n != t) if (!lend(n)) return no(T(L"The clipboard holds something that could not come back, so it was left alone", L"بالحافظة إشي ما بيرجع بعدها، فتركناه زي ما هو"));
     press();
 }
+bool clip_box(ClipBox& o, bool& secret) { // all of the clipboard that can be put back later. secret: a password manager has marked it
+    if (ours || !open_clip(host)) return false;
+    secret = IsClipboardFormatAvailable(reg(L"ExcludeClipboardContentFromMonitorProcessing")) || IsClipboardFormatAvailable(reg(L"Clipboard Viewer Ignore"));
+    bool may = !secret;
+    if (HANDLE h = GetClipboardData(reg(L"CanIncludeInClipboardHistory"))) if (auto* p = (const DWORD*)GlobalLock(h)) may &= *p != 0, GlobalUnlock(h);
+    vector<Piece> v;
+    if (may) may = grab(v);
+    CloseClipboard();
+    o.v.clear();
+    for (auto& p : v) o.v.push_back({p.f, std::move(p.b)});
+    return may;
+}
+bool clip_put(const ClipBox& b) {
+    if (ours) put_back();
+    if (ours || !open_clip(host)) return false;
+    EmptyClipboard();
+    for (auto& [f, d] : b.v) give(f, d.data(), d.size());
+    if (DWORD no = 0; true) give(reg(L"CanIncludeInClipboardHistory"), &no, 4); // it is in the history already
+    return CloseClipboard(), true;
+}
 bool plain_hold() {
     if (ours) put_back();
     if (ours || !open_clip(host)) return false;

@@ -29,7 +29,7 @@ using std::string;
 using std::vector;
 using std::wstring;
 
-#define BARQ_VERSION L"0.10.1"
+#define BARQ_VERSION L"0.11.0"
 
 // ---------------------------------------------------------------- language
 extern bool ar; // the interface is Arabic
@@ -1490,6 +1490,62 @@ void money_rows(Surface& u, Rows& s);
 
 void twins_open();
 void twins_end();
+
+// ---------------------------------------------------------------- small live windows, programs at their home, copying one after another, last files, updates of programs
+// (eleven.cpp calls them; pip, nest, line, lately, fresh .cpp)
+void eleven_init();
+void eleven_tick(bool locked);             // once a second
+void eleven_changed(const string& key);
+void eleven_windows();                     // windows came, went or changed places
+void eleven_key(int n);                    // 440 to 459
+void eleven_end();
+bool eleven_go(const wstring& what);
+bool eleven_test(int n, int l);            // for tests
+bool key_row(Surface& u, Rows& s, const wchar_t* t, const wchar_t* sub, const char* on, const char* k, const wchar_t* def, bool got);
+bool win_higher(HWND h);                   // strokes.cpp: of an administrator, or nobody can tell
+wstring window_name_id(HWND h);            // apps.cpp: the id a program has given its window, or nothing
+bool lock_key(const wstring& key);         // lock.cpp: this program is locked now
+
+bool pip_has(HWND h);
+void pip_flip(HWND h);                     // as a small picture above all others, or no longer
+void pip_key();
+void pip_tick();
+void pip_sync();
+void pip_end();
+void pip_rows(Surface& u, Rows& s);
+
+void nest_windows();
+bool nest_has(const wstring& key);
+void nest_set(HWND h);                     // where this window stands is the home of its program
+void nest_drop(const wstring& key);
+void nest_key();
+void nest_changed();
+void nest_end();
+void nest_rows(Surface& u, Rows& s);
+
+struct ClipBox { vector<std::pair<UINT, string>> v; }; // all of the clipboard that can be put back
+bool clip_box(ClipBox& o, bool& secret);   // plain.cpp
+bool clip_put(const ClipBox& b);
+bool line_on();
+bool line_busy();
+int line_left();
+wstring line_next();
+void line_flip();
+void line_stop();
+void line_again();
+void line_copied();
+void line_key(int n);
+void line_tick();
+void line_sync();
+void line_end();
+void line_rows(Surface& u, Rows& s);
+
+vector<wstring> lately(const App& a, const vector<HWND>& open, size_t most); // the files it had open last
+void lately_open(const App& a, const wstring& file);
+void lately_ready();
+
+void fresh_open();
+void fresh_end();
 
 struct HourLight { Col top, low, tint; float light, sun; int m[6]; }; // light: 0 night to 1 day; sun: 0 at sunrise, 1 at sunset
 HourLight hour_light(int minute);          // scenes.cpp

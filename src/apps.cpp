@@ -43,6 +43,7 @@ static wstring window_id(HWND h) { // the AppUserModelID, if the window has one
     PropVariantClear(&v);
     return o;
 }
+wstring window_name_id(HWND h) { return window_id(h); }
 static wstring window_exe(HWND h, wstring& store) { // store: the id of a program from a package
     DWORD pid = 0;
     GetWindowThreadProcessId(h, &pid);

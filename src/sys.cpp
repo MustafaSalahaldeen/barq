@@ -388,7 +388,9 @@ void todos_save() {
 // ---------------------------------------------------------------- clipboard: in memory only, never on disk
 bool twist_busy();
 void clip_changed() {
-    if (twist_busy() || !cfg.b("clip.on", true) || !OpenClipboard(host)) return;
+    if (twist_busy() || line_busy()) return;
+    line_copied();
+    if (!cfg.b("clip.on", true) || !OpenClipboard(host)) return;
     // Password managers mark what nobody should remember.
     static UINT no1 = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing"), no2 = RegisterClipboardFormatW(L"Clipboard Viewer Ignore"),
                 may = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");
@@ -411,7 +413,7 @@ void clip_changed() {
     size_t max_ = (size_t)cfg.f("clip.max", 25);
     for (size_t i = clips.size(); i-- > 0 && clips.size() > max_;)
         if (!clips[i].pinned) clips.erase(clips.begin() + i);
-    if (cfg.b("island.copy", true)) island_say(4);
+    if (cfg.b("island.copy", true) && !line_on()) island_say(4);
     panels_touch();
 }
 void clip_use(const wstring& t, bool paste) {

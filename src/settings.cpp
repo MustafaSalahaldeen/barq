@@ -281,6 +281,7 @@ struct Settings : Window, Rows {
         pick(T(L"Open windows", L"النوافذ المفتوحة"), T(L"What the dock on each screen shows", L"شو بيعرض الدوك على كل شاشة"), "dock.here", L"1", {{L"1", T(L"Its own screen", L"تبعت شاشته بس")}, {L"0", T(L"All, the same everywhere", L"الكل، نفس الإشي")}}, 330);
         sw(T(L"Preview windows", L"معاينة النوافذ"), T(L"Live pictures when you point at a program", L"صورة حية لما توقف على البرنامج"), "dock.peek", true);
         sw(T(L"End task", L"إنهاء المهمة (End task)"), T(L"In the menu of a right click on an open program. It ends at once, and what is not saved is lost.", L"بقائمة الكليك اليمين على برنامج مفتوح. بيسكّر فوراً، واللي مش محفوظ بيروح."), "dock.end", true);
+        sw(T(L"Last files of a program", L"آخر ملفات البرنامج"), T(L"In the same menu. Windows keeps this list, Barq only asks for it at the click. Not every program tells Windows.", L"بنفس القائمة. ويندوز هو اللي حافظها، وبرق بيسأله وقت الكبسة بس. ومش كل البرامج بتسجّل ملفاتها."), "dock.late", true);
         sw(T(L"Start button", L"زر ابدأ"), L"", "dock.start", true);
         sw(T(L"Recycle Bin", L"سلة المحذوفات"), L"", "dock.bin", true);
         head(T(L"Pinned programs", L"البرامج المثبتة"));
@@ -375,6 +376,7 @@ struct Settings : Window, Rows {
         sw(T(L"Remember what I copy", L"تذكّر اللي بنسخه"), T(L"In memory only. Passwords from password managers are left out.", L"بالذاكرة بس. وكلمات السر من برامج كلمات السر ما بتنحفظ."), "clip.on", true);
         sw(T(L"Paste with one click", L"لصق بكبسة وحدة"), T(L"Into the window you were in", L"بالنافذة اللي كنت فيها"), "clip.paste", true);
         num(T(L"How many", L"كم عنصر"), L"", "clip.max", 5, 100, 25, L"%.0f", 5);
+        line_rows(*this, *this);
         plain_rows(*this, *this);
         twist_rows(*this, *this);
         head(T(L"Search and calendar", L"البحث والتقويم"));
@@ -1057,6 +1059,7 @@ struct Settings : Window, Rows {
                 y += 46;
             }
         }
+        pip_rows(*this, *this), nest_rows(*this, *this);
         groups_rows(*this, *this);
         head(L"Alt+Tab");
         sw(T(L"In the look of Barq", L"بشكل برق"), T(L"With live pictures. While playing, the one of Windows stays.", L"مع صور حيّة. ووقت اللعب بيضل تبع الويندوز."), "keys.tabs", false);
@@ -1154,6 +1157,7 @@ struct Settings : Window, Rows {
         button(id("jre"), {x + 280, y, 130, 42}, 0xE72C, T(L"Look again", L"افحص من جديد"), [this] { sure = 0, junk_scan(); });
         if (junk_freed > 0) text(fmt(T(L"%s freed", L"تحرّر %s"), size_text(junk_freed).c_str()), {x + 424, y, 200, 42}, 14, th.accent, LEFT, 650);
         y += 52;
+        open_row(T(L"Updates of programs", L"تحديث البرامج"), T(L"What has a newer version, through winget of Microsoft. Only what you choose is updated.", L"شو إله إصدار أجدد، عن طريق winget من مايكروسوفت. وبيتحدّث بس اللي بتختاره."), 0xE895, L"updates");
         leave_rows(*this, *this);
         disk_rows();
     }

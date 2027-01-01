@@ -237,6 +237,7 @@ static void CALLBACK front(HWINEVENTHOOK, DWORD, HWND h, LONG, LONG, DWORD, DWOR
     HWND m = main_of(h, [](HWND x) { return std::any_of(wins.begin(), wins.end(), [&](auto& w) { return w.h == x; }); });
     for (auto& w : wins) if (w.h == m && is_shut(w.key)) { w.min = IsIconic(m), sync_all(); return; }
 }
+bool lock_key(const wstring& key) { return active() && is_shut(key); }
 bool lock_hides(HWND h) {
     if (!active()) return false;
     for (auto& w : wins) if (w.h == h) return is_shut(w.key);

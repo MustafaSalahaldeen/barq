@@ -623,9 +623,16 @@ struct Dock : Surface {
         else if (i.win.size() > 1) activate(i.win[(at - i.win.begin() + 1) % i.win.size()]);
         else ShowWindowAsync(fg, SW_MINIMIZE);
     }
+    static void menu_more(vector<std::pair<int, wstring>>& v, int n, HWND h, const wstring& key) { // for one window: n the small picture, n + 1 its home
+        if (cfg.b("pip.on", true)) v.push_back({n, pip_has(h) ? T(L"No small live window", L"شيل النافذة المصغّرة الحيّة") : T(L"Small live window", L"نافذة مصغّرة حيّة")});
+        if (cfg.b("nest.on", true)) v.push_back({n + 1, nest_has(key) ? T(L"Its home is here now", L"انقل بيته لهون") : T(L"Its home is here", L"هون بيته")});
+    }
     void menu(DockItem i, POINT p) {
         peek_hide(true);
         vector<std::pair<int, wstring>> v;
+        auto late = lately(i.app, i.win, 6);
+        for (size_t n = 0; n < late.size(); ++n) { wstring t = shelf_name(late[n]); v.push_back({200 + (int)n, L"\u200E" + (t.size() > 48 ? t.substr(0, 30) + L"…" + t.substr(t.size() - 15) : t.empty() ? late[n] : t)}); }
+        if (!late.empty()) v.push_back({0, L""});
         for (size_t n = 0; n < i.win.size() && n < 10; ++n) {
             wchar_t t[64]{};
             GetWindowTextW(i.win[n], t, 60);
@@ -637,12 +644,14 @@ struct Dock : Surface {
         v.push_back({3, i.pin ? T(L"Remove from dock", L"إزالة من الدوك") : T(L"Keep in dock", L"تثبيت بالدوك")});
         HWND one = i.win.empty() ? nullptr : std::find(i.win.begin(), i.win.end(), fg) != i.win.end() ? fg : i.win[0];
         int pale = one ? win_pale(one) : 100;
-        if (one) v.push_back({6, wstring(win_on_top(one) ? L"✓  " : L"") + T(L"Always in front", L"فوق الكل دايماً")}), v.push_back({7, pale < 100 ? T(L"Solid again", L"رجّعها مش شفافة") : T(L"See-through", L"شفافة")});
+        if (one) v.push_back({6, wstring(win_on_top(one) ? L"✓  " : L"") + T(L"Always in front", L"فوق الكل دايماً")}), v.push_back({7, pale < 100 ? T(L"Solid again", L"رجّعها مش شفافة") : T(L"See-through", L"شفافة")}), menu_more(v, 10, one, i.app.key);
+        if (nest_has(i.app.key) && cfg.b("nest.on", true)) v.push_back({12, T(L"Forget its home", L"انسى بيته")});
         if (!i.win.empty()) v.push_back({4, i.win.size() > 1 ? T(L"Close all windows", L"إغلاق كل النوافذ") : T(L"Close", L"إغلاق")});
         if (!i.win.empty() && stop_can(i.app.target)) v.push_back({9, T(L"End task", L"إنهاء المهمة (End task)")});
         v.push_back({0, L""}), v.push_back({8, T(L"Arrange by dragging", L"تعديل بالسحب")}), v.push_back({5, T(L"Dock settings", L"إعدادات الدوك")});
         int r = popup(host, p, v);
-        if (r >= 100) activate(i.win[r - 100]);
+        if (r >= 200) lately_open(i.app, late[r - 200]);
+        else if (r >= 100) activate(i.win[r - 100]);
         else if (r == 1) bounce[i.app.key] = GetTickCount64(), launch(i.app);
         else if (r == 2) launch(i.app, true);
         else if (r == 3) { pin(i.app, !i.pin); shell_update(true); }
@@ -651,11 +660,15 @@ struct Dock : Surface {
         else if (r == 5) settings_open(L"dock");
         else if (r == 8) arrange_open(1);
         else if (r == 6) win_top(one);
+        else if (r == 10) pip_flip(one);
+        else if (r == 11) nest_set(one);
+        else if (r == 12) nest_drop(i.app.key);
         else if (r == 7) win_pale_set(one, pale < 100 ? 100 : 75);
     }
     void paint() override {
         float I = size(), G = 6, mag = cfg.f("dock.mag", .45f), B = bar();
         bool over = covered();
+        if (hot) lately_ready();
         float act = to(id("act"), hot && !arranging && carry.kind != 2 ? 1.f : 0.f, 18), off = to(id("off"), over && !hot ? 1.f : 0.f, 16);
         float down = off * (B + 12);
         if (over) /* also while it is out, or a mouse that rests there would send it up and down */ fill({0, H() - 3, W(), 3}, 0, rgb(0, 1.2f / 255)), hit(id("edge"), {0, H() - 3, W(), 3}, nullptr, CLICK);
@@ -1083,7 +1096,12 @@ void menu_shell(POINT p, const wstring& item, int zone) {
         v.push_back({4, L_ ? T(L"To the right side", L"للجهة اليمين") : T(L"To the left side", L"للجهة اليسار")}), v.push_back({0, L""});
     }
     const HWND front_ = item == L"title" ? fg : nullptr; // the program that is named there
-    if (wstring path = window_path(front_); front_ && stop_can(path)) v.insert(v.begin(), {{17, T(L"Close", L"إغلاق")}, {18, T(L"End task", L"إنهاء المهمة (End task)")}, {0, L""}});
+    if (wstring path = window_path(front_); front_ && stop_can(path)) {
+        vector<std::pair<int, wstring>> f{{17, T(L"Close", L"إغلاق")}, {18, T(L"End task", L"إنهاء المهمة (End task)")}};
+        wstring key;
+        for (auto& w : wins) if (w.h == front_) key = w.key;
+        Dock::menu_more(f, 19, front_, key), f.push_back({0, L""}), v.insert(v.begin(), f.begin(), f.end());
+    }
     v.push_back({15, T(L"Arrange by dragging", L"تعديل بالسحب")});
     v.push_back({10, zone == 1 ? T(L"Dock settings", L"إعدادات الدوك") : item == L"island" ? T(L"Island settings", L"إعدادات الجزيرة") : T(L"Add or change widgets", L"إضافة أو تعديل القطع")});
     v.push_back({11, T(L"All settings", L"كل الإعدادات")}), v.push_back({12, T(L"Task Manager", L"مدير المهام")}), v.push_back({0, L""});
@@ -1094,6 +1112,8 @@ void menu_shell(POINT p, const wstring& item, int zone) {
     int c = popup(host, p, v, all ? 16 : -1);
     if (c == 16) cfg.set("dock.here", all);
     if (c == 17) PostMessageW(front_, WM_CLOSE, 0, 0);
+    if (c == 19) pip_flip(front_);
+    if (c == 20) nest_set(front_);
     if (c == 18) { wstring n; for (auto& w : wins) if (w.h == front_) n = app_name(w); stop_windows({front_}, n); }
     auto& from = L_ ? l : r;
     auto& to_ = L_ ? r : l;

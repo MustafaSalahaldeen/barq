@@ -209,7 +209,7 @@ static LRESULT CALLBACK host_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w >= 120 && w < 130) own_key((int)w - 120);
         if (w == 100) shot_open();
         if (w == 210 || w == 211) fun_key((int)w - 210);
-        if ((w >= 220 && w < 230) || (w >= 240 && w < 270) || (w >= 340 && w < 360) || (w >= 400 && w < 420)) more_key((int)w);
+        if ((w >= 220 && w < 230) || (w >= 240 && w < 270) || (w >= 340 && w < 360) || (w >= 400 && w < 460)) more_key((int)w);
         if (w == 5) { if (layouts.empty()) settings_open(L"tools"); else layout_apply(0); }
         return 0;
 #ifdef BARQ_PROF
@@ -539,6 +539,12 @@ static int selftest() {
     extern bool selftest_stop(), selftest_oled(), selftest_twist(), selftest_strokes(), selftest_halo(), selftest_side(), selftest_money(), selftest_twins();
     extern bool selftest_fit();
     check(selftest_fit(), "games without a frame: pushed down by the bar is told from put there by hand");
+    extern bool selftest_pip(), selftest_nest(), selftest_line(), selftest_lately(), selftest_fresh();
+    check(selftest_pip(), "small live windows: any shape stays on its screen");
+    check(selftest_nest(), "programs at their home: broken lists, smaller screens");
+    check(selftest_line(), "copying one after another: what is told, and what is the same");
+    check(selftest_lately(), "the last files of a program: only those on this PC, never a program");
+    check(selftest_fresh(), "updates of programs: the table of winget, strange lines, other languages");
     check(selftest_stop(), "end task: only that program and what it started of itself, never Windows");
     check(selftest_oled(), "care for OLED screens: every place in turn, never a jump");
     check(selftest_twist(), "text in the wrong language: both ways, and which part of a line");

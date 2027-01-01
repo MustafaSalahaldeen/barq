@@ -194,6 +194,7 @@ static bool higher(HWND h) {
     if (p) CloseHandle(p);
     return !ok || e.TokenIsElevated;
 }
+bool win_higher(HWND h) { return higher(h); }
 static bool theirs(HWND h) {
     wchar_t c[32]{};
     if (!h || !GetClassNameW(h, c, 32) || !wcsncmp(c, L"Barq", 4)) return true;

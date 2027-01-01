@@ -1,3 +1,17 @@
+## 0.11.0
+
+**New**
+- Small live window: `Ctrl+Alt+I`, or a right click in the dock, turns any window into a small live picture above all others, games without a frame included. Drag moves it, the wheel sizes it, `Ctrl` and the wheel make it see-through, a click goes back. Leave the window itself open: a minimised one stands still, and some browsers pause a video that is covered completely.
+- A home for each program: put it where you want it, right click it in the dock, "Its home is here". From then on its first window goes to that screen and place. Games are left alone.
+- Copy one after another: `Ctrl+Alt+J`, copy several texts, pictures or files, and every `Ctrl+V` pastes the next one, in order.
+- Last files of a program in its menu in the dock, for programs that tell Windows about their files.
+- Updates of programs: what has a newer version, through winget of Microsoft. Only what you choose is updated, and terms are never accepted for you. Settings, Cleaner.
+
+**Fixed**
+- `Ctrl+Alt+K`, which turns text round that was typed in the wrong language, did nothing when pressed. It works now.
+
+**خمس إضافات:** نافذة مصغّرة حيّة فوق الكل <code dir="ltr">Ctrl+Alt+I</code>، بيت لكل برنامج بيفتح فيه كل مرة، نسخ ورا بعض <code dir="ltr">Ctrl+Alt+J</code>، آخر ملفات البرنامج بكليك يمين بالدوك، وتحديث البرامج عن طريق winget. وكمان تصلّح اختصار قلب اللغة <code dir="ltr">Ctrl+Alt+K</code>، كان ما بيعمل إشي.
+
 ## 0.10.1
 
 **Fixed**

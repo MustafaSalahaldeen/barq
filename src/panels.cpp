@@ -128,6 +128,7 @@ static const Page pages[] = {
     {L"barq:float", L"Floating picture above all windows", L"صورة طافية فوق النوافذ"}, {L"barq:readqr", L"Read a QR code from the screen", L"اقرأ رمز QR من الشاشة"}, {L"barq:sessions", L"Game sessions", L"جلسات اللعب"}, {L"barq:backup", L"Backup of all settings", L"نسخة احتياط للإعدادات"},
     {L"barq:workshop", L"Workshop for moving wallpapers", L"ورشة الخلفيات المتحركة"}, {L"barq:groups", L"Groups of windows (tabs)", L"مجموعات النوافذ (تبويبات)"},
     {L"barq:twins", L"Files that are there twice", L"ملفات مكررة"}, {L"barq:side", L"Screen as a board, on or off", L"شاشة كلوحة: تشغيل أو إطفاء"},
+    {L"barq:updates", L"Updates of programs", L"تحديث البرامج"}, {L"barq:line", L"Copy one after another, on or off", L"نسخ ورا بعض: تشغيل أو إطفاء"}, {L"barq:pip", L"Small live window", L"نافذة مصغّرة حيّة"}, {L"barq:nest", L"The home of this program is here", L"بيت هالبرنامج هون"},
     {L"ms-settings:display", L"Display settings", L"إعدادات الشاشة"}, {L"ms-settings:nightlight", L"Night light", L"الإضاءة الليلية"},
     {L"ms-settings:sound", L"Sound settings", L"إعدادات الصوت"}, {L"ms-settings:network", L"Network and internet", L"الشبكة والإنترنت"},
     {L"ms-settings:network-wifi", L"Wi-Fi", L"واي فاي"}, {L"ms-settings:bluetooth", L"Bluetooth and devices", L"بلوتوث والأجهزة"},
@@ -765,14 +766,23 @@ struct Home : Panel {
 // ================================================================ clipboard
 struct ClipPanel : Panel {
     ClipPanel() { which = L"clip"; }
-    SIZE size() override { return {400, std::min(560, 76 + std::max(2, (int)clips.size()) * 58 + (float_clip_there() ? 52 : 0))}; }
+    SIZE size() override { return {400, std::min(560, 76 + std::max(2, (int)clips.size()) * 58 + (float_clip_there() ? 52 : 0) + (line_on() ? 52 : 0))}; }
     void paint() override {
         grow();
         Rc r = Rc{0, 0, W(), H()}.in(SH);
         back(r);
         text(T(L"Clipboard", L"الحافظة"), {r.x + 20, r.y + 14, 200, 32}, 17, th.text, LEFT, 650);
         if (!clips.empty()) iconbtn(id("clr"), {r.r() - 48, r.y + 14, 32, 32}, 0xE74D, [] { std::erase_if(clips, [](auto& c) { return !c.pinned; }); }, T(L"Clear all but the pinned", L"امسح الكل ما عدا المثبت"));
+        if (cfg.b("line.on", true)) iconbtn(id("lineb"), {r.r() - (clips.empty() ? 48 : 84), r.y + 14, 32, 32}, 0xE8FD, [] { panels_close(), line_flip(); }, line_on() ? T(L"Stop copying one after another", L"وقّف النسخ ورا بعض") : T(L"Copy one after another, then paste in the same order", L"انسخ ورا بعض، والصق بنفس الترتيب"));
         Rc b{r.x + 12, r.y + 56, r.w - 24, r.h - 68};
+        if (line_on()) { // several things wait for their Ctrl+V
+            Rc q{b.x, b.y, b.w, 46};
+            int n = line_left();
+            fill(q, 13 * th.radius, fade(th.accent, .22f)), glyph(0xE8FD, {q.x + 10, q.y, 24, q.h}, 14, th.accent);
+            text(n ? fmt(T(L"%d wait. Next: ", L"بالقائمة %d. اللي بعده: "), n) + line_next() : T(L"Copy the first one", L"انسخ أول إشي"), {q.x + 42, q.y, q.w - 84, q.h - 1}, 13, th.text, LEFT, 600);
+            iconbtn(id("linex"), {q.r() - 38, q.y + 8, 30, 30}, 0xE711, [] { line_stop(); }, T(L"Stop and empty the list", L"وقّف وفضّي القائمة"), 11);
+            b.y += 52, b.h -= 52;
+        }
         if (float_clip_there()) { // a picture was copied: it can float above the windows
             Rc q{b.x, b.y, b.w, 46};
             uint64_t k = id("clipfloat");

@@ -115,6 +115,7 @@ void seen_open(const vector<Seen>& from, const vector<App>& v, bool place) {
     until = GetTickCount64() + 90000, queue = v;
     SetTimer(host, 95, 30, next_one);
 }
+bool seen_waits(const wstring& key) { return GetTickCount64() < until && std::any_of(jobs.begin(), jobs.end(), [&](auto& j) { return j.p.key == key; }); } // a place is waiting for its window, or has just been given
 void again_open(const vector<App>& v) { seen_open(before, v, cfg.b("again.place", true)); }
 void again_open() { again_open(again_apps()); }
 static void places() {
