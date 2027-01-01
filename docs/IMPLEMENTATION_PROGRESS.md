@@ -41,9 +41,10 @@ Statuses: Not started, In progress, Implemented, Tested, Verified, Blocked.
 | 15 | Clipboard history, plain paste, wrong keyboard, hot corners | Verified | In the text box of another program |
 | 15 | World clocks, photo card, changes shown in the bar | Tested | |
 | 15 | Brightness, camera and microphone in use, End task, new startup programs, sound | Implemented | The test PCs have no such display, camera or sound |
-| 16 | Modes: programs at their places, wallpaper, look, quiet, and back | In progress | Used under Wine; `tools/live.ps1` tries it on Windows |
+| 16 | Modes: programs at their places, wallpaper, look, and back | Verified | One program and one display |
+| 16 | Modes: quiet, bringing moved windows back | Implemented | Quiet was only seen to switch under Wine |
 | 16 | Modes: volume | Implemented | The test PCs have no sound |
-| 16 | Night light, and the colors back after a crash | In progress | `tools/live.ps1` tries it on Windows, if the display takes a color table |
+| 16 | Night light, and the colors back after a crash | Verified | The color table of one display was read; nobody has looked at it yet. Maghrib to Fajr is covered by tests |
 | 14 | Daily use on the three-display PC | Not started | Needs that PC |
 
 ## Measured

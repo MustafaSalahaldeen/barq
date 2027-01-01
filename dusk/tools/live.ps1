@@ -124,7 +124,9 @@ Check 'a corner of the screen opens Start' (There 'start')
 # ---- a mode, and back
 $cfg = Join-Path $tmp 'data\dusk.toml'
 $disp = [System.Windows.Forms.Screen]::PrimaryScreen.DeviceName; $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-function Bare { $i = New-Object System.Drawing.Bitmap 1, 1; $g = [System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(620, 470, 0, 0, $i.Size); $c = $i.GetPixel(0, 0); $g.Dispose(); $i.Dispose(); "$($c.R) $($c.G) $($c.B)" }
+function Bare { # several places, as something may lie over one of them
+    (@((620, 470), (600, 300), (620, 300), (30, 700)) | ForEach-Object { $i = New-Object System.Drawing.Bitmap 1, 1; $g = [System.Drawing.Graphics]::FromImage($i)
+        $g.CopyFromScreen($_[0], $_[1], 0, 0, $i.Size); $c = $i.GetPixel(0, 0); $g.Dispose(); $i.Dispose(); "$($c.R) $($c.G) $($c.B)" }) -join ', ' }
 $bare = Bare
 $wall = [W]::Wall(); Say "the wallpaper of Windows is '$wall'"
 [W]::Keys(0x11, 0x12, 0x31); Pump 10000; Shot 'live-mode'
@@ -137,7 +139,7 @@ $t = Get-Content $cfg -Raw
 Check 'the way back is written down' ($t -match 'now = "work"' -and $t -match 'look = "dark"')
 # A bare piece of the desktop says more than the path, which Windows may answer in another form.
 $green = Bare; Say "the desktop went from $bare to $green, Windows says '$([W]::Wall())'"
-if ($t -match 'wall:') { Check 'the mode changes the wallpaper' ($green -eq '0 100 0') } else { Say 'the wallpaper here is no single picture, so the mode left it alone' }
+if ($t -match 'wall:') { Check 'the mode changes the wallpaper' ($green -match '\b0 100 0\b') } else { Say 'the wallpaper here is no single picture, so the mode left it alone' }
 [W]::Keys(0x11, 0x12, 0x31); Pump 3000; Shot 'live-mode-back'
 $t = Get-Content $cfg -Raw; $again = Bare; Say "then to $again, Windows says '$([W]::Wall())'"
 Check 'the same shortcut brings the wallpaper back' ($again -eq $bare)
